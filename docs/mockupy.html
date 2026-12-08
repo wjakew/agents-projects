@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agents Project Mockupy</title>
+<meta name="claude:search" content="Klikalny mockup UI/UX aplikacji Agents Project w minimalistycznym stylu Jira. Zawiera tablicę Kanban, listę zadań z projektem i bez, notatki, projekty, feed aktywności oraz panel administratora do zapraszania użytkowników i tworzenia agentów z kluczami API i macierzą uprawnień. Prototyp z bocznym menu, szufladą szczegółów zadania i oknami modalnymi.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: klikalny prototyp produktu, wygląda jak gotowa aplikacja
+   IDEA Jira Cloud w wersji minimalnej: boczne menu, lozenge, klucze WEB-12
+   PICTURE sama aplikacja: tablica Kanban z szufladą zadania otwartą obok
+   COLOUR biel, ink #172B4D, niebieski #0C66E4, fiolet #6E5DC6 tylko dla agentów
+   TYPE Inter, JetBrains Mono dla kluczy API
+   LAYOUT sidebar 232px + treść; na telefonie sidebar chowa się pod przyciskiem menu */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1d2125);--side:light-dark(#f7f8f9,#161a1d);--ink:light-dark(#172b4d,#c7d1db);--sub:light-dark(#626f86,#8c9bab);--line:light-dark(#dfe1e6,#38414a);--soft:light-dark(#f1f2f4,#22272b);--hover:light-dark(#e9ebee,#2c333a);--col:light-dark(#f7f8f9,#161a1d);--blue:light-dark(#0c66e4,#579dff);--bluebg:light-dark(#e9f2ff,#1c2b41);--agent:light-dark(#6e5dc6,#9f8fef);--agentbg:light-dark(#f3f0ff,#2b273f);--green:light-dark(#216e4e,#4bce97);--greenbg:light-dark(#dcfff1,#1c3329);--amber:light-dark(#7f5f01,#e2b203);--amberbg:light-dark(#fff7d6,#332e1b);--red:light-dark(#ae2e24,#f87168);--redbg:light-dark(#ffeceb,#42221f);--shadow:0 1px 1px rgba(9,30,66,.25),0 0 1px rgba(9,30,66,.31)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);grid-template-rows:auto 48px minmax(0,1fr);height:100%}
+.banner{grid-column:1/-1;background:var(--bluebg);color:var(--blue);font-size:12px;padding:5px 16px;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.top{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;width:208px;flex:none}
+.logo i{width:24px;height:24px;border-radius:5px;background:var(--blue);display:grid;place-items:center;color:#fff;font-style:normal;font-size:13px}
+.search{flex:1;max-width:520px;display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:4px;padding:0 10px;height:34px;color:var(--sub)}
+.search input{border:0;background:none;outline:0;flex:1;font-size:14px}
+.kbd{font-size:11px;border:1px solid var(--line);border-radius:3px;padding:0 4px}
+.btn{border:0;border-radius:3px;padding:0 12px;height:32px;font-weight:500;background:var(--soft);white-space:nowrap}
+.btn:hover{background:var(--hover)}
+.btn.pri{background:var(--blue);color:#fff}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.ghost{background:none}
+.sp{flex:1}
+.menu{display:none}
+aside{background:var(--side);border-right:1px solid var(--line);overflow-y:auto;padding:12px 8px}
+aside h6{font-size:11px;color:var(--sub);font-weight:600;margin:16px 8px 4px}
+aside a{display:flex;align-items:center;gap:10px;padding:0 8px;height:34px;border-radius:3px;color:var(--ink);text-decoration:none;font-weight:500}
+aside a:hover{background:var(--hover)}
+aside a.on{background:var(--bluebg);color:var(--blue);box-shadow:inset 3px 0 0 var(--blue)}
+aside a .pk{width:20px;height:20px;border-radius:3px;font-size:10px;font-weight:700;display:grid;place-items:center;color:#fff}
+aside svg{width:16px;height:16px;flex:none}
+main{overflow:auto;padding:20px 24px 40px;position:relative}
+.crumb{font-size:13px;color:var(--sub);margin-bottom:4px}
+.head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+h1{font-size:24px;margin:0;letter-spacing:-.01em;line-height:1.2}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.tools input,.tools select{height:32px;border:1px solid var(--line);border-radius:3px;background:var(--bg);padding:0 8px}
+.avs{display:flex}
+.av{width:28px;height:28px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-size:11px;font-weight:600;flex:none;border:2px solid var(--bg)}
+.avs .av{margin-left:-4px}
+.av.s{width:24px;height:24px;font-size:10px;border-width:0}
+.av.ag{border-radius:6px;background:var(--agent)!important}
+.av.none{background:var(--soft)!important;color:var(--sub);border:1px dashed var(--sub)}
+.loz{display:inline-block;font-size:11px;font-weight:700;padding:0 5px;border-radius:3px;text-transform:uppercase;white-space:nowrap;line-height:18px}
+.todo{background:var(--soft);color:var(--sub)}.prog{background:var(--bluebg);color:var(--blue)}.review{background:var(--amberbg);color:var(--amber)}.done{background:var(--greenbg);color:var(--green)}.agl{background:var(--agentbg);color:var(--agent)}.red{background:var(--redbg);color:var(--red)}
+.board{display:grid;grid-template-columns:repeat(4,minmax(240px,1fr));gap:10px;overflow-x:auto;padding-bottom:8px;align-items:start}
+.lane{background:var(--col);border-radius:6px;padding:8px;min-height:360px}
+.lane.over{background:var(--bluebg)}
+.lane h3{font-size:12px;color:var(--sub);font-weight:600;margin:4px 6px 10px;display:flex;gap:6px}
+.card{background:var(--bg);border-radius:4px;box-shadow:var(--shadow);padding:10px;margin-bottom:8px;cursor:pointer}
+.card:hover{background:var(--soft)}
+.card p{margin:0 0 10px}
+.card .row{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub)}
+.key{font-size:12px;color:var(--sub);font-weight:500;white-space:nowrap}
+.pr{width:14px;height:14px;flex:none}
+.add{width:100%;text-align:left;background:none;border:0;border-radius:3px;padding:8px;color:var(--sub)}
+.add:hover{background:var(--hover)}
+table{border-collapse:collapse;width:100%}
+th{text-align:left;font-size:12px;color:var(--sub);font-weight:600;border-bottom:2px solid var(--line);padding:8px;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:8px;vertical-align:middle}
+tbody tr:hover td{background:var(--soft)}
+tr.click{cursor:pointer}
+.tw{overflow-x:auto}
+.cell{display:flex;align-items:center;gap:8px}
+.bar{height:6px;background:var(--soft);border-radius:3px;width:120px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--green)}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12px}
+.notes{display:grid;grid-template-columns:300px minmax(0,1fr);border:1px solid var(--line);border-radius:6px;min-height:520px}
+.nl{border-right:1px solid var(--line);overflow:auto}
+.ni{padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.ni:hover{background:var(--soft)}.ni.on{background:var(--bluebg)}
+.ni b{display:block;font-weight:600}
+.ni small{color:var(--sub);font-size:12px}
+.nv{padding:20px 28px;max-width:760px}
+.nv h2{font-size:22px;margin:0 0 6px}
+.nv .m{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;color:var(--sub);margin-bottom:16px}
+.feed .it{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.feed .it p{margin:0}
+.feed small{color:var(--sub)}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(720px,100%);background:var(--bg);box-shadow:-8px 0 24px rgba(9,30,66,.18);z-index:20;display:flex;flex-direction:column;transform:translateX(105%);transition:transform .2s ease}
+.drawer.open{transform:none}
+.dh{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.db{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:24px;padding:16px 20px;overflow:auto}
+.db h2{font-size:22px;margin:0 0 12px;line-height:1.25}
+.lbl{font-size:12px;color:var(--sub);font-weight:600;margin:16px 0 6px}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap}
+.thumb{width:120px;border:1px solid var(--line);border-radius:4px;overflow:hidden;font-size:11px}
+.thumb svg{display:block;width:100%;height:72px}
+.thumb span{display:block;padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm{display:flex;gap:10px;margin-bottom:14px}
+.cm p{margin:2px 0 0}
+.cmbox{display:flex;gap:10px;margin-top:6px}
+.cmbox input{flex:1;height:34px;border:1px solid var(--line);border-radius:3px;padding:0 10px;background:var(--bg)}
+.side dl{margin:0;display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px 8px;font-size:13px;align-items:center}
+.side dt{color:var(--sub)}
+.side dd{margin:0;display:flex;align-items:center;gap:6px}
+.sel{height:32px;border:0;border-radius:3px;padding:0 8px;font-weight:700;font-size:12px;text-transform:uppercase}
+.veil{position:fixed;inset:0;background:rgba(9,30,66,.45);z-index:30;display:none;place-items:center;padding:16px}
+.veil.open{display:grid}
+.modal{background:var(--bg);border-radius:6px;width:min(560px,100%);max-height:90vh;overflow:auto;box-shadow:0 8px 24px rgba(9,30,66,.3)}
+.modal header{padding:18px 20px 4px;font-size:20px;font-weight:600}
+.modal .bd{padding:8px 20px}
+.modal footer{display:flex;justify-content:flex-end;gap:8px;padding:14px 20px}
+.f{margin-bottom:14px}
+.f label{display:block;font-size:12px;font-weight:600;color:var(--sub);margin-bottom:4px}
+.f input,.f select,.f textarea{width:100%;height:38px;border:2px solid var(--line);border-radius:3px;padding:0 8px;background:var(--bg);font-size:16px}
+.f textarea{height:72px;padding:6px 8px}
+.f input:focus,.f select:focus{border-color:var(--blue);outline:0}
+.mx td,.mx th{text-align:center}.mx td:first-child,.mx th:first-child{text-align:left}
+.mx input{width:18px;height:18px;accent-color:var(--blue)}
+.radio{display:flex;flex-direction:column;gap:6px}
+.radio label{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:400;color:var(--ink)}
+.secret{background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:10px;display:flex;gap:8px;align-items:center}
+.secret code{flex:1;overflow-wrap:anywhere}
+.warn{background:var(--amberbg);color:var(--ink);border-radius:4px;padding:8px 12px;font-size:13px;margin:10px 0}
+.empty{color:var(--sub);text-align:center;padding:40px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:4px;z-index:40;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.drawer,.toast{transition:none}}
+@media(max-width:900px){.db{grid-template-columns:minmax(0,1fr)}.notes{grid-template-columns:minmax(0,1fr)}.nl{border-right:0;border-bottom:1px solid var(--line);max-height:220px}}
+@media(max-width:760px){.app{grid-template-columns:minmax(0,1fr)}aside{position:fixed;top:0;bottom:0;left:0;width:260px;z-index:25;transform:translateX(-100%);transition:transform .2s}aside.open{transform:none;box-shadow:8px 0 24px rgba(9,30,66,.2)}.menu{display:inline-grid;place-items:center;width:36px;height:36px;border:0;background:none}.logo{width:auto}.search .kbd,.hide-s{display:none}main{padding:16px}.board{grid-template-columns:repeat(4,minmax(220px,80vw))}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="banner"><b>Mockup UI/UX, wersja 1.0 (zaakceptowana)</b><span>Dane przykładowe. Klikaj w menu, karty, „Utwórz”, „Nowy agent”, „Zaproś”. Karty na tablicy można przeciągać.</span></div>
+  <div class="top">
+    <button class="menu" id="menu" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M2 4h14M2 9h14M2 14h14" stroke="currentColor" stroke-width="2"/></svg></button>
+    <div class="logo"><i>A</i><span>Agents Project</span></div>
+    <label class="search"><svg width="14" height="14" viewBox="0 0 16 16"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 11l4 4" stroke="currentColor" stroke-width="2"/></svg><input id="q" placeholder="Szukaj zadań, projektów, notatek" aria-label="Szukaj"><span class="kbd">⌘K</span></label>
+    <button class="btn pri" id="newTask">+ Utwórz</button>
+    <span class="sp"></span>
+    <span class="av hide-s" style="background:#0c66e4" title="Anna Nowak (admin)">AN</span>
+  </div>
+  <aside id="side"></aside>
+  <main id="main"></main>
+</div>
+
+<div class="drawer" id="drawer" role="dialog" aria-label="Szczegóły zadania"></div>
+<div class="veil" id="veil"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const people={an:{n:'Anna Nowak',c:'#0c66e4',r:'Admin'},mz:{n:'Marek Zieliński',c:'#1f845a',r:'Admin'},ow:{n:'Ola Wiśniewska',c:'#c9372c',r:'Member'},pk:{n:'Piotr Kowal',c:'#b65c02',r:'Member'},he:{n:'Hermes',ag:1},sc:{n:'Scribe',ag:1}};
+const ini=id=>id==='he'?'HE':id==='sc'?'SC':people[id].n.split(' ').map(w=>w[0]).join('');
+const av=(id,s)=>id?`<span class="av ${s?'s':''} ${people[id].ag?'ag':''}" style="background:${people[id].c||''}" title="${esc(people[id].n)}">${ini(id)}</span>`:`<span class="av none ${s?'s':''}" title="Nieprzypisane">?</span>`;
+const projects=[{k:'WEB',n:'Strona www 2.0',lead:'an',c:'#0c66e4',d:'Nowa strona firmowa z blogiem i panelem klienta.',m:['an','ow','pk','he']},{k:'OPS',n:'Infrastruktura',lead:'mz',c:'#1f845a',d:'Migracja serwerów, backupy i monitoring.',m:['mz','pk','he']},{k:'MKT',n:'Kampania Q1',lead:'ow',c:'#c9372c',d:'Kampania produktowa na pierwszy kwartał 2027.',m:['ow','an','sc']}];
+const ST=[['todo','Do zrobienia'],['prog','W toku'],['review','Do przeglądu'],['done','Gotowe']];
+const stN=Object.fromEntries(ST);
+let tasks=[
+{k:'WEB-41',t:'Makieta strony głównej w nowym układzie',s:'done',a:'ow',p:'WEB',pr:'high',by:'an',att:2,cm:3},
+{k:'WEB-42',t:'Integracja formularza kontaktowego z CRM',s:'prog',a:'pk',p:'WEB',pr:'high',by:'an',att:1,cm:4},
+{k:'WEB-43',t:'Przygotować changelog 2.4 z zamkniętych zadań',s:'todo',a:'he',p:'WEB',pr:'medium',by:'he',att:0,cm:1},
+{k:'WEB-44',t:'Optymalizacja obrazów na blogu (WebP)',s:'review',a:'pk',p:'WEB',pr:'medium',by:'he',att:3,cm:2},
+{k:'WEB-45',t:'Teksty do sekcji cennik',s:'todo',a:null,p:'WEB',pr:'low',by:'ow',att:0,cm:0},
+{k:'WEB-46',t:'Testy dostępności formularzy',s:'todo',a:'an',p:'WEB',pr:'medium',by:'an',att:0,cm:0},
+{k:'OPS-12',t:'Backup PostgreSQL do S3 co noc',s:'prog',a:'mz',p:'OPS',pr:'high',by:'mz',att:1,cm:5},
+{k:'OPS-13',t:'Alert przy zajętości dysku powyżej 80%',s:'review',a:'he',p:'OPS',pr:'medium',by:'he',att:0,cm:2},
+{k:'MKT-7',t:'Brief kreatywny kampanii',s:'done',a:'ow',p:'MKT',pr:'high',by:'ow',att:2,cm:6},
+{k:'MKT-8',t:'Harmonogram publikacji w social media',s:'prog',a:'sc',p:'MKT',pr:'medium',by:'sc',att:0,cm:1},
+{k:'T-17',t:'Odnowić domenę agentsproject.app',s:'todo',a:'mz',p:null,pr:'high',by:'he',att:0,cm:0},
+{k:'T-18',t:'Zebrać faktury za grudzień',s:'todo',a:null,p:null,pr:'low',by:'an',att:1,cm:0},
+{k:'T-19',t:'Podsumowanie spotkania zarządu',s:'done',a:'he',p:null,pr:'medium',by:'he',att:1,cm:1}];
+const notes=[
+{k:'N-8',t:'Decyzje: architektura agentów',p:null,by:'an',u:'2 godz. temu',pin:1,b:['Agent jest osobną tożsamością z własnym kluczem API.','Dostęp nadajemy per typ obiektu i per projekt.','Zmiany agentów widoczne w audycie z fioletową plakietką.']},
+{k:'N-9',t:'Spotkanie projektowe WEB, 5 grudnia',p:'WEB',by:'he',u:'wczoraj',pin:0,b:['Uczestnicy: Anna, Ola, Piotr.','Ustalono termin publikacji: 15 stycznia.','Akcje: WEB-42 (Piotr), WEB-45 (do przypisania).']},
+{k:'N-10',t:'Checklista migracji serwera',p:'OPS',by:'mz',u:'3 dni temu',pin:0,b:['Snapshot przed migracją.','Test przywracania backupu.','Przełączenie DNS w oknie serwisowym.']},
+{k:'N-11',t:'Pomysły na hasła kampanii',p:'MKT',by:'sc',u:'4 dni temu',pin:0,b:['Pięć wariantów hasła do testu A/B.','Ton: konkretny, bez żargonu.']}];
+const agents=[{id:'he',d:'Asystent zespołu: notatki ze spotkań, changelogi, monitoring',own:'an',st:'Aktywny',scope:'WEB, OPS, zadania bez projektu',perm:'Projekty RW · Zadania RW · Notatki RW · Pliki R',seen:'2 min temu',calls:1284,key:'ap_live_7Kq2…f1'},{id:'sc',d:'Copywriter kampanii marketingowych',own:'ow',st:'Tryb draft',scope:'MKT',perm:'Zadania RW · Notatki RW',seen:'1 godz. temu',calls:212,key:'ap_live_Pz9m…0c'}];
+const feed=[['he','utworzył zadanie','WEB-43','2 min temu','Przygotować changelog 2.4'],['pk','zmienił status','WEB-44','15 min temu','W toku → Do przeglądu'],['he','dodał notatkę','N-9','wczoraj','Spotkanie projektowe WEB'],['mz','skomentował','OPS-12','wczoraj','„Backup testowo przywrócony na stagingu.”'],['sc','zaproponował zmianę','MKT-8','wczoraj','Oczekuje na akceptację (tryb draft)'],['an','zaprosił użytkownika','','2 dni temu','tomasz@firma.pl jako Member']];
+const prIco={high:'<svg class="pr" viewBox="0 0 16 16"><path d="M3 10l5-5 5 5" fill="none" stroke="#c9372c" stroke-width="2"/></svg>',medium:'<svg class="pr" viewBox="0 0 16 16"><path d="M3 6h10M3 10h10" stroke="#b65c02" stroke-width="2"/></svg>',low:'<svg class="pr" viewBox="0 0 16 16"><path d="M3 6l5 5 5-5" fill="none" stroke="#0c66e4" stroke-width="2"/></svg>'};
+const prN={high:'Wysoki',medium:'Średni',low:'Niski'};
+const I={board:'<svg viewBox="0 0 16 16"><rect x="1" y="2" width="4" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="6" y="2" width="4" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="2" width="4" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',list:'<svg viewBox="0 0 16 16"><path d="M5 4h9M5 8h9M5 12h9" stroke="currentColor" stroke-width="1.5"/><circle cx="2" cy="4" r="1" fill="currentColor"/><circle cx="2" cy="8" r="1" fill="currentColor"/><circle cx="2" cy="12" r="1" fill="currentColor"/></svg>',note:'<svg viewBox="0 0 16 16"><path d="M3 1.5h7l3 3v10H3z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 8h5M5.5 11h5" stroke="currentColor" stroke-width="1.5"/></svg>',folder:'<svg viewBox="0 0 16 16"><path d="M1.5 3.5h5l1.5 2h6.5v8h-13z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',pulse:'<svg viewBox="0 0 16 16"><path d="M1 8h3l2-5 4 10 2-5h3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',users:'<svg viewBox="0 0 16 16"><circle cx="6" cy="5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1.5 14c0-3 2-4.5 4.5-4.5s4.5 1.5 4.5 4.5M11 3a2.5 2.5 0 010 5M12 9.5c1.7.4 2.5 2 2.5 4.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',bot:'<svg viewBox="0 0 16 16"><rect x="2" y="5" width="12" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 2v3" stroke="currentColor" stroke-width="1.5"/><circle cx="6" cy="9.5" r="1" fill="currentColor"/><circle cx="10" cy="9.5" r="1" fill="currentColor"/></svg>'};
+let view='board',proj='WEB',noteK='N-8',seq={WEB:46,OPS:13,MKT:8,T:19},q='';
+const $=id=>document.getElementById(id);
+const side=()=>{const a=(h,ic,l,on)=>`<a href="#${h}" class="${on?'on':''}">${ic}<span>${l}</span></a>`;
+$('side').innerHTML=a('tasks',I.list,'Zadania',view==='tasks')+a('notes',I.note,'Notatki',view==='notes')+a('projects',I.folder,'Projekty',view==='projects')+a('activity',I.pulse,'Aktywność',view==='activity')+'<h6>Projekty</h6>'+projects.map(p=>`<a href="#board" data-p="${p.k}" class="${view==='board'&&proj===p.k?'on':''}"><span class="pk" style="background:${p.c}">${p.k[0]}</span><span>${esc(p.n)}</span></a>`).join('')+'<h6>Administracja</h6>'+a('users',I.users,'Użytkownicy',view==='users')+a('agents',I.bot,'Agenci i klucze API',view==='agents')};
+const match=t=>!q||(t.t+' '+t.k).toLowerCase().includes(q);
+const card=t=>`<div class="card" draggable="true" data-k="${t.k}"><p>${esc(t.t)}</p><div class="row">${prIco[t.pr]}<span class="key">${t.k}</span>${people[t.by].ag?'<span class="loz agl">Agent</span>':''}${t.att?`<span title="Załączniki">📎${t.att}</span>`:''}<span class="sp"></span>${av(t.a,1)}</div></div>`;
+const V={
+board(){const p=projects.find(x=>x.k===proj);const ts=tasks.filter(t=>t.p===proj&&match(t));
+return `<div class="crumb">Projekty / ${esc(p.n)}</div><div class="head"><h1>Tablica ${p.k}</h1><span class="sp"></span><div class="avs">${p.m.map(m=>av(m)).join('')}</div><button class="btn" data-act="pinfo">Szczegóły projektu</button></div>
+<div class="tools"><input placeholder="Filtruj tablicę" id="bq" value="${esc(q)}"><select id="ff"><option>Wszyscy</option><option>Tylko agenci</option><option>Nieprzypisane</option></select><span class="loz agl">Hermes ma zapis w tym projekcie</span></div>
+<div class="board">${ST.map(([s,n])=>{const c=ts.filter(t=>t.s===s);return `<div class="lane" data-s="${s}"><h3>${n.toUpperCase()} <span>${c.length}</span></h3>${c.map(card).join('')}<button class="add" data-act="new" data-s="${s}">+ Utwórz zadanie</button></div>`}).join('')}</div>`},
+tasks(){const rows=tasks.filter(match);
+return `<div class="crumb">Wszystkie zadania</div><div class="head"><h1>Zadania</h1><span class="sp"></span><button class="btn pri" data-act="new">+ Utwórz zadanie</button></div>
+<div class="tools"><input placeholder="Szukaj w zadaniach" id="bq" value="${esc(q)}"><select><option>Projekt: wszystkie</option><option>Bez projektu</option>${projects.map(p=>`<option>${p.k}</option>`)}</select><select><option>Osoba: wszyscy</option><option>Nieprzypisane</option><option>Agenci</option></select><select><option>Status: wszystkie</option>${ST.map(s=>`<option>${s[1]}</option>`)}</select><button class="btn ghost">Zapisz filtr</button></div>
+<div class="tw"><table><thead><tr><th>Klucz</th><th>Tytuł</th><th>Projekt</th><th>Status</th><th>Priorytet</th><th>Osoba</th><th>Utworzył</th></tr></thead><tbody>${rows.map(t=>`<tr class="click" data-k="${t.k}"><td class="key">${t.k}</td><td>${esc(t.t)}</td><td>${t.p?`<span class="loz todo">${t.p}</span>`:'<span style="color:var(--sub)">Bez projektu</span>'}</td><td><span class="loz ${t.s}">${stN[t.s]}</span></td><td><div class="cell">${prIco[t.pr]}${prN[t.pr]}</div></td><td><div class="cell">${av(t.a,1)}<span>${t.a?esc(people[t.a].n):'Nieprzypisane'}</span></div></td><td><div class="cell">${av(t.by,1)}${people[t.by].ag?'<span class="loz agl">Agent</span>':''}</div></td></tr>`).join('')||'<tr><td colspan="7" class="empty">Brak zadań dla tego filtra</td></tr>'}</tbody></table></div>`},
+notes(){const n=notes.find(x=>x.k===noteK);
+return `<div class="crumb">Wszystkie notatki</div><div class="head"><h1>Notatki</h1><span class="sp"></span><button class="btn pri" data-act="toast" data-m="Nowa notatka: edytor markdown (Tiptap)">+ Nowa notatka</button></div>
+<div class="notes"><div class="nl">${notes.map(x=>`<div class="ni ${x.k===noteK?'on':''}" data-n="${x.k}"><b>${x.pin?'📌 ':''}${esc(x.t)}</b><small>${x.p?x.p:'Bez projektu'} · ${esc(people[x.by].n)} · ${x.u}</small></div>`).join('')}</div>
+<div class="nv"><div class="key">${n.k}</div><h2>${esc(n.t)}</h2><div class="m">${av(n.by,1)}<span>${esc(people[n.by].n)}</span>${people[n.by].ag?'<span class="loz agl">Agent</span>':''}<span>· zaktualizowano ${n.u}</span><span>· ${n.p?'Projekt '+n.p:'Bez projektu'}</span><button class="btn ghost" data-act="toast" data-m="Historia: 4 wersje, możliwe przywrócenie">Historia wersji</button></div><ul>${n.b.map(l=>`<li>${esc(l)}</li>`).join('')}</ul><div class="lbl">Powiązane zadania</div><div class="cell"><span class="loz prog">WEB-42</span><span class="loz todo">WEB-45</span></div></div></div>`},
+projects(){return `<div class="crumb">Projekty</div><div class="head"><h1>Projekty</h1><span class="sp"></span><button class="btn pri" data-act="toast" data-m="Nowy projekt: nazwa, klucz, lider, opis">+ Utwórz projekt</button></div>
+<div class="tw"><table><thead><tr><th>Klucz</th><th>Nazwa</th><th>Lider</th><th>Zadania</th><th>Postęp</th><th>Notatki</th><th>Członkowie</th></tr></thead><tbody>${projects.map(p=>{const ts=tasks.filter(t=>t.p===p.k),d=ts.filter(t=>t.s==='done').length,pc=ts.length?Math.round(d/ts.length*100):0;return `<tr class="click" data-p="${p.k}"><td><div class="cell"><span class="av s" style="background:${p.c};border-radius:3px">${p.k[0]}</span><b>${p.k}</b></div></td><td><b>${esc(p.n)}</b><br><small style="color:var(--sub)">${esc(p.d)}</small></td><td><div class="cell">${av(p.lead,1)}${esc(people[p.lead].n)}</div></td><td>${ts.length}</td><td><div class="cell"><div class="bar"><i style="width:${pc}%"></i></div>${pc}%</div></td><td>${notes.filter(n=>n.p===p.k).length}</td><td><div class="avs">${p.m.map(m=>av(m,1)).join('')}</div></td></tr>`}).join('')}</tbody></table></div>`},
+activity(){return `<div class="crumb">Aktywność</div><div class="head"><h1>Aktywność</h1><span class="sp"></span><select class="btn"><option>Wszyscy aktorzy</option><option>Tylko agenci</option><option>Tylko ludzie</option></select></div><div class="feed">${feed.map(f=>`<div class="it">${av(f[0])}<div><p><b>${esc(people[f[0]].n)}</b> ${people[f[0]].ag?'<span class="loz agl">Agent</span>':''} ${f[1]} ${f[2]?`<span class="key">${f[2]}</span>`:''}</p><small>${esc(f[4])} · ${f[3]}</small></div></div>`).join('')}</div>`},
+users(){return `<div class="crumb">Administracja</div><div class="head"><h1>Użytkownicy</h1><span class="sp"></span><button class="btn pri" data-act="invite">Zaproś użytkownika</button></div>
+<div class="tw"><table><thead><tr><th>Osoba</th><th>Rola</th><th>Status</th><th>Ostatnio</th><th></th></tr></thead><tbody>${['an','mz','ow','pk'].map((id,i)=>`<tr><td><div class="cell">${av(id,1)}<b>${esc(people[id].n)}</b></div></td><td><select class="btn"><option ${people[id].r==='Admin'?'selected':''}>Admin</option><option ${people[id].r==='Member'?'selected':''}>Member</option><option>Viewer</option></select></td><td><span class="loz done">Aktywny</span></td><td>${['teraz','1 godz. temu','wczoraj','3 dni temu'][i]}</td><td><button class="btn ghost">⋯</button></td></tr>`).join('')}
+<tr><td><div class="cell">${av(null,1)}<span>tomasz@firma.pl</span></div></td><td>Member</td><td><span class="loz review">Zaproszony</span></td><td>wygasa za 70 h</td><td><button class="btn ghost" data-act="toast" data-m="Zaproszenie wysłane ponownie">Wyślij ponownie</button></td></tr></tbody></table></div>`},
+agents(){return `<div class="crumb">Administracja</div><div class="head"><h1>Agenci i klucze API</h1><span class="sp"></span><button class="btn" data-act="toast" data-m="Dokumentacja OpenAPI i konfiguracja MCP">Dokumentacja API</button><button class="btn pri" data-act="agent">+ Nowy agent</button></div>
+<div class="tw"><table><thead><tr><th>Agent</th><th>Status</th><th>Uprawnienia</th><th>Zakres</th><th>Klucz</th><th>Ostatnio</th><th>Wywołania 24 h</th></tr></thead><tbody>${agents.map(g=>`<tr><td><div class="cell">${av(g.id)}<div><b>${esc(people[g.id].n)}</b><br><small style="color:var(--sub)">${esc(g.d)}</small></div></div></td><td><span class="loz ${g.st==='Aktywny'?'done':'review'}">${g.st}</span></td><td><small>${esc(g.perm)}</small></td><td><small>${esc(g.scope)}</small></td><td><span class="mono">${esc(g.key)}</span></td><td>${g.seen}</td><td style="text-align:right">${g.calls.toLocaleString('pl-PL')}</td></tr>`).join('')}</tbody></table></div>
+<div class="lbl">Połączenie przez MCP</div><div class="secret"><code class="mono">{"mcpServers":{"agents-project":{"url":"https://ap.firma.pl/mcp","headers":{"Authorization":"Bearer ap_live_…"}}}}</code><button class="btn" data-act="copy" data-v='{"mcpServers":{"agents-project":{"url":"https://ap.firma.pl/mcp","headers":{"Authorization":"Bearer ap_live_…"}}}}'>Kopiuj</button></div>`}};
+const render=()=>{side();$('main').innerHTML=V[view]();const bq=$('bq');if(bq){bq.oninput=e=>{q=e.target.value.toLowerCase();const pos=e.target.selectionStart;render();const n=$('bq');n.focus();n.setSelectionRange(pos,pos)}}dnd()};
+const route=()=>{const h=location.hash.slice(1);view=V[h]?h:'board';$('side').classList.remove('open');render()};
+const dnd=()=>{document.querySelectorAll('.card').forEach(c=>c.addEventListener('dragstart',e=>e.dataTransfer.setData('text/plain',c.dataset.k)));document.querySelectorAll('.lane').forEach(l=>{l.addEventListener('dragover',e=>{e.preventDefault();l.classList.add('over')});l.addEventListener('dragleave',()=>l.classList.remove('over'));l.addEventListener('drop',e=>{e.preventDefault();const t=tasks.find(x=>x.k===e.dataTransfer.getData('text/plain'));if(t&&t.s!==l.dataset.s){t.s=l.dataset.s;toast(`${t.k} → ${stN[t.s]} · webhook task.status_changed`)}render()})})};
+const thumb=(i,n)=>{const h=[210,150,30][i%3];return `<div class="thumb"><svg viewBox="0 0 120 72" preserveAspectRatio="none"><rect width="120" height="72" fill="hsl(${h} 60% 88%)"/><path d="M0 72L40 34l24 22 18-14 38 30z" fill="hsl(${h} 45% 62%)"/><circle cx="92" cy="20" r="9" fill="hsl(${h} 70% 96%)"/></svg><span>${n}</span></div>`};
+const openTask=k=>{const t=tasks.find(x=>x.k===k);if(!t)return;const p=projects.find(x=>x.k===t.p);
+$('drawer').innerHTML=`<div class="dh"><span class="key">${p?esc(p.n)+' / ':'Bez projektu / '}${t.k}</span><span class="sp"></span><button class="btn ghost" data-act="toast" data-m="Link skopiowany">Udostępnij</button><button class="btn ghost" id="cl" aria-label="Zamknij">✕</button></div>
+<div class="db"><div><h2>${esc(t.t)}</h2><div class="lbl">Opis</div><p>${t.by==='he'?'Zadanie utworzone przez Hermesa na podstawie notatki ze spotkania N-9. ':''}Zakres prac i kryteria akceptacji opisane w markdown. Można wklejać obrazy i linkować inne zadania, np. WEB-42.</p>
+<div class="lbl">Załączniki (${t.att})</div>${t.att?`<div class="thumbs">${Array.from({length:t.att},(_,i)=>thumb(i,['zrzut-ekranu.png','makieta-v2.png','log.txt'][i])).join('')}</div>`:'<p style="color:var(--sub)">Przeciągnij pliki lub zdjęcia tutaj</p>'}
+<div class="lbl">Aktywność</div>
+<div class="cm">${av('he',1)}<div><b>Hermes</b> <span class="loz agl">Agent</span> <small style="color:var(--sub)">2 godz. temu</small><p>Dodałem listę 14 zamkniętych zadań z grudnia jako punkt wyjścia.</p></div></div>
+<div class="cm">${av('an',1)}<div><b>Anna Nowak</b> <small style="color:var(--sub)">1 godz. temu</small><p>Dzięki. @Hermes pomiń zadania z etykietą „internal”.</p></div></div>
+<div class="cmbox">${av('an',1)}<input placeholder="Dodaj komentarz, @ aby wspomnieć osobę lub agenta" aria-label="Komentarz"></div></div>
+<div class="side"><select class="sel loz ${t.s}" id="ss" aria-label="Status">${ST.map(([s,n])=>`<option value="${s}" ${s===t.s?'selected':''}>${n}</option>`).join('')}</select><div class="lbl">Szczegóły</div><dl>
+<dt>Osoba</dt><dd>${av(t.a,1)}${t.a?esc(people[t.a].n):'Nieprzypisane'}</dd><dt>Projekt</dt><dd>${p?esc(p.n):'Bez projektu'}</dd><dt>Priorytet</dt><dd>${prIco[t.pr]}${prN[t.pr]}</dd><dt>Utworzył</dt><dd>${av(t.by,1)}${esc(people[t.by].n)}</dd><dt>Termin</dt><dd>20 gru 2026</dd><dt>Etykiety</dt><dd><span class="loz todo">release</span></dd></dl>
+<div class="lbl">Dostęp agentów</div><p style="font-size:13px;color:var(--sub);margin:0">Hermes: odczyt i zapis</p></div></div>`;
+$('drawer').classList.add('open');$('cl').onclick=()=>$('drawer').classList.remove('open');$('ss').onchange=e=>{t.s=e.target.value;e.target.className='sel loz '+t.s;render();toast(`${t.k} → ${stN[t.s]}`)}};
+const modal=(h,f)=>{$('modal').innerHTML=h;$('veil').classList.add('open');const i=$('modal').querySelector('input');if(i)i.focus();f&&f()};
+const close=()=>$('veil').classList.remove('open');
+const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2200)};
+const opt=(ids)=>ids.map(id=>`<option value="${id}">${esc(people[id].n)}${people[id].ag?' (agent)':''}</option>`).join('');
+const newTask=s=>modal(`<header>Utwórz zadanie</header><form id="fm"><div class="bd"><div class="f"><label for="ft">Tytuł *</label><input id="ft" required></div><div class="f"><label for="fp">Projekt</label><select id="fp"><option value="">Bez projektu</option>${projects.map(p=>`<option value="${p.k}" ${view==='board'&&p.k===proj?'selected':''}>${p.k} · ${esc(p.n)}</option>`).join('')}</select></div><div class="f"><label for="fa">Osoba przypisana</label><select id="fa"><option value="">Nieprzypisane</option>${opt(['an','mz','ow','pk','he','sc'])}</select></div><div class="f"><label for="fs">Status</label><select id="fs">${ST.map(([k,n])=>`<option value="${k}" ${k===(s||'todo')?'selected':''}>${n}</option>`).join('')}</select></div><div class="f"><label for="fd">Opis</label><textarea id="fd"></textarea></div></div><footer><button type="button" class="btn ghost" data-act="close">Anuluj</button><button class="btn pri">Utwórz</button></footer></form>`,()=>{$('fm').onsubmit=e=>{e.preventDefault();const p=$('fp').value||null,pk=p||'T';seq[pk]++;const k=`${pk}-${seq[pk]}`;tasks.push({k,t:$('ft').value,s:$('fs').value,a:$('fa').value||null,p,pr:'medium',by:'an',att:0,cm:0});close();render();toast(`Utworzono ${k}`)}});
+const newAgent=()=>{const objs=['Projekty','Zadania','Notatki','Pliki','Użytkownicy'];modal(`<header>Nowy agent</header><form id="fm"><div class="bd"><div class="f"><label for="an">Nazwa *</label><input id="an" required value="Hermes Ops"></div><div class="f"><label for="ad">Opis</label><input id="ad" value="Monitoring i raporty infrastruktury"></div><div class="f"><label>Uprawnienia</label><div class="tw"><table class="mx"><thead><tr><th>Obiekt</th><th>Odczyt</th><th>Tworzenie</th><th>Edycja</th><th>Usuwanie</th></tr></thead><tbody>${objs.map((o,i)=>`<tr><td>${o}</td>${[1,i<4,i<3,0].map((c,j)=>`<td><input type="checkbox" aria-label="${o} ${j}" ${c?'checked':''}></td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
+<div class="f"><label>Zakres obiektów</label><div class="radio"><label><input type="radio" name="sc"> Wszystkie projekty i obiekty</label><label><input type="radio" name="sc" checked> Wybrane projekty: <b>OPS</b> + zadania bez projektu</label><label><input type="radio" name="sc"> Projekty, których liderem jest: <select><option>Marek Zieliński</option><option>Anna Nowak</option></select></label></div></div>
+<div class="f"><label for="am">Tryb</label><select id="am"><option>Draft: zmiany wymagają akceptacji</option><option>Pełny zapis</option></select></div><div class="f"><label for="ae">Wygaśnięcie klucza</label><select id="ae"><option>90 dni</option><option>30 dni</option><option>1 rok</option><option>Bez wygaśnięcia</option></select></div></div><footer><button type="button" class="btn ghost" data-act="close">Anuluj</button><button class="btn pri">Utwórz i wygeneruj klucz</button></footer></form>`,()=>{$('fm').onsubmit=e=>{e.preventDefault();const k='ap_live_'+Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'[b%57]).join('');const nm=$('an').value;modal(`<header>Klucz API dla „${esc(nm)}”</header><div class="bd"><div class="warn">Skopiuj klucz teraz. Ze względów bezpieczeństwa nie pokażemy go ponownie.</div><div class="secret"><code class="mono">${k}</code><button class="btn" data-act="copy" data-v="${k}">Kopiuj</button></div><p style="font-size:13px;color:var(--sub)">Scopes: projects:read tasks:write notes:write files:read users:read · zakres: OPS · wygasa za 90 dni</p></div><footer><button class="btn pri" data-act="close">Gotowe</button></footer>`)}})};
+const invite=()=>modal(`<header>Zaproś użytkownika</header><form id="fm"><div class="bd"><div class="f"><label for="ie">E-mail *</label><input id="ie" type="email" required placeholder="imie@firma.pl"></div><div class="f"><label for="ir">Rola</label><select id="ir"><option>Member</option><option>Admin</option><option>Viewer</option></select></div><div class="f"><label for="ip">Dostęp do projektów</label><select id="ip"><option>Wszystkie</option>${projects.map(p=>`<option>${p.k}</option>`)}</select></div><p style="font-size:13px;color:var(--sub)">Link zaproszenia jest ważny 72 godziny.</p></div><footer><button type="button" class="btn ghost" data-act="close">Anuluj</button><button class="btn pri">Wyślij zaproszenie</button></footer></form>`,()=>{$('fm').onsubmit=e=>{e.preventDefault();close();toast('Zaproszenie wysłane do '+$('ie').value)}});
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act],[data-k],[data-n],[data-p]');if(!el)return;
+const a=el.dataset.act;
+if(a==='new'){newTask(el.dataset.s);return}if(a==='close'){close();return}if(a==='agent'){newAgent();return}if(a==='invite'){invite();return}if(a==='toast'){toast(el.dataset.m);return}
+if(a==='copy'){navigator.clipboard.writeText(el.dataset.v).then(()=>toast('Skopiowano')).catch(()=>toast('Kopiowanie zablokowane, zaznacz tekst ręcznie'));return}
+if(a==='pinfo'){const p=projects.find(x=>x.k===proj);modal(`<header>${esc(p.n)}</header><div class="bd"><p>${esc(p.d)}</p><dl class="side" style="display:grid;grid-template-columns:110px 1fr;gap:8px"><dt>Lider</dt><dd>${esc(people[p.lead].n)}</dd><dt>Notatki</dt><dd>${notes.filter(n=>n.p===p.k).length}</dd><dt>Pliki</dt><dd>4</dd><dt>Agenci</dt><dd>${p.m.filter(m=>people[m].ag).map(m=>people[m].n).join(', ')||'brak'}</dd></dl></div><footer><button class="btn pri" data-act="close">Zamknij</button></footer>`);return}
+if(el.dataset.k&&!el.closest('.drawer')){openTask(el.dataset.k);return}
+if(el.dataset.n){noteK=el.dataset.n;render();return}
+if(el.dataset.p){proj=el.dataset.p;if(location.hash!=='#board'){location.hash='board'}else render();if(el.tagName!=='A')e.preventDefault()}});
+$('veil').addEventListener('click',e=>{if(e.target===$('veil'))close()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){close();$('drawer').classList.remove('open')}if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();$('q').focus()}});
+$('q').addEventListener('input',e=>{q=e.target.value.toLowerCase();if(view!=='board'&&view!=='tasks')location.hash='tasks';else render()});
+$('newTask').onclick=()=>newTask();
+$('menu').onclick=()=>$('side').classList.toggle('open');
+window.addEventListener('hashchange',route);
+route();
+}
+</script>
+</body>
+</html>

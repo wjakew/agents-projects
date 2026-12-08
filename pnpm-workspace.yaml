@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+onlyBuiltDependencies:
+  - "@swc/core"
+  - esbuild
+  - "@biomejs/biome"
+  - sharp
+  - cpu-features
+  - ssh2

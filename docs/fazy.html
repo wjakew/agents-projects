@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agents Project Fazy</title>
+<meta name="claude:search" content="Plan realizacji aplikacji Agents Project podzielony na siedem faz, od akceptacji dokumentacji po wydanie produkcyjne. Pokazuje oś czasu w tygodniach w formie wykresu Gantta, a dla każdej fazy zakres, rezultaty, kryteria akceptacji i ryzyka. Styl minimalistyczny jak roadmapa w Jira.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: plan projektu do akceptacji
+   IDEA widok Roadmapy w Jira: epiki jako paski na osi tygodni
+   PICTURE wykres Gantta 7 faz × 16 tygodni z kamieniami milowymi
+   COLOUR biel, ink #172B4D, niebieski #0C66E4, fiolet dla faz agentowych
+   TYPE Inter
+   LAYOUT tytuł i wniosek, roadmapa pełnej szerokości, karty faz w jednej kolumnie */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1d2125);--ink:light-dark(#172b4d,#c7d1db);--sub:light-dark(#626f86,#9fadbc);--line:light-dark(#dfe1e6,#38414a);--soft:light-dark(#f7f8f9,#22272b);--blue:light-dark(#0c66e4,#579dff);--bluebg:light-dark(#e9f2ff,#1c2b41);--agent:light-dark(#6e5dc6,#9f8fef);--agentbg:light-dark(#f3f0ff,#2b273f);--green:light-dark(#216e4e,#4bce97);--greenbg:light-dark(#dcfff1,#1c3329);--amber:light-dark(#7f5f01,#e2b203);--amberbg:light-dark(#fff7d6,#332e1b);--grey:light-dark(#8590a2,#5d6b7a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.wrap{max-width:1120px;margin:0 auto;padding:0 max(4vw,16px)}
+header{padding:28px 0 18px;border-bottom:1px solid var(--line)}
+.crumb{font-size:13px;color:var(--sub)}
+h1{font-size:clamp(28px,4vw,38px);line-height:1.1;letter-spacing:-.02em;margin:8px 0 10px;text-wrap:balance}
+h2{font-size:20px;margin:0;line-height:1.3}
+p{margin:0 0 10px;max-width:76ch}
+.loz{display:inline-block;font-size:11px;font-weight:700;padding:0 6px;border-radius:3px;text-transform:uppercase;white-space:nowrap;line-height:18px}
+.l-amber{background:var(--amberbg);color:var(--amber)}.l-blue{background:var(--bluebg);color:var(--blue)}.l-agent{background:var(--agentbg);color:var(--agent)}.l-green{background:var(--greenbg);color:var(--green)}.l-grey{background:var(--soft);color:var(--sub);border:1px solid var(--line)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;font-size:13px;color:var(--sub);align-items:center}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin:18px 0 4px}
+.kpi div{border-left:3px solid var(--blue);padding:2px 12px}
+.kpi b{display:block;font-size:26px;line-height:1.2}
+.kpi span{font-size:13px;color:var(--sub)}
+.road{margin:24px 0 8px;border:1px solid var(--line);border-radius:6px;overflow-x:auto}
+.rg{display:grid;grid-template-columns:220px repeat(16,minmax(34px,1fr));min-width:780px}
+.rg>div{border-bottom:1px solid var(--line);min-height:40px;display:flex;align-items:center}
+.rh{font-size:12px;color:var(--sub);justify-content:center;background:var(--soft);font-weight:600}
+.rn{padding:0 12px;font-size:13px;font-weight:600;border-right:1px solid var(--line);gap:8px}
+.rn span{white-space:nowrap}
+.rn small{color:var(--sub);font-weight:400;line-height:1.3}
+.bar{height:22px;border-radius:4px;margin:0 2px;color:#fff;font-size:11px;font-weight:600;padding:0 8px;display:flex;align-items:center;white-space:nowrap;overflow:hidden}
+.ms{justify-content:center}
+.ms i{width:12px;height:12px;background:var(--amber);transform:rotate(45deg);display:block}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--sub);margin-bottom:8px}
+.legend span{display:flex;gap:6px;align-items:center}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+nav.toc{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:4}
+nav.toc .s{display:flex;gap:4px;overflow-x:auto;padding:8px 0}
+nav.toc a{flex:none;font-size:13px;color:var(--sub);text-decoration:none;padding:6px 10px;border-radius:3px}
+nav.toc a:hover{background:var(--soft);color:var(--blue)}
+a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.ph{border:1px solid var(--line);border-radius:6px;margin:18px 0;overflow:hidden}
+.ph>.hd{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line);box-shadow:inset 4px 0 0 var(--c)}
+.ph .key{font-size:13px;color:var(--sub);font-weight:600}
+.ph .dur{margin-left:auto;font-size:13px;color:var(--sub);white-space:nowrap}
+.ph .bd{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;padding:14px 18px 18px}
+.ph h3{font-size:12px;color:var(--sub);font-weight:600;margin:0 0 6px}
+.ph ul{margin:0;padding-left:18px;font-size:14px}
+.ph li{margin-bottom:4px}
+.ph .goal{padding:12px 18px 0;margin:0;max-width:none}
+.risk{font-size:13px;color:var(--sub);padding:0 18px 14px;margin:0;max-width:none}
+section{padding:28px 0;border-bottom:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-size:12px;color:var(--sub);border-bottom:2px solid var(--line);padding:8px;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:8px;vertical-align:top}
+.scroll{overflow-x:auto}
+footer{padding:24px 0 48px;color:var(--sub);font-size:13px}
+@media(max-width:860px){.ph .bd{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.rg{grid-template-columns:150px repeat(16,minmax(30px,1fr))}.ph .dur{margin-left:0}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="crumb">Agents Project / Dokumentacja / Plan realizacji</div>
+  <h1>Plan realizacji: wersja 1.0 w 16 tygodni, pierwszy agent po 9</h1>
+  <div class="meta"><span class="loz l-green">Zaakceptowano</span><span>Wersja 1.0</span><span>8 grudnia 2026</span><span>Założenie: 2 programistów full-stack + 0,5 projektanta UX</span></div>
+  <p style="margin-top:12px">Kolejność faz odkłada ryzyko integracji z agentem możliwie najwcześniej: Hermes łączy się z REST API po fazie 3 (tydzień 9), a z MCP po fazie 4. Każda faza kończy się demem i działającą wersją na środowisku staging.</p>
+  <div class="kpi"><div><b>7</b><span>faz, w tym akceptacja</span></div><div><b>16 tyg.</b><span>do wersji 1.0</span></div><div><b>tydz. 9</b><span>pierwszy agent na REST</span></div><div><b>32</b><span>funkcje w backlogu v1</span></div></div>
+</div></header>
+<nav class="toc"><div class="wrap s" id="toc"></div></nav>
+<main class="wrap">
+  <div class="road"><div class="rg" id="rg"></div></div>
+  <div class="legend"><span><i style="background:var(--grey)"></i>Przygotowanie</span><span><i style="background:var(--blue)"></i>Produkt dla ludzi</span><span><i style="background:var(--agent)"></i>Integracja agentów</span><span><i style="background:var(--green)"></i>Wydanie</span><span><i style="background:var(--amber);transform:rotate(45deg);width:10px;height:10px"></i>Kamień milowy</span></div>
+  <div id="phases"></div>
+
+  <section>
+    <h2>Kamienie milowe</h2>
+    <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Tydzień</th><th>Kamień milowy</th><th>Kto akceptuje</th></tr></thead><tbody id="ms"></tbody></table></div>
+  </section>
+  <section>
+    <h2>Zasady pracy we wszystkich fazach</h2>
+    <ul>
+      <li>Iteracje dwutygodniowe, demo na końcu każdej; backlog prowadzony w samej aplikacji od fazy 2 (dogfooding).</li>
+      <li>Definition of Done: testy jednostkowe i e2e dla ścieżki krytycznej, przegląd kodu, migracja bazy w repozytorium, aktualna dokumentacja OpenAPI.</li>
+      <li>Każda nowa operacja w UI ma od razu odpowiednik w API i test macierzy uprawnień agenta.</li>
+      <li>Środowiska: lokalne (Docker Compose), staging (auto-deploy z gałęzi main), produkcja (tag wydania).</li>
+    </ul>
+  </section>
+</main>
+<footer class="wrap">Agents Project · plan realizacji v1.0 · powiązane: architektura, mockupy UI/UX</footer>
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const C={prep:'var(--grey)',hum:'var(--blue)',ag:'var(--agent)',rel:'var(--green)'};
+const P=[
+{k:'Faza 0',n:'Akceptacja i przygotowanie',t:'prep',s:1,w:1,g:'Zatwierdzić dokumentację, mockupy i odpowiedzi na otwarte pytania, przygotować środowisko pracy.',scope:['Przegląd architektury, funkcji i mockupów','Decyzje: hosting, SSO, interpretacja „do lidera”','Repozytorium, monorepo pnpm + Turborepo','Backlog epików w narzędziu zespołu'],out:['Zaakceptowana dokumentacja v1.0','ADR-y z decyzjami','Repozytorium z CI (lint, typecheck, test)'],dod:['Wszystkie otwarte pytania mają odpowiedź','Zespół ma lokalne środowisko w &lt; 15 min'],r:'Ryzyko: rozszerzanie zakresu w trakcie akceptacji. Mitygacja: wszystko spoza listy MoSCoW trafia do „Później”.'},
+{k:'Faza 1',n:'Fundamenty i tożsamość',t:'hum',s:2,w:2,g:'Działające logowanie, role i zaproszenia na szkielecie aplikacji z docelowym wyglądem.',scope:['Schemat bazy: principal, user, invitation, event','Better Auth: logowanie, reset hasła, sesje','Pierwszy admin z CLI / seed, wielu adminów','Zaproszenia e-mail z rolą','Szkielet UI: sidebar, top bar, design tokens w stylu Jira'],out:['Logowanie i zarządzanie użytkownikami','Docker Compose: web, api, worker, postgres, redis, minio','Staging z auto-deployem'],dod:['Admin zaprasza osobę, ona zakłada konto i loguje się','Testy e2e ścieżki zaproszenia'],r:'Ryzyko: dostarczalność e-maili. Mitygacja: Resend / SMTP z domeną SPF + DKIM od pierwszego dnia.'},
+{k:'Faza 2',n:'Rdzeń: projekty, zadania, notatki',t:'hum',s:4,w:3,g:'Zespół może prowadzić w aplikacji własny projekt bez agentów.',scope:['Projekty: klucz, opis, lider, członkowie','Zadania z projektem i bez, status, osoba lub brak, priorytet','Tablica Kanban (dnd-kit) i lista zadań','Notatki: strona, edytor Tiptap, powiązanie z projektem','Załączniki i zdjęcia przez S3, miniatury','Szuflada szczegółów zadania, kosz 30 dni'],out:['Strony Projekty, Zadania, Notatki zgodne z mockupami','Serwisy domenowe z audytem w tabeli event'],dod:['Dogfooding: backlog projektu prowadzony w aplikacji','Lista 10 tys. zadań ładuje się &lt; 1 s'],r:'Ryzyko: edytor rich text pochłania czas. Mitygacja: markdown-first, bez współedycji na żywo w v1.'},
+{k:'Faza 3',n:'Agenci i REST API',t:'ag',s:7,w:3,g:'Hermes łączy się kluczem API, czyta i zmienia dane w granicach uprawnień.',scope:['Encje agent, api_key, access_grant','Panel admina: agenci, macierz uprawnień, zakres projektów','Generowanie, hashowanie, odwołanie klucza','REST /api/v1 + OpenAPI 3.1 + Scalar docs','Feed zdarzeń z kursorem (GET /events)','Idempotency-Key, rate limit, błędy RFC 9457','Plakietka agenta w UI i feed aktywności'],out:['Działający Hermes na REST na stagingu','Kolekcja testów kontraktowych API'],dod:['Agent bez uprawnień dostaje 403 dla każdej kombinacji z macierzy (test automatyczny)','Hermes zakłada projekt, zadanie i notatkę end-to-end'],r:'Ryzyko: błędy w autoryzacji per obiekt. Mitygacja: autoryzacja w serwisach + generowane testy macierzy.'},
+{k:'Faza 4',n:'MCP, webhooki i realtime',t:'ag',s:10,w:2,g:'Agent wyłapuje zmiany w aplikacji bez odpytywania, a UI odświeża się na żywo.',scope:['Serwer MCP (Streamable HTTP) z narzędziami i zasobami','Transactional outbox + worker BullMQ','Webhooki z HMAC, retry, log dostarczeń','SSE w UI (tablica, szuflada zadania)','Dashboard agenta: ostatnie użycie, wywołania, błędy','Rotacja i wygasanie kluczy, lista IP'],out:['Instrukcja konfiguracji Hermesa przez MCP','Scenariusze testowe Hermesa (10 przypadków)'],dod:['Zmiana statusu przez człowieka dociera do agenta &lt; 5 s','Żadne zdarzenie nie ginie przy restarcie workera'],r:'Ryzyko: różnice w obsłudze MCP w wersjach Hermesa. Mitygacja: REST jako ścieżka zapasowa, testy na docelowej wersji.'},
+{k:'Faza 5',n:'Współpraca i jakość UX',t:'hum',s:12,w:3,g:'Aplikacja wygodna na co dzień i bezpieczna przy pracy wielu agentów.',scope:['Komentarze i @wzmianki ludzi i agentów','Powiadomienia w aplikacji i e-mail','Wyszukiwanie globalne + paleta ⌘K','Zapisane filtry, etykiety, terminy, podzadania','Historia wersji notatek i opisów, cofanie zmian agenta','Tryb draft: propozycje agenta do akceptacji','Tryb ciemny, skróty klawiszowe, a11y WCAG 2.1 AA'],out:['Pełny zakres Must i Should z listy funkcji'],dod:['Audyt dostępności bez błędów krytycznych','Testy użyteczności z 5 osobami'],r:'Ryzyko: tryb draft komplikuje model danych. Mitygacja: propozycje jako osobna tabela change_request, nie wersje obiektów.'},
+{k:'Faza 6',n:'Utwardzenie i wydanie 1.0',t:'rel',s:15,w:2,g:'Produkcja z backupami, monitoringiem i dokumentacją.',scope:['Przegląd bezpieczeństwa (OWASP ASVS L2), testy penetracyjne API','Testy obciążeniowe k6: 25 agentów równolegle','Backup pg_dump + S3, test odtworzenia','OpenTelemetry, Sentry, alerty','Dokumentacja użytkownika, admina i API'],out:['Wersja 1.0 na produkcji','Runbook operacyjny'],dod:['p95 API &lt; 200 ms pod obciążeniem','Odtworzenie z backupu &lt; 4 h (RTO)'],r:'Ryzyko: znaleziska z testów bezpieczeństwa. Mitygacja: bufor 1 tygodnia wliczony w fazę.'}];
+const MS=[[1,'Akceptacja dokumentacji i mockupów','Właściciel produktu'],[3,'Logowanie i zaproszenia na stagingu','Właściciel produktu'],[6,'Zespół pracuje w aplikacji (dogfooding)','Zespół'],[9,'Hermes działa przez REST API','Właściciel produktu + opiekun agenta'],[11,'Hermes działa przez MCP, webhooki live','Opiekun agenta'],[14,'Feature complete, zamrożenie zakresu','Właściciel produktu'],[16,'Wydanie 1.0 na produkcję','Właściciel produktu']];
+let g='<div class="rh rn">Faza</div>'+Array.from({length:16},(_,i)=>`<div class="rh">T${i+1}</div>`).join('');
+P.forEach(p=>{g+=`<div class="rn"><span>${esc(p.k)}</span><small>${esc(p.n)}</small></div>`;g+=`<div style="grid-column:${p.s+1}/span ${p.w}"><div class="bar" style="background:${C[p.t]};flex:1">${p.w}&nbsp;tyg.</div></div>`;const after=16-(p.s+p.w-1);if(after>0)g+=`<div style="grid-column:span ${after}"></div>`});
+g+='<div class="rn">Kamienie milowe</div>'+Array.from({length:16},(_,i)=>MS.some(m=>m[0]===i+1)?`<div class="ms" title="${esc(MS.find(m=>m[0]===i+1)[1])}"><i></i></div>`:'<div></div>').join('');
+document.getElementById('rg').innerHTML=g;
+const tag={prep:'l-grey',hum:'l-blue',ag:'l-agent',rel:'l-green'},tn={prep:'Przygotowanie',hum:'Produkt',ag:'Agenci',rel:'Wydanie'};
+const li=a=>'<ul>'+a.map(x=>`<li>${x}</li>`).join('')+'</ul>';
+document.getElementById('phases').innerHTML=P.map((p,i)=>`<div class="ph" id="f${i}" style="--c:${C[p.t]}"><div class="hd"><span class="key">${esc(p.k)}</span><h2>${esc(p.n)}</h2><span class="loz ${tag[p.t]}">${tn[p.t]}</span><span class="dur">tydz. ${p.s}${p.w>1?'–'+(p.s+p.w-1):''} · ${p.w} tyg.</span></div><p class="goal"><b>Cel:</b> ${esc(p.g)}</p><div class="bd"><div><h3>Zakres</h3>${li(p.scope)}</div><div><h3>Rezultaty</h3>${li(p.out)}</div><div><h3>Kryteria akceptacji</h3>${li(p.dod)}</div></div><p class="risk">${p.r}</p></div>`).join('');
+document.getElementById('toc').innerHTML=P.map((p,i)=>`<a href="#f${i}">${esc(p.k)}: ${esc(p.n)}</a>`).join('');
+document.getElementById('ms').innerHTML=MS.map(m=>`<tr><td style="white-space:nowrap">Tydzień ${m[0]}</td><td>${esc(m[1])}</td><td>${esc(m[2])}</td></tr>`).join('');
+}
+</script>
+</body>
+</html>

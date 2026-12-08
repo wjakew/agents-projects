@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agents Project Architektura</title>
+<meta name="claude:search" content="Dokumentacja techniczna aplikacji Agents Project do zarządzania projektami, zadaniami i notatkami z wbudowanym API dla agentów AI. Zawiera architekturę, model danych, uprawnienia agentów, API REST i MCP, listę funkcji, tech stack i decyzje architektoniczne. Wygląda jak minimalistyczna strona dokumentacji w stylu Confluence/Jira.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: dokument techniczny do akceptacji, spokojny i gęsty
+   IDEA strona Confluence/Jira: lozenge statusów, tabele, klucze obiektów
+   PICTURE diagram warstw systemu: klienci → interfejsy → moduły → dane
+   COLOUR biel, ink #172B4D, niebieski Jira #0C66E4, fiolet dla agentów
+   TYPE Inter + JetBrains Mono dla endpointów
+   LAYOUT tytuł i wniosek u góry, diagram pełnej szerokości, sekcje z tabelami */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1d2125);--ink:light-dark(#172b4d,#c7d1db);--sub:light-dark(#44546f,#9fadbc);--line:light-dark(#dfe1e6,#38414a);--soft:light-dark(#f7f8f9,#22272b);--blue:light-dark(#0c66e4,#579dff);--bluebg:light-dark(#e9f2ff,#1c2b41);--agent:light-dark(#6e5dc6,#9f8fef);--agentbg:light-dark(#f3f0ff,#2b273f);--green:light-dark(#216e4e,#4bce97);--greenbg:light-dark(#dcfff1,#1c3329);--amber:light-dark(#7f5f01,#e2b203);--amberbg:light-dark(#fff7d6,#332e1b);--red:light-dark(#ae2e24,#f87168);--redbg:light-dark(#ffeceb,#42221f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.wrap{max-width:1120px;margin:0 auto;padding:0 max(4vw,16px)}
+header.top{border-bottom:1px solid var(--line);padding:28px 0 22px}
+.crumb{font-size:13px;color:var(--sub)}
+h1{font-size:clamp(30px,4vw,40px);line-height:1.1;letter-spacing:-.02em;margin:8px 0 10px;text-wrap:balance}
+h2{font-size:22px;letter-spacing:-.01em;margin:0 0 6px;line-height:1.25}
+h3{font-size:16px;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--sub)}
+.loz{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:3px;text-transform:uppercase;white-space:nowrap;line-height:18px}
+.l-blue{background:var(--bluebg);color:var(--blue)}.l-green{background:var(--greenbg);color:var(--green)}.l-amber{background:var(--amberbg);color:var(--amber)}.l-agent{background:var(--agentbg);color:var(--agent)}.l-grey{background:var(--soft);color:var(--sub);border:1px solid var(--line)}.l-red{background:var(--redbg);color:var(--red)}
+.lead{font-size:17px;max-width:80ch;margin-top:14px}
+nav.toc{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.toc .scroll{display:flex;gap:4px;padding:8px 0;overflow-x:auto}
+nav.toc a{flex:none;font-size:13px;color:var(--sub);text-decoration:none;padding:6px 10px;border-radius:3px}
+nav.toc a:hover{background:var(--soft);color:var(--blue)}
+section{padding:36px 0;border-bottom:1px solid var(--line)}
+.sub{color:var(--sub);margin-bottom:18px}
+.diagram{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:20px;position:relative}
+.col{background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:12px}
+.col>b{display:block;font-size:12px;color:var(--sub);font-weight:600;margin-bottom:8px}
+.box{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px 10px;margin-bottom:8px;font-size:13px;line-height:1.4}
+.box strong{display:block;font-size:14px}
+.box.ag{border-color:var(--agent);box-shadow:inset 3px 0 0 var(--agent)}
+.box.hu{box-shadow:inset 3px 0 0 var(--blue)}
+.box small{color:var(--sub)}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px;font-size:13px}
+.flow span.s{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:6px 10px}
+.flow i{font-style:normal;color:var(--sub)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.card{border:1px solid var(--line);border-radius:6px;padding:14px}
+.card h4{margin:0 0 6px;font-size:14px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.card ul{margin:0;padding-left:18px;font-size:13px;color:var(--sub)}
+.card code{font-size:12px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-size:12px;color:var(--sub);font-weight:600;border-bottom:2px solid var(--line);padding:8px 10px;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:8px 10px;vertical-align:top}
+tr:hover td{background:var(--soft)}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px;overflow-wrap:anywhere}
+.m{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11px;font-weight:600;padding:1px 5px;border-radius:3px;white-space:nowrap}
+.GET{background:var(--greenbg);color:var(--green)}.POST{background:var(--bluebg);color:var(--blue)}.PATCH{background:var(--amberbg);color:var(--amber)}.DELETE{background:var(--redbg);color:var(--red)}
+pre{background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:14px;overflow-x:auto;font-size:13px;line-height:1.5;margin:0}
+.copy{float:right;font:12px Inter,sans-serif;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:3px;padding:4px 8px;cursor:pointer}
+.copy:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.yes{color:var(--green);font-weight:700}.no{color:var(--sub)}
+.matrix td,.matrix th{text-align:center}.matrix td:first-child,.matrix th:first-child{text-align:left}
+.note{background:var(--bluebg);border-radius:4px;padding:10px 14px;font-size:14px;margin:14px 0;max-width:90ch}
+.q{counter-reset:q}.q li{margin-bottom:8px}
+footer{padding:28px 0 48px;color:var(--sub);font-size:13px}
+@media(max-width:860px){.diagram{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.diagram,.grid2{grid-template-columns:minmax(0,1fr)}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--sub);font-size:12px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="crumb">Agents Project / Dokumentacja / Architektura</div>
+  <h1>Agents Project: architektura, funkcje i tech stack</h1>
+  <div class="meta"><span class="loz l-green">Zaakceptowano</span><span>Wersja 1.0</span><span>8 grudnia 2026</span><span>Źródło: notatka głosowa „Aplikacja agents project”</span></div>
+  <p class="lead"><b>Rekomendacja:</b> modularny monolit w TypeScript (Next.js + NestJS + PostgreSQL), w którym agent AI jest pełnoprawną tożsamością z własnym kluczem API i zakresem uprawnień. Agent pracuje przez trzy kanały: REST API, serwer MCP oraz strumień zdarzeń (webhooki / SSE / polling z kursorem), dzięki czemu Hermes może zarówno zmieniać dane, jak i wyłapywać zmiany zrobione przez ludzi.</p>
+</div></header>
+
+<nav class="toc"><div class="wrap scroll">
+  <a href="#zakres">Zakres</a><a href="#wymagania">Wymagania</a><a href="#arch">Architektura</a><a href="#dane">Model danych</a><a href="#agenci">Agenci i uprawnienia</a><a href="#api">API i MCP</a><a href="#funkcje">Funkcje</a><a href="#stack">Tech stack</a><a href="#adr">Decyzje</a><a href="#bezp">Bezpieczeństwo</a><a href="#pytania">Otwarte pytania</a>
+</div></nav>
+
+<main class="wrap">
+<section id="zakres">
+  <h2>Aplikacja dla ludzi i agentów na tych samych danych</h2>
+  <p class="sub">Webowy menedżer projektów w stylu Jira, w którym każdą operację dostępną w UI może wykonać również agent AI, w granicach nadanych mu uprawnień.</p>
+  <div class="grid3">
+    <div class="card"><h4>Projekty <span class="loz l-blue">AP</span></h4><ul><li>opis (rich text / markdown)</li><li>notatki, pliki, zadania</li><li>lider projektu i członkowie</li><li>klucz projektu, np. <code>WEB</code> → zadania <code>WEB-42</code></li></ul></div>
+    <div class="card"><h4>Zadania <span class="loz l-grey">TASK</span></h4><ul><li>mogą istnieć bez projektu (klucz <code>T-17</code>)</li><li>przypisana osoba, agent albo brak</li><li>status, notatki, zdjęcia, załączniki</li><li>osobna strona „Zadania” dla wszystkich</li></ul></div>
+    <div class="card"><h4>Notatki <span class="loz l-grey">NOTE</span></h4><ul><li>powiązane z projektem lub samodzielne</li><li>osobna strona „Notatki”</li><li>markdown, załączniki, linki do zadań</li><li>historia wersji (cofanie zmian agenta)</li></ul></div>
+  </div>
+  <div class="note">Poza zakresem v1: wiele organizacji (multi-tenant), sprinty i story pointy, raportowanie czasu pracy, aplikacje mobilne natywne. Architektura nie blokuje ich dodania później.</div>
+</section>
+
+<section id="wymagania">
+  <h2>Wymagania i założenia</h2>
+  <p class="sub">Założenia dotyczą skali małego zespołu; do weryfikacji w sekcji „Otwarte pytania”.</p>
+  <div class="grid2">
+    <div>
+      <h3>Funkcjonalne (z notatki)</h3>
+      <div class="scroll"><table><tbody>
+        <tr><td>F1</td><td>Logowanie użytkowników; jeden lub wielu administratorów</td></tr>
+        <tr><td>F2</td><td>Administrator zaprasza użytkowników do założenia konta</td></tr>
+        <tr><td>F3</td><td>Administrator tworzy tożsamości agentów i wystawia im klucze API</td></tr>
+        <tr><td>F4</td><td>Ograniczanie dostępu agenta do typów obiektów i konkretnych obiektów</td></tr>
+        <tr><td>F5</td><td>Agent zakłada i modyfikuje projekty, dodaje notatki i zadania</td></tr>
+        <tr><td>F6</td><td>Agent pobiera dane i wyłapuje zmiany zrobione w aplikacji</td></tr>
+        <tr><td>F7</td><td>Projekty, zadania (także bez projektu), notatki, pliki</td></tr>
+        <tr><td>F8</td><td>Osobne strony: Projekty, Zadania, Notatki</td></tr>
+      </tbody></table></div>
+    </div>
+    <div>
+      <h3>Niefunkcjonalne</h3>
+      <div class="scroll"><table><tbody>
+        <tr><td>Skala</td><td>do 100 użytkowników, 25 agentów, 100 tys. zadań na instancję</td></tr>
+        <tr><td>Wydajność</td><td>p95 API &lt; 200 ms, lista zadań &lt; 1 s przy 10 tys. rekordów</td></tr>
+        <tr><td>Dostępność</td><td>99,5% (pojedyncza instancja + backup), RPO 24 h, RTO 4 h</td></tr>
+        <tr><td>Audyt</td><td>każda zmiana ma aktora (człowiek / agent) i diff</td></tr>
+        <tr><td>Bezpieczeństwo</td><td>OWASP ASVS L2, klucze hashowane, zasada najmniejszych uprawnień</td></tr>
+        <tr><td>Wdrożenie</td><td>self-hosted, Docker Compose, jeden serwer VPS</td></tr>
+        <tr><td>UX</td><td>minimalistyczny styl Jira, skróty klawiszowe, tryb ciemny</td></tr>
+      </tbody></table></div>
+    </div>
+  </div>
+</section>
+
+<section id="arch">
+  <h2>Jeden backend, trzy wejścia, wspólna warstwa uprawnień</h2>
+  <p class="sub">UI i agent korzystają z tej samej warstwy usług domenowych. Różnią się tylko uwierzytelnianiem (sesja vs klucz API) i zakresem uprawnień.</p>
+  <div class="diagram">
+    <div class="col"><b>Klienci</b>
+      <div class="box hu"><strong>Przeglądarka</strong><small>Next.js web app, użytkownicy i admini</small></div>
+      <div class="box ag"><strong>Hermes agent</strong><small>klient MCP lub HTTP z kluczem <code>ap_…</code></small></div>
+      <div class="box ag"><strong>Inne agenty / skrypty</strong><small>n8n, CI, własne boty</small></div>
+    </div>
+    <div class="col"><b>Interfejsy</b>
+      <div class="box"><strong>REST API v1</strong><small>/api/v1, OpenAPI 3.1, JSON</small></div>
+      <div class="box"><strong>Serwer MCP</strong><small>Streamable HTTP, /mcp, narzędzia i zasoby</small></div>
+      <div class="box"><strong>Zdarzenia</strong><small>webhooki, SSE, GET /events?cursor</small></div>
+      <div class="box"><strong>Auth guard</strong><small>sesja albo klucz → Principal + scopes</small></div>
+    </div>
+    <div class="col"><b>Moduły domenowe (NestJS)</b>
+      <div class="box"><strong>Identity</strong><small>users, invitations, agents, api keys</small></div>
+      <div class="box"><strong>Work</strong><small>projects, tasks, notes, comments, labels</small></div>
+      <div class="box"><strong>Files</strong><small>upload, miniatury, skan typów</small></div>
+      <div class="box"><strong>Activity</strong><small>audit log, outbox zdarzeń, powiadomienia</small></div>
+      <div class="box"><strong>Search</strong><small>pełnotekstowe po wszystkich obiektach</small></div>
+    </div>
+    <div class="col"><b>Dane i infrastruktura</b>
+      <div class="box"><strong>PostgreSQL 17</strong><small>dane, FTS, outbox, audit</small></div>
+      <div class="box"><strong>Redis + BullMQ</strong><small>kolejki webhooków, rate limit, cache</small></div>
+      <div class="box"><strong>S3 / MinIO</strong><small>załączniki, presigned URL</small></div>
+      <div class="box"><strong>Caddy</strong><small>TLS, reverse proxy</small></div>
+    </div>
+  </div>
+  <h3>Przepływ: agent tworzy zadanie, człowiek je zmienia, agent to widzi</h3>
+  <div class="flow"><span class="s">Hermes → <code>create_task</code> (MCP)</span><i>→</i><span class="s">Guard: klucz + scope <code>tasks:write</code> w projekcie WEB</span><i>→</i><span class="s">TaskService: zapis + wpis w audit + zdarzenie w outbox (1 transakcja)</span><i>→</i><span class="s">UI odświeża tablicę przez SSE</span><i>→</i><span class="s">Człowiek zmienia status</span><i>→</i><span class="s">Webhook <code>task.updated</code> lub <code>get_changes_since</code> u agenta</span></div>
+  <h3>Zasady architektury</h3>
+  <ul>
+    <li><b>Jedna logika, wiele interfejsów.</b> Kontrolery REST, narzędzia MCP i akcje UI wywołują te same serwisy; uprawnienia sprawdza się w serwisie, nie w kontrolerze.</li>
+    <li><b>Transactional outbox.</b> Zmiana danych i zapis zdarzenia w jednej transakcji, worker rozsyła webhooki i SSE. Żadne zdarzenie nie ginie.</li>
+    <li><b>Kursor zdarzeń.</b> Monotoniczny <code>event_id</code> pozwala agentowi pobrać „wszystko od ostatniego razu” bez webhooka.</li>
+    <li><b>Idempotencja.</b> Nagłówek <code>Idempotency-Key</code> chroni przed duplikatami, gdy agent ponawia wywołanie.</li>
+    <li><b>Miękkie usuwanie.</b> Usunięcia trafiają do kosza na 30 dni; agent nigdy nie usuwa trwale.</li>
+  </ul>
+</section>
+
+<section id="dane">
+  <h2>Model danych: 12 encji, zadanie z opcjonalnym projektem</h2>
+  <p class="sub">PostgreSQL, klucze UUIDv7, czytelne klucze biznesowe (<code>WEB-42</code>, <code>T-17</code>, <code>N-8</code>). Wszystkie tabele mają <code>created_by</code>, <code>updated_by</code> jako referencję do <code>principal</code> (użytkownik lub agent).</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Encja</th><th>Kluczowe pola</th><th>Relacje</th></tr></thead>
+    <tbody>
+      <tr><td><b>principal</b></td><td><code>id, kind(user|agent), display_name, avatar</code></td><td>wspólny aktor dla audytu i przypisań</td></tr>
+      <tr><td><b>user</b></td><td><code>email, password_hash, role(admin|member|viewer), status</code></td><td>1:1 principal</td></tr>
+      <tr><td><b>invitation</b></td><td><code>email, role, token_hash, expires_at, accepted_at</code></td><td>wystawiona przez admina</td></tr>
+      <tr><td><b>agent</b></td><td><code>name, description, owner_user_id, status, last_seen_at, approval_mode</code></td><td>1:1 principal, właściciel = user</td></tr>
+      <tr><td><b>api_key</b></td><td><code>prefix, secret_hash, scopes[], expires_at, ip_allowlist, revoked_at</code></td><td>N:1 agent</td></tr>
+      <tr><td><b>access_grant</b></td><td><code>resource_type, resource_id|null, permission(read|write|admin)</code></td><td>agent → projekt / notatka / zadanie</td></tr>
+      <tr><td><b>project</b></td><td><code>key, name, description_md, lead_id, status, archived_at</code></td><td>1:N tasks, notes, attachments; N:M members</td></tr>
+      <tr><td><b>task</b></td><td><code>key, title, description_md, status, priority, assignee_id|null, due_date, project_id|null</code></td><td>N:1 project (opcjonalnie), parent_task_id</td></tr>
+      <tr><td><b>note</b></td><td><code>key, title, body_md, project_id|null, pinned, tags[]</code></td><td>note_revision (historia), linki do zadań</td></tr>
+      <tr><td><b>attachment</b></td><td><code>owner_type, owner_id, file_name, mime, size, storage_key, thumb_key</code></td><td>polimorficznie: project / task / note / comment</td></tr>
+      <tr><td><b>comment</b></td><td><code>owner_type, owner_id, body_md, author_id</code></td><td>wątek pod zadaniem lub notatką</td></tr>
+      <tr><td><b>event</b></td><td><code>seq(bigserial), type, actor_id, object_type, object_id, diff jsonb, at</code></td><td>audit log + outbox + feed aktywności</td></tr>
+    </tbody>
+  </table></div>
+  <p style="margin-top:12px">Statusy zadań w v1 są stałe: <span class="loz l-grey">Do zrobienia</span> <span class="loz l-blue">W toku</span> <span class="loz l-amber">Do przeglądu</span> <span class="loz l-green">Gotowe</span>. Konfigurowalne workflow per projekt to faza późniejsza.</p>
+</section>
+
+<section id="agenci">
+  <h2>Agent to tożsamość, nie wspólne konto</h2>
+  <p class="sub">Każdy agent ma własny wpis, właściciela, klucze i uprawnienia. W UI jego zmiany oznaczone są fioletową plakietką <span class="loz l-agent">Agent</span>.</p>
+  <div class="grid2">
+    <div>
+      <h3>Cykl życia</h3>
+      <ol>
+        <li>Admin tworzy agenta: nazwa, opis, właściciel, tryb zatwierdzania.</li>
+        <li>Nadaje dostęp: typy obiektów × akcje × zakres (wszystkie lub wybrane projekty / obiekty).</li>
+        <li>Generuje klucz <code>ap_live_7Kq2…</code>; sekret pokazany raz, w bazie tylko hash (SHA-256 + pepper).</li>
+        <li>Agent wywołuje <code>GET /api/v1/me</code> lub narzędzie MCP <code>whoami</code>, żeby poznać swoje uprawnienia.</li>
+        <li>Admin widzi ostatnie użycie, liczbę wywołań i błędy; może rotować, zawiesić lub odwołać klucz.</li>
+      </ol>
+    </div>
+    <div>
+      <h3>Przykładowa macierz uprawnień: „Hermes – asystent”</h3>
+      <div class="scroll"><table class="matrix">
+        <thead><tr><th>Obiekt</th><th>Odczyt</th><th>Tworzenie</th><th>Edycja</th><th>Usuwanie</th></tr></thead>
+        <tbody>
+          <tr><td>Projekty</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">—</td></tr>
+          <tr><td>Zadania</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">—</td></tr>
+          <tr><td>Notatki</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">—</td></tr>
+          <tr><td>Pliki</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td></tr>
+          <tr><td>Użytkownicy</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+        </tbody>
+      </table></div>
+      <p style="margin-top:10px;font-size:14px">Zakres: projekty <code>WEB</code>, <code>OPS</code> + zadania bez projektu. Scope w kluczu: <code>projects:write tasks:write notes:write files:read users:read</code>.</p>
+    </div>
+  </div>
+  <div class="note"><b>Tryb zatwierdzania (propozycja).</b> Agent w trybie „draft” tworzy zmiany jako propozycje, które człowiek akceptuje jednym kliknięciem. Dobry start dla nowych agentów, zanim dostaną pełny zapis.</div>
+</section>
+
+<section id="api">
+  <h2>REST do operacji, MCP dla agentów, zdarzenia do śledzenia zmian</h2>
+  <p class="sub">Wszystkie endpointy pod <code>/api/v1</code>, uwierzytelnienie <code>Authorization: Bearer ap_live_…</code>, paginacja kursorem, błędy w formacie RFC 9457.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Metoda</th><th>Endpoint</th><th>Opis</th><th>Scope</th></tr></thead>
+    <tbody id="eps"></tbody>
+  </table></div>
+  <div class="grid2" style="margin-top:22px">
+    <div>
+      <h3>Narzędzia serwera MCP</h3>
+      <div class="scroll"><table><tbody id="mcp"></tbody></table></div>
+    </div>
+    <div>
+      <h3>Przykład: utworzenie zadania przez agenta</h3>
+      <button class="copy" id="cp" type="button">Kopiuj</button>
+<pre id="ex">POST /api/v1/tasks
+Authorization: Bearer ap_live_7Kq2…
+Idempotency-Key: 5d1c-…-a91e
+Content-Type: application/json
+
+{
+  "title": "Przygotować changelog 2.4",
+  "projectKey": "WEB",
+  "assignee": null,
+  "status": "todo",
+  "priority": "medium",
+  "description": "Na podstawie zamkniętych zadań z grudnia."
+}
+
+201 Created
+{ "key": "WEB-128", "id": "0193…", "createdBy": { "kind": "agent", "name": "Hermes" } }</pre>
+      <h3>Typy zdarzeń</h3>
+      <p class="mono" style="font-size:13px">project.created · project.updated · task.created · task.updated · task.status_changed · task.assigned · note.created · note.updated · comment.created · attachment.added · *.deleted</p>
+      <p style="font-size:14px">Webhooki podpisane HMAC-SHA256 (<code>X-AP-Signature</code>), retry z backoffem do 24 h, filtrowanie po typie i projekcie.</p>
+    </div>
+  </div>
+</section>
+
+<section id="funkcje">
+  <h2>Funkcje: 14 z notatki, 18 proponowanych</h2>
+  <p class="sub">Priorytety MoSCoW. <span class="loz l-blue">Notatka</span> oznacza wymaganie z notatki, <span class="loz l-agent">Propozycja</span> funkcję dodaną w tej dokumentacji.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Funkcja</th><th>Źródło</th><th>Priorytet</th><th>Faza</th></tr></thead>
+    <tbody id="feat"></tbody>
+  </table></div>
+</section>
+
+<section id="stack">
+  <h2>Tech stack: jeden język od bazy po UI</h2>
+  <p class="sub">TypeScript wszędzie skraca pracę małego zespołu: wspólne typy i schematy walidacji (Zod) dla UI, REST i MCP.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Warstwa</th><th>Wybór</th><th>Dlaczego</th><th>Alternatywa</th></tr></thead>
+    <tbody id="tech"></tbody>
+  </table></div>
+</section>
+
+<section id="adr">
+  <h2>Decyzje architektoniczne</h2>
+  <p class="sub">Skrócone ADR-y. Każda decyzja ma wskazany moment, w którym warto ją zrewidować.</p>
+  <div class="grid2" id="adrs"></div>
+</section>
+
+<section id="bezp">
+  <h2>Bezpieczeństwo</h2>
+  <div class="grid2">
+    <ul>
+      <li>Hasła: Argon2id; sesje w httpOnly, SameSite=Lax, rotacja po logowaniu; opcjonalne TOTP 2FA dla adminów.</li>
+      <li>Zaproszenia: jednorazowy token, ważny 72 h, przypisana rola.</li>
+      <li>Klucze API: prefiks widoczny, sekret tylko jako hash; data wygaśnięcia, lista IP, natychmiastowe odwołanie.</li>
+      <li>Autoryzacja w warstwie serwisów (RBAC dla ludzi + grants dla agentów), testy macierzy uprawnień w CI.</li>
+    </ul>
+    <ul>
+      <li>Rate limiting per klucz (np. 120 żądań/min, 30 zapisów/min) w Redis.</li>
+      <li>Pliki: limit rozmiaru, weryfikacja MIME, presigned URL ważne 5 min, opcjonalny skan ClamAV.</li>
+      <li>Treści od agenta traktowane jako niezaufane: sanityzacja markdown, brak HTML.</li>
+      <li>Audit log niezmienialny z poziomu API, eksport dla admina.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="pytania">
+  <h2>Otwarte pytania</h2><p class="sub">Dokumentacja zaakceptowana 8 grudnia 2026 razem z założeniami 1 i 3. Pozostałe pytania rozstrzygamy w fazie 0.</p>
+  <ol class="q">
+    <li>Fragment notatki „można ograniczać do lidera” przyjęto jako „do projektu i lidera projektu”: agent może dostać dostęp tylko do projektów, których liderem jest dana osoba. Czy to właściwa interpretacja?</li>
+    <li>Jedna instancja = jedna organizacja (single-tenant)? Czy od początku potrzebne są oddzielne przestrzenie robocze?</li>
+    <li>Czy agent może być osobą przypisaną do zadania (agent jako assignee)? W dokumentacji przyjęto, że tak.</li>
+    <li>Hosting: własny VPS z Docker Compose czy chmura zarządzana (np. Fly.io / Railway + zarządzany Postgres)?</li>
+    <li>Jaką wersję i transport obsługuje docelowy Hermes: MCP (preferowane) czy tylko wywołania HTTP?</li>
+    <li>Czy logowanie przez Google / Microsoft (SSO) jest potrzebne w v1?</li>
+    <li>Ostateczna nazwa produktu („Agents Project” to nazwa robocza).</li>
+  </ol>
+</section>
+</main>
+<footer class="wrap">Agents Project · dokumentacja v1.0 · powiązane: mockupy UI/UX, plan faz projektu</footer>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eps=[
+['GET','/me','Tożsamość agenta, scopes i dostępne obiekty','—'],
+['GET','/projects','Lista projektów (filtry: status, lead, q)','projects:read'],
+['POST','/projects','Załóż projekt','projects:write'],
+['PATCH','/projects/{key}','Zmień nazwę, opis, lidera, status','projects:write'],
+['GET','/tasks','Lista zadań (project, assignee, status, q, updated_since)','tasks:read'],
+['POST','/tasks','Utwórz zadanie, z projektem lub bez','tasks:write'],
+['PATCH','/tasks/{key}','Zmień status, osobę, priorytet, opis','tasks:write'],
+['POST','/tasks/{key}/comments','Dodaj komentarz','tasks:write'],
+['GET','/notes','Lista notatek (project, tag, q)','notes:read'],
+['POST','/notes','Dodaj notatkę','notes:write'],
+['PATCH','/notes/{key}','Edytuj notatkę (zapisuje rewizję)','notes:write'],
+['POST','/attachments','Pobierz presigned URL i dołącz plik','files:write'],
+['GET','/events?cursor=…','Zmiany od ostatniego kursora','events:read'],
+['POST','/webhooks','Zarejestruj webhook','webhooks:write'],
+['GET','/search?q=…','Wyszukiwanie po wszystkich obiektach','*:read'],
+['DELETE','/tasks/{key}','Przenieś do kosza (30 dni)','tasks:delete']];
+document.getElementById('eps').innerHTML=eps.map(e=>`<tr><td><span class="m ${e[0]}">${e[0]}</span></td><td><code>${esc(e[1])}</code></td><td>${esc(e[2])}</td><td><code>${esc(e[3])}</code></td></tr>`).join('');
+const mcp=[['whoami','kim jestem, co mogę'],['list_projects / get_project','odczyt projektów z zadaniami i notatkami'],['create_project / update_project','zakładanie i zmiany projektów'],['search_tasks / get_task','filtry jak w UI, w tym bez projektu'],['create_task / update_task','zadania, status, przypisanie'],['add_note / update_note','notatki w projekcie lub samodzielne'],['add_comment','komentarz pod zadaniem lub notatką'],['attach_file','dołączenie pliku z URL lub base64'],['get_changes_since','zdarzenia od kursora'],['resource: ap://project/{key}','kontekst projektu jako zasób MCP']];
+document.getElementById('mcp').innerHTML=mcp.map(m=>`<tr><td><code>${esc(m[0])}</code></td><td>${esc(m[1])}</td></tr>`).join('');
+const N='<span class="loz l-blue">Notatka</span>',P='<span class="loz l-agent">Propozycja</span>';
+const pr={M:'<span class="loz l-red">Must</span>',S:'<span class="loz l-amber">Should</span>',C:'<span class="loz l-grey">Could</span>'};
+const feat=[
+['Logowanie, sesje, reset hasła',N,'M','1'],['Wielu administratorów, role admin / member / viewer',N,'M','1'],['Zaproszenia e-mail z rolą',N,'M','1'],
+['Projekty: opis, lider, członkowie, pliki',N,'M','2'],['Zadania z projektem lub bez, status, osoba lub brak',N,'M','2'],['Zdjęcia i załączniki w zadaniach (podgląd w UI)',N,'M','2'],
+['Notatki w projekcie i samodzielne, osobna strona',N,'M','2'],['Strony: Projekty, Zadania, Notatki',N,'M','2'],
+['Tożsamości agentów i klucze API',N,'M','3'],['Uprawnienia agenta per typ obiektu i per obiekt',N,'M','3'],['REST API v1 + dokumentacja OpenAPI',N,'M','3'],['Agent pobiera zmiany (feed zdarzeń)',N,'M','3'],
+['Agent zakłada i modyfikuje projekty, notatki, zadania',N,'M','3'],['Agent ogranicza się do projektów danego lidera',N,'S','3'],
+['Serwer MCP (natywnie dla Hermesa i innych agentów)',P,'M','4'],['Webhooki podpisane HMAC + SSE w UI',P,'M','4'],['Audit log i feed aktywności z plakietką agenta',P,'M','3'],
+['Idempotency-Key i rate limit per klucz',P,'M','3'],['Tablica Kanban z drag and drop',P,'M','2'],['Widok listy z filtrami i zapisanymi filtrami',P,'S','5'],
+['Komentarze i @wzmianki (także agentów)',P,'S','5'],['Agent jako osoba przypisana do zadania',P,'S','3'],['Tryb zatwierdzania zmian agenta (draft → akceptacja)',P,'S','5'],
+['Historia wersji notatek i opisów, cofnięcie zmiany',P,'S','5'],['Kosz z przywracaniem (30 dni)',P,'S','2'],['Globalne wyszukiwanie i paleta poleceń Ctrl/⌘K',P,'S','5'],
+['Powiadomienia w aplikacji i e-mail',P,'S','5'],['Dashboard agenta: ostatnie użycie, wywołania, błędy',P,'S','4'],['Rotacja i wygasanie kluczy, lista IP',P,'S','4'],
+['Etykiety, priorytety, terminy, podzadania',P,'C','5'],['Szablony projektów',P,'C','później'],['Import / eksport CSV i JSON',P,'C','później']];
+document.getElementById('feat').innerHTML=feat.map(f=>`<tr><td>${esc(f[0])}</td><td>${f[1]}</td><td>${pr[f[2]]}</td><td>${esc(f[3])}</td></tr>`).join('');
+const tech=[
+['Frontend','Next.js 15 (App Router), React 19, TypeScript','SSR, routing, dojrzały ekosystem','Vite + React SPA'],
+['UI','Tailwind CSS 4, Radix UI (shadcn/ui), lucide-react','dostępne komponenty, łatwy minimalistyczny styl Jira','Atlassian Design System'],
+['Stan i dane','TanStack Query, TanStack Table, dnd-kit','cache, tabele, drag and drop tablicy','SWR, react-beautiful-dnd'],
+['Edytor','Tiptap (markdown)','notatki i opisy, wklejanie obrazów','Milkdown'],
+['Backend','NestJS 11 (Node 22 LTS)','moduły, guardy, DI, OpenAPI z dekoratorów','Fastify + tRPC'],
+['Walidacja','Zod (wspólny pakiet schematów)','jedna definicja dla UI, REST i MCP','class-validator'],
+['ORM i baza','Drizzle ORM, PostgreSQL 17','typowane zapytania SQL, FTS, jsonb','Prisma'],
+['Kolejki','Redis 7 + BullMQ','webhooki, miniatury, e-maile, rate limit','pg-boss (bez Redis)'],
+['Pliki','S3-compatible (MinIO lokalnie / Cloudflare R2)','presigned upload, tanie przechowywanie','dysk lokalny'],
+['Auth','Własny moduł sesji (Argon2id, ciasteczko httpOnly) + moduł kluczy API','pełna kontrola nad zaproszeniami i wspólnym principal (ADR-007)','Better Auth'],
+['Agenci','@modelcontextprotocol/sdk, Streamable HTTP','standard obsługiwany przez Hermesa i innych','tylko REST'],
+['Realtime','Server-Sent Events','prostsze niż WebSocket, wystarczy jednokierunkowo','Socket.IO'],
+['E-mail','Resend / SMTP + React Email','zaproszenia, powiadomienia','Postmark'],
+['Testy','Vitest, Playwright, Testcontainers','unit, e2e, integracja z prawdziwym Postgresem','Jest, Cypress'],
+['Monorepo i CI','pnpm + Turborepo, GitHub Actions','wspólne pakiety, cache buildów','Nx'],
+['Obserwowalność','OpenTelemetry, Sentry, pino','śledzenie wywołań agentów end-to-end','Datadog'],
+['Wdrożenie','Docker Compose, Caddy, backup pg_dump → S3','jeden serwer, prosty start','Kubernetes (później)']];
+document.getElementById('tech').innerHTML=tech.map(t=>`<tr><td><b>${esc(t[0])}</b></td><td>${esc(t[1])}</td><td>${esc(t[2])}</td><td style="color:var(--sub)">${esc(t[3])}</td></tr>`).join('');
+const adrs=[
+['ADR-001 Modularny monolit','Przyjęta','Jedna aplikacja NestJS z wyraźnymi modułami zamiast mikroserwisów. Mniej infrastruktury i prostsze transakcje.','Rewizja: gdy obciążenie od agentów przekroczy jedną instancję lub moduł Files będzie wymagał osobnego skalowania.'],
+['ADR-002 REST + MCP zamiast GraphQL','Przyjęta','REST jest najprostszy dla dowolnego agenta i skryptu, MCP daje Hermesowi opisane narzędzia bez pisania integracji.','Rewizja: gdy UI będzie potrzebował wielu złożonych zapytań zagnieżdżonych.'],
+['ADR-003 Agent jako principal','Przyjęta','Użytkownik i agent dzielą tabelę principal. Audyt, przypisania i komentarze działają tak samo dla obu.','Kompromis: uprawnienia agentów są drobniejsze niż ról ludzi, więc wymagają osobnej tabeli grants.'],
+['ADR-004 Outbox + kursor zdarzeń','Przyjęta','Zdarzenia zapisywane w tej samej transakcji co zmiana. Agent może używać webhooków albo pollingu po kursorze.','Rewizja: przy dużym wolumenie rozważyć NATS / Kafka jako szynę.'],
+['ADR-005 PostgreSQL FTS zamiast Elasticsearch','Przyjęta','Wyszukiwanie pełnotekstowe z tsvector i pg_trgm wystarczy dla 100 tys. obiektów.','Rewizja: powyżej ~1 mln dokumentów lub przy wyszukiwaniu semantycznym (pgvector).'],
+['ADR-006 Self-hosted Docker Compose','Proponowana','Jeden VPS z Compose: web, api, worker, postgres, redis, minio, caddy.','Do potwierdzenia w pytaniu 4.'],
+['ADR-007 Własne sesje zamiast Better Auth','Przyjęta','W fazie 1 logowanie, zaproszenia i reset hasła zbudowano we własnym module NestJS: sesje w Postgresie (skrót tokenu), Argon2id, limity prób. Tabela principal i zaproszenia nie musiały dopasowywać się do schematu biblioteki.','Rewizja: przy SSO (Google / Microsoft) lub 2FA rozważyć bibliotekę OIDC zamiast pisania własnej.']];
+document.getElementById('adrs').innerHTML=adrs.map(a=>`<div class="card"><h4>${esc(a[0])}<span class="loz ${a[1]==='Przyjęta'?'l-green':'l-amber'}">${esc(a[1])}</span></h4><p style="font-size:14px;margin-bottom:6px">${esc(a[2])}</p><p style="font-size:13px;color:var(--sub);margin:0">${esc(a[3])}</p></div>`).join('');
+const cp=document.getElementById('cp');
+cp.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById('ex').textContent);cp.textContent='Skopiowano'}catch(e){cp.textContent='Nie udało się'}setTimeout(()=>cp.textContent='Kopiuj',1500)});
+}
+</script>
+</body>
+</html>

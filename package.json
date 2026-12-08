@@ -1,0 +1,26 @@
+{
+  "name": "agents-project",
+  "private": true,
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "db:up": "docker compose up -d",
+    "db:generate": "pnpm --filter @ap/db generate",
+    "db:migrate": "pnpm --filter @ap/db migrate",
+    "admin:create": "pnpm --filter @ap/api admin:create",
+    "admin:create:dev": "pnpm --filter @ap/api admin:create:dev"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "turbo": "2.11.14",
+    "typescript": "5.9.3"
+  }
+}

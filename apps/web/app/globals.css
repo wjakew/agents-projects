@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+/* Tokeny w stylu Jira, zgodne z zaakceptowanymi mockupami. */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --side: #f7f8f9;
+  --ink: #172b4d;
+  --sub: #626f86;
+  --line: #dfe1e6;
+  --soft: #f1f2f4;
+  --hover: #e9ebee;
+  --blue: #0c66e4;
+  --bluebg: #e9f2ff;
+  --agent: #6e5dc6;
+  --agentbg: #f3f0ff;
+  --green: #216e4e;
+  --greenbg: #dcfff1;
+  --amber: #7f5f01;
+  --amberbg: #fff7d6;
+  --red: #ae2e24;
+  --redbg: #ffeceb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1d2125;
+    --side: #161a1d;
+    --ink: #c7d1db;
+    --sub: #8c9bab;
+    --line: #38414a;
+    --soft: #22272b;
+    --hover: #2c333a;
+    --blue: #579dff;
+    --bluebg: #1c2b41;
+    --agent: #9f8fef;
+    --agentbg: #2b273f;
+    --green: #4bce97;
+    --greenbg: #1c3329;
+    --amber: #e2b203;
+    --amberbg: #332e1b;
+    --red: #f87168;
+    --redbg: #42221f;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-side: var(--side);
+  --color-ink: var(--ink);
+  --color-sub: var(--sub);
+  --color-line: var(--line);
+  --color-soft: var(--soft);
+  --color-hover: var(--hover);
+  --color-blue: var(--blue);
+  --color-bluebg: var(--bluebg);
+  --color-agent: var(--agent);
+  --color-agentbg: var(--agentbg);
+  --color-green: var(--green);
+  --color-greenbg: var(--greenbg);
+  --color-amber: var(--amber);
+  --color-amberbg: var(--amberbg);
+  --color-red: var(--red);
+  --color-redbg: var(--redbg);
+  --font-sans: var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html,
+body {
+  height: 100%;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}

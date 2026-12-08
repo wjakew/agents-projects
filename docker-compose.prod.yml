@@ -1,0 +1,55 @@
+# Wdrożenie na jednym serwerze: docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ap
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ustaw POSTGRES_PASSWORD}
+      POSTGRES_DB: ap
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ap"]
+      interval: 5s
+      retries: 20
+
+  migrate:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    command: ["node", "node_modules/@ap/db/dist/migrate-cli.js"]
+    environment:
+      DATABASE_URL: postgres://ap:${POSTGRES_PASSWORD}@postgres:5432/ap
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://ap:${POSTGRES_PASSWORD}@postgres:5432/ap
+      WEB_ORIGIN: https://${DOMAIN:?ustaw DOMAIN}
+      COOKIE_SECURE: "true"
+      SMTP_URL: ${SMTP_URL:?ustaw SMTP_URL}
+      MAIL_FROM: ${MAIL_FROM:-Agents Project <no-reply@agents-project.local>}
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args: { API_INTERNAL_URL: "http://api:4000" }
+    restart: unless-stopped
+    depends_on: [api]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { DOMAIN: "${DOMAIN}" }
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [web]
+
+volumes:
+  pgdata:
+  caddy_data:
