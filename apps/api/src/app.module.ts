@@ -11,6 +11,7 @@ import { DbModule } from './db/db.module';
 import { InvitationsModule } from './invitations/invitations.module';
 import { MailService } from './mail/mail.service';
 import { UsersModule } from './users/users.module';
+import { WorkModule } from './work/work.module';
 
 @Controller('health')
 class HealthController {
@@ -33,6 +34,7 @@ class CommonModule {}
     AuthModule,
     UsersModule,
     InvitationsModule,
+    WorkModule,
   ],
   controllers: [HealthController],
   providers: [

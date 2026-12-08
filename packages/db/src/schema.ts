@@ -1,10 +1,16 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   bigserial,
+  boolean,
+  date,
+  doublePrecision,
   index,
+  integer,
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -108,4 +114,110 @@ export const events = pgTable(
     at: ts('at').notNull().defaultNow(),
   },
   (t) => [index('events_object_idx').on(t.objectType, t.objectId), index('events_at_idx').on(t.at)],
+);
+
+// ---------- Faza 2: projekty, zadania, notatki, załączniki ----------
+
+export const projectStatus = pgEnum('project_status', ['active', 'archived']);
+export const taskStatus = pgEnum('task_status', ['todo', 'in_progress', 'in_review', 'done']);
+export const taskPriority = pgEnum('task_priority', ['low', 'medium', 'high']);
+export const attachmentOwner = pgEnum('attachment_owner', ['project', 'task', 'note']);
+
+const actorCols = () => ({
+  createdBy: uuid('created_by').references(() => principals.id, { onDelete: 'set null' }),
+  updatedBy: uuid('updated_by').references(() => principals.id, { onDelete: 'set null' }),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  /** Kosz: ustawione = obiekt usunięty miękko, do przywrócenia przez 30 dni. */
+  deletedAt: ts('deleted_at'),
+  deletedBy: uuid('deleted_by').references(() => principals.id, { onDelete: 'set null' }),
+});
+
+/** Liczniki kluczy biznesowych: project:<id> dla WEB-1…, "task" dla T-1…, "note" dla N-1… */
+export const counters = pgTable('counters', {
+  scope: text('scope').primaryKey(),
+  value: integer('value').notNull().default(0),
+});
+
+export const projects = pgTable(
+  'projects',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    key: text('key').notNull(),
+    name: text('name').notNull(),
+    descriptionMd: text('description_md').notNull().default(''),
+    leadId: uuid('lead_id').references(() => principals.id, { onDelete: 'set null' }),
+    status: projectStatus('status').notNull().default('active'),
+    ...actorCols(),
+  },
+  (t) => [uniqueIndex('projects_key_uq').on(t.key)],
+);
+
+export const projectMembers = pgTable(
+  'project_members',
+  {
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    principalId: uuid('principal_id')
+      .notNull()
+      .references(() => principals.id, { onDelete: 'cascade' }),
+    addedAt: ts('added_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.principalId] })],
+);
+
+export const tasks = pgTable(
+  'tasks',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    key: text('key').notNull(),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'restrict' }),
+    title: text('title').notNull(),
+    descriptionMd: text('description_md').notNull().default(''),
+    status: taskStatus('status').notNull().default('todo'),
+    priority: taskPriority('priority').notNull().default('medium'),
+    assigneeId: uuid('assignee_id').references(() => principals.id, { onDelete: 'set null' }),
+    dueDate: date('due_date', { mode: 'string' }),
+    /** Kolejność w kolumnie tablicy (ułamkowa, wstawianie między sąsiadami bez przenumerowania). */
+    position: doublePrecision('position').notNull().default(0),
+    ...actorCols(),
+  },
+  (t) => [
+    uniqueIndex('tasks_key_uq').on(t.key),
+    index('tasks_project_status_idx').on(t.projectId, t.status, t.position),
+    index('tasks_assignee_idx').on(t.assigneeId),
+  ],
+);
+
+export const notes = pgTable(
+  'notes',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    key: text('key').notNull(),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'restrict' }),
+    title: text('title').notNull(),
+    bodyMd: text('body_md').notNull().default(''),
+    pinned: boolean('pinned').notNull().default(false),
+    ...actorCols(),
+  },
+  (t) => [uniqueIndex('notes_key_uq').on(t.key), index('notes_project_idx').on(t.projectId)],
+);
+
+export const attachments = pgTable(
+  'attachments',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    ownerType: attachmentOwner('owner_type').notNull(),
+    ownerId: uuid('owner_id').notNull(),
+    fileName: text('file_name').notNull(),
+    mime: text('mime').notNull(),
+    size: bigint('size', { mode: 'number' }).notNull(),
+    storageKey: text('storage_key').notNull(),
+    uploadedBy: uuid('uploaded_by').references(() => principals.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    deletedAt: ts('deleted_at'),
+    deletedBy: uuid('deleted_by').references(() => principals.id, { onDelete: 'set null' }),
+  },
+  (t) => [index('attachments_owner_idx').on(t.ownerType, t.ownerId)],
 );

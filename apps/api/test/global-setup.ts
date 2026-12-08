@@ -1,6 +1,5 @@
 import { runMigrations } from '@ap/db';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import type { TestProject } from 'vitest/node';
 
 declare module 'vitest' {
   export interface ProvidedContext {
@@ -10,7 +9,7 @@ declare module 'vitest' {
 
 let container: StartedPostgreSqlContainer | undefined;
 
-export default async function setup(project: TestProject) {
+export default async function setup(project: { provide: (key: 'dbUrl', value: string) => void }) {
   container = await new PostgreSqlContainer('postgres:17-alpine').start();
   const url = container.getConnectionUri();
   await runMigrations(url);

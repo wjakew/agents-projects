@@ -7,6 +7,7 @@ const TITLES: Record<number, string> = {
   403: 'Brak uprawnień',
   404: 'Nie znaleziono',
   409: 'Konflikt',
+  413: 'Plik jest za duży (limit 25 MB)',
   429: 'Zbyt wiele żądań, spróbuj za chwilę',
   500: 'Błąd serwera',
 };

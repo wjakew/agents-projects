@@ -1,4 +1,7 @@
 import 'reflect-metadata';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { createDb, principals, users } from '@ap/db';
 import { avatarColorFor, type Role } from '@ap/shared';
 import type { INestApplication } from '@nestjs/common';
@@ -33,6 +36,8 @@ export async function startApp() {
   process.env.WEB_ORIGIN = WEB;
   process.env.NODE_ENV = 'test';
   process.env.AUTH_RATE_LIMIT = '1000';
+  process.env.STORAGE_DRIVER = 'fs';
+  process.env.STORAGE_DIR = mkdtempSync(path.join(tmpdir(), 'ap-files-'));
   const mail = new FakeMail();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const real = moduleRef.get(MailService);
@@ -48,7 +53,7 @@ export async function startApp() {
     async reset() {
       mail.sent = [];
       await db.execute(
-        sql`TRUNCATE principals, users, sessions, invitations, password_resets, events RESTART IDENTITY CASCADE`,
+        sql`TRUNCATE principals, users, sessions, invitations, password_resets, events, counters, projects, project_members, tasks, notes, attachments RESTART IDENTITY CASCADE`,
       );
     },
     async createUser(email: string, password: string, role: Role = 'admin', name = 'Anna Nowak') {

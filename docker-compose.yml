@@ -1,4 +1,4 @@
-# Środowisko deweloperskie. Redis i MinIO dojdą w fazach 2 i 4.
+# Środowisko deweloperskie. Redis dojdzie w fazie 4.
 services:
   postgres:
     image: postgres:17-alpine
@@ -12,8 +12,15 @@ services:
       test: ["CMD-SHELL", "pg_isready -U ap"]
       interval: 3s
       retries: 20
+  # Magazyn S3 (SeaweedFS). Obrazy MinIO nie są już publikowane w Docker Hub.
+  s3:
+    image: chrislusf/seaweedfs:latest
+    command: server -s3 -dir=/data -ip=s3 -ip.bind=0.0.0.0
+    ports: ["8333:8333"]
+    volumes: [s3data:/data]
   mailpit:
     image: axllent/mailpit:latest
     ports: ["1025:1025", "8025:8025"]
 volumes:
   pgdata:
+  s3data:

@@ -91,6 +91,28 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
   return <input ref={ref} {...p} className={cx(control, className)} />;
 });
 
+/** Pole wyszukiwania/filtra: niższe i węższe niż pola formularzy. */
+export function FilterInput({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <input
+      type="search"
+      {...p}
+      className={cx(
+        'h-8 rounded-[3px] border border-line bg-bg px-2 text-sm outline-none placeholder:text-sub focus:border-blue',
+        className ?? 'w-56',
+      )}
+    />
+  );
+}
+
+/** Polska odmiana: plural(5, ['zadanie', 'zadania', 'zadań']). */
+export function plural(n: number, [one, few, many]: [string, string, string]): string {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  const w = n === 1 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
+  return `${n} ${w}`;
+}
+
 export function Select({ className, ...p }: SelectHTMLAttributes<HTMLSelectElement>) {
   return <select {...p} className={cx(control, className)} />;
 }

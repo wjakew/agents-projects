@@ -16,7 +16,8 @@
     "db:generate": "pnpm --filter @ap/db generate",
     "db:migrate": "pnpm --filter @ap/db migrate",
     "admin:create": "pnpm --filter @ap/api admin:create",
-    "admin:create:dev": "pnpm --filter @ap/api admin:create:dev"
+    "admin:create:dev": "pnpm --filter @ap/api admin:create:dev",
+    "seed:dev": "node --env-file=.env scripts/seed-dev.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

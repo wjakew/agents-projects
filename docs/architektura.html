@@ -155,7 +155,7 @@ footer{padding:28px 0 48px;color:var(--sub);font-size:13px}
     <div class="col"><b>Dane i infrastruktura</b>
       <div class="box"><strong>PostgreSQL 17</strong><small>dane, FTS, outbox, audit</small></div>
       <div class="box"><strong>Redis + BullMQ</strong><small>kolejki webhooków, rate limit, cache</small></div>
-      <div class="box"><strong>S3 / MinIO</strong><small>załączniki, presigned URL</small></div>
+      <div class="box"><strong>S3 / dysk</strong><small>załączniki przez API (ADR-008)</small></div>
       <div class="box"><strong>Caddy</strong><small>TLS, reverse proxy</small></div>
     </div>
   </div>
@@ -299,7 +299,7 @@ Content-Type: application/json
     </ul>
     <ul>
       <li>Rate limiting per klucz (np. 120 żądań/min, 30 zapisów/min) w Redis.</li>
-      <li>Pliki: limit rozmiaru, weryfikacja MIME, presigned URL ważne 5 min, opcjonalny skan ClamAV.</li>
+      <li>Pliki: limit 25 MB, pobieranie tylko przez API po sprawdzeniu sesji, inline wyłącznie dla PNG/JPEG/GIF/WebP, reszta jako załącznik z CSP sandbox, opcjonalny skan ClamAV.</li>
       <li>Treści od agenta traktowane jako niezaufane: sanityzacja markdown, brak HTML.</li>
       <li>Audit log niezmienialny z poziomu API, eksport dla admina.</li>
     </ul>
@@ -336,7 +336,7 @@ const eps=[
 ['GET','/notes','Lista notatek (project, tag, q)','notes:read'],
 ['POST','/notes','Dodaj notatkę','notes:write'],
 ['PATCH','/notes/{key}','Edytuj notatkę (zapisuje rewizję)','notes:write'],
-['POST','/attachments','Pobierz presigned URL i dołącz plik','files:write'],
+['POST','/attachments','Wyślij plik (multipart) i dołącz do projektu, zadania lub notatki','files:write'],
 ['GET','/events?cursor=…','Zmiany od ostatniego kursora','events:read'],
 ['POST','/webhooks','Zarejestruj webhook','webhooks:write'],
 ['GET','/search?q=…','Wyszukiwanie po wszystkich obiektach','*:read'],
@@ -363,12 +363,12 @@ const tech=[
 ['Frontend','Next.js 15 (App Router), React 19, TypeScript','SSR, routing, dojrzały ekosystem','Vite + React SPA'],
 ['UI','Tailwind CSS 4, Radix UI (shadcn/ui), lucide-react','dostępne komponenty, łatwy minimalistyczny styl Jira','Atlassian Design System'],
 ['Stan i dane','TanStack Query, TanStack Table, dnd-kit','cache, tabele, drag and drop tablicy','SWR, react-beautiful-dnd'],
-['Edytor','Tiptap (markdown)','notatki i opisy, wklejanie obrazów','Milkdown'],
+['Edytor','Markdown: pole tekstowe + podgląd react-markdown (ADR-008)','notatki i opisy; Tiptap rozważony w fazie 5','Tiptap, Milkdown'],
 ['Backend','NestJS 11 (Node 22 LTS)','moduły, guardy, DI, OpenAPI z dekoratorów','Fastify + tRPC'],
 ['Walidacja','Zod (wspólny pakiet schematów)','jedna definicja dla UI, REST i MCP','class-validator'],
 ['ORM i baza','Drizzle ORM, PostgreSQL 17','typowane zapytania SQL, FTS, jsonb','Prisma'],
 ['Kolejki','Redis 7 + BullMQ','webhooki, miniatury, e-maile, rate limit','pg-boss (bez Redis)'],
-['Pliki','S3-compatible (MinIO lokalnie / Cloudflare R2)','presigned upload, tanie przechowywanie','dysk lokalny'],
+['Pliki','S3-compatible (SeaweedFS lokalnie / Cloudflare R2) albo wolumen dysku','strumieniowanie przez API, sterownik s3 | fs (ADR-008)','MinIO (obrazy wycofane z Docker Hub)'],
 ['Auth','Własny moduł sesji (Argon2id, ciasteczko httpOnly) + moduł kluczy API','pełna kontrola nad zaproszeniami i wspólnym principal (ADR-007)','Better Auth'],
 ['Agenci','@modelcontextprotocol/sdk, Streamable HTTP','standard obsługiwany przez Hermesa i innych','tylko REST'],
 ['Realtime','Server-Sent Events','prostsze niż WebSocket, wystarczy jednokierunkowo','Socket.IO'],
@@ -385,7 +385,8 @@ const adrs=[
 ['ADR-004 Outbox + kursor zdarzeń','Przyjęta','Zdarzenia zapisywane w tej samej transakcji co zmiana. Agent może używać webhooków albo pollingu po kursorze.','Rewizja: przy dużym wolumenie rozważyć NATS / Kafka jako szynę.'],
 ['ADR-005 PostgreSQL FTS zamiast Elasticsearch','Przyjęta','Wyszukiwanie pełnotekstowe z tsvector i pg_trgm wystarczy dla 100 tys. obiektów.','Rewizja: powyżej ~1 mln dokumentów lub przy wyszukiwaniu semantycznym (pgvector).'],
 ['ADR-006 Self-hosted Docker Compose','Proponowana','Jeden VPS z Compose: web, api, worker, postgres, redis, minio, caddy.','Do potwierdzenia w pytaniu 4.'],
-['ADR-007 Własne sesje zamiast Better Auth','Przyjęta','W fazie 1 logowanie, zaproszenia i reset hasła zbudowano we własnym module NestJS: sesje w Postgresie (skrót tokenu), Argon2id, limity prób. Tabela principal i zaproszenia nie musiały dopasowywać się do schematu biblioteki.','Rewizja: przy SSO (Google / Microsoft) lub 2FA rozważyć bibliotekę OIDC zamiast pisania własnej.']];
+['ADR-007 Własne sesje zamiast Better Auth','Przyjęta','W fazie 1 logowanie, zaproszenia i reset hasła zbudowano we własnym module NestJS: sesje w Postgresie (skrót tokenu), Argon2id, limity prób. Tabela principal i zaproszenia nie musiały dopasowywać się do schematu biblioteki.','Rewizja: przy SSO (Google / Microsoft) lub 2FA rozważyć bibliotekę OIDC zamiast pisania własnej.'],
+['ADR-008 Pliki przez API, markdown bez edytora WYSIWYG, kosz bez czyszczenia','Przyjęta','Faza 2: pliki wysyłane i pobierane przez API zamiast presigned URL, więc każde pobranie przechodzi przez sprawdzenie sesji (a w fazie 3 uprawnień klucza). Magazyn: sterownik s3 (SeaweedFS lokalnie, bo obrazy MinIO zniknęły z Docker Hub; R2/S3 na produkcji) albo fs (wolumen). Opisy i notatki to markdown w polu tekstowym z podglądem zamiast Tiptap. Kosz trzyma obiekty 30 dni; trwałe usuwanie zrobi worker w fazie 4.','Rewizja: presigned URL, gdy pliki przekroczą ~100 MB lub ruch obciąży API; Tiptap w fazie 5 przy wklejaniu obrazów i @wzmiankach.']];
 document.getElementById('adrs').innerHTML=adrs.map(a=>`<div class="card"><h4>${esc(a[0])}<span class="loz ${a[1]==='Przyjęta'?'l-green':'l-amber'}">${esc(a[1])}</span></h4><p style="font-size:14px;margin-bottom:6px">${esc(a[2])}</p><p style="font-size:13px;color:var(--sub);margin:0">${esc(a[3])}</p></div>`).join('');
 const cp=document.getElementById('cp');
 cp.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById('ex').textContent);cp.textContent='Skopiowano'}catch(e){cp.textContent='Nie udało się'}setTimeout(()=>cp.textContent='Kopiuj',1500)});

@@ -46,6 +46,11 @@ export const Icons = {
       <circle cx="10" cy="9.5" r="1" fill="currentColor" />
     </Svg>
   ),
+  trash: (
+    <Svg>
+      <path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4" {...s} />
+    </Svg>
+  ),
   menu: (
     <Svg>
       <path d="M2 4h12M2 8h12M2 12h12" {...s} strokeWidth={2} />

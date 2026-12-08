@@ -3,8 +3,16 @@
 Menedżer projektów w stylu Jira, w którym ludzie i agenci AI (np. Hermes) pracują na tych samych danych.
 Dokumentacja: [architektura](docs/architektura.html), [mockupy](docs/mockupy.html), [plan faz](docs/fazy.html).
 
-**Stan:** faza 1. Działają logowanie, role, zaproszenia, reset hasła, panel użytkowników i szkielet UI.
-Projekty, zadania i notatki dojdą w fazie 2, agenci i API w fazie 3.
+**Stan:** faza 2. Oprócz kont, ról i zaproszeń działają:
+
+- projekty z liderem i członkami;
+- tablica Kanban z przeciąganiem;
+- zadania z projektem i bez, z szufladą szczegółów;
+- notatki w markdownie;
+- załączniki i zdjęcia;
+- kosz na 30 dni.
+
+Agenci i klucze API dojdą w fazie 3.
 
 ## Struktura
 
@@ -52,10 +60,16 @@ Albo konto deweloperskie z `.env` (`DEV_ADMIN_EMAIL` / `DEV_ADMIN_PASSWORD`):
 pnpm admin:create:dev
 ```
 
-Uruchomienie (web na http://localhost:3000, API na :4000, poczta w Mailpit na http://localhost:8025):
+Uruchomienie (web na http://localhost:3000, API na :4000, poczta w Mailpit na http://localhost:8025, pliki w SeaweedFS S3 na :8333):
 
 ```bash
 pnpm dev
+```
+
+Przykładowe projekty, zadania i notatki (przy działającym API, konto z `pnpm admin:create:dev`):
+
+```bash
+pnpm seed:dev
 ```
 
 ## Polecenia
@@ -69,6 +83,7 @@ pnpm dev
 | `pnpm lint` / `pnpm format` | Biome                                                                                       |
 | `pnpm db:generate`          | Nowa migracja po zmianie `packages/db/src/schema.ts`                                        |
 | `pnpm db:migrate`           | Wykonanie migracji                                                                          |
+| `pnpm seed:dev`             | Dane przykładowe przez API (wymaga działającego API)                                        |
 
 ## API (faza 1)
 
@@ -86,6 +101,25 @@ Wszystko pod `/api/v1`, błędy w formacie `application/problem+json` (RFC 9457)
 | GET, POST | `/invitations/token/:token`, `/invitations/token/:token/accept` | publiczny              |
 | GET       | `/health`                                                       | publiczny              |
 
+## API (faza 2)
+
+Odczyt: każdy zalogowany. Zapis: Member i Admin (Viewer dostaje 403). Usuwanie i przywracanie z kosza: autor, lider projektu albo Admin.
+Obiekty adresowane są kluczami: projekt `WEB`, zadanie `WEB-12` lub `T-3` (bez projektu), notatka `N-8`.
+
+| Metoda             | Ścieżka                                        | Uwagi                                                     |
+| ------------------ | ---------------------------------------------- | --------------------------------------------------------- |
+| GET, POST          | `/projects`                                    | `?status=active\|archived\|all`                           |
+| GET, PATCH, DELETE | `/projects/:key`                               | lider, członkowie, archiwizacja; DELETE przenosi do kosza |
+| GET                | `/projects/:key/attachments`                   | pliki projektu                                            |
+| GET, POST          | `/tasks`                                       | `?project=KEY\|none&assignee=id\|me\|none&status=&q=`     |
+| GET, PATCH, DELETE | `/tasks/:key`                                  | status, osoba, priorytet, termin, `position` (tablica)    |
+| GET, POST          | `/notes`                                       | `?project=KEY\|none&q=`                                   |
+| GET, PATCH, DELETE | `/notes/:key`                                  | tytuł, treść markdown, przypięcie                         |
+| POST               | `/attachments`                                 | multipart: `ownerType`, `ownerKey`, `file` (do 25 MB)     |
+| GET, DELETE        | `/attachments/:id/content`, `/attachments/:id` | obrazy inline, pozostałe pliki tylko do pobrania          |
+| GET, POST          | `/trash`, `/trash/:type/:id/restore`           | obiekty usunięte w ostatnich 30 dniach                    |
+| GET                | `/principals`                                  | aktywni użytkownicy i agenci do przypisania               |
+
 ## Bezpieczeństwo
 
 - Hasła: Argon2id (19 MiB, t=2), minimum 12 znaków. Logowanie liczy hash także dla nieistniejącego konta, żeby czas odpowiedzi nie zdradzał, czy konto istnieje.
@@ -94,6 +128,7 @@ Wszystko pod `/api/v1`, błędy w formacie `application/problem+json` (RFC 9457)
 - CSRF: SameSite=Lax oraz odrzucanie żądań zmieniających dane z obcym nagłówkiem `Origin`.
 - Limity: 10 prób na minutę na IP dla logowania, resetu i zaproszeń (`AUTH_RATE_LIMIT`).
 - Ochrona ostatniego aktywnego administratora. Zablokowanie konta kończy jego sesje.
+- Pliki: pobieranie tylko przez API po sprawdzeniu sesji; inline wyłącznie PNG/JPEG/GIF/WebP, pozostałe jako załącznik z `CSP: sandbox` i `nosniff`; nazwy plików oczyszczane ze ścieżek.
 - Każda zmiana trafia do tabeli `events` (audyt, a od fazy 4 źródło zdarzeń dla agentów).
 
 ## Wdrożenie
