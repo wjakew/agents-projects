@@ -120,6 +120,34 @@ Obiekty adresowane są kluczami: projekt `WEB`, zadanie `WEB-12` lub `T-3` (bez 
 | GET, POST          | `/trash`, `/trash/:type/:id/restore`           | obiekty usunięte w ostatnich 30 dniach                    |
 | GET                | `/principals`                                  | aktywni użytkownicy i agenci do przypisania               |
 
+## API dla agentów (faza 3)
+
+Administrator tworzy agenta w **Administracja → Agenci i klucze API**: macierz uprawnień (typ obiektu × akcja), zakres (wszystkie projekty, wybrane projekty albo projekty lidera, opcjonalnie obiekty bez projektu) i klucz API pokazany jeden raz. Dokumentacja OpenAPI 3.1: `/api/v1/docs` (Scalar) i `/api/v1/openapi.json`.
+
+```bash
+curl -H "Authorization: Bearer ap_live_…" http://localhost:3000/api/v1/me
+curl -H "Authorization: Bearer ap_live_…" -H "Idempotency-Key: changelog-24" \
+  -H "Content-Type: application/json" -d '{"title":"Changelog 2.4","projectKey":"WEB"}' \
+  http://localhost:3000/api/v1/tasks
+curl -H "Authorization: Bearer ap_live_…" "http://localhost:3000/api/v1/events?after=0"
+```
+
+- Klucz dostępu do: `/me`, `/projects`, `/tasks`, `/notes`, `/attachments`, `/events`, `/principals`. Pozostałe endpointy (użytkownicy, kosz, zarządzanie agentami) zwracają agentom 403.
+- Brak uprawnienia: 403. Obiekt spoza zakresu: 404. Nieznany, wygasły lub odwołany klucz albo wstrzymany agent: 401.
+- `GET /events?after=<kursor>` zwraca zmiany od kursora (także ludzi), `nextCursor` służy do następnego wywołania. Bez kursora: najnowsze zdarzenia (feed Aktywność w UI).
+- `Idempotency-Key` przy POST/PATCH/DELETE: powtórka zwraca zapamiętaną odpowiedź z `Idempotent-Replayed: true`, ten sam klucz z inną treścią daje 422. Klucze żyją 24 h, osobno dla każdego aktora.
+- Limity per klucz: `AGENT_RATE_LIMIT` żądań i `AGENT_WRITE_RATE_LIMIT` zapisów na minutę (domyślnie 120 i 30).
+
+| Metoda     | Ścieżka                   | Dostęp                                  |
+| ---------- | ------------------------- | --------------------------------------- |
+| GET, POST  | `/agents`                 | admin (tylko w aplikacji)               |
+| GET, PATCH | `/agents/:id`             | admin: uprawnienia, zakres, wstrzymanie |
+| POST       | `/agents/:id/keys`        | admin: nowy klucz (sekret raz)          |
+| DELETE     | `/agents/:id/keys/:keyId` | admin: odwołanie klucza                 |
+| GET        | `/me`                     | agent i zalogowany                      |
+| GET        | `/events`                 | agent i zalogowany                      |
+| GET        | `/openapi.json`, `/docs`  | publiczny                               |
+
 ## Bezpieczeństwo
 
 - Hasła: Argon2id (19 MiB, t=2), minimum 12 znaków. Logowanie liczy hash także dla nieistniejącego konta, żeby czas odpowiedzi nie zdradzał, czy konto istnieje.
@@ -129,7 +157,8 @@ Obiekty adresowane są kluczami: projekt `WEB`, zadanie `WEB-12` lub `T-3` (bez 
 - Limity: 10 prób na minutę na IP dla logowania, resetu i zaproszeń (`AUTH_RATE_LIMIT`).
 - Ochrona ostatniego aktywnego administratora. Zablokowanie konta kończy jego sesje.
 - Pliki: pobieranie tylko przez API po sprawdzeniu sesji; inline wyłącznie PNG/JPEG/GIF/WebP, pozostałe jako załącznik z `CSP: sandbox` i `nosniff`; nazwy plików oczyszczane ze ścieżek.
-- Każda zmiana trafia do tabeli `events` (audyt, a od fazy 4 źródło zdarzeń dla agentów).
+- Klucze API: `ap_live_` + 240 bitów losowości; w bazie tylko HMAC-SHA256 z `API_KEY_PEPPER`. Domyślna ważność 90 dni, odwołanie działa natychmiast.
+- Każda zmiana trafia do tabeli `events` w tej samej transakcji: audyt i feed `GET /events` dla agentów.
 
 ## Wdrożenie
 

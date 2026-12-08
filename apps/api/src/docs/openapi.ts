@@ -1,0 +1,461 @@
+import {
+  AGENT_ACTIONS,
+  AGENT_RESOURCES,
+  createNoteSchema,
+  createProjectSchema,
+  createTaskSchema,
+  MAX_ATTACHMENT_BYTES,
+  TASK_PRIORITIES,
+  TASK_STATUSES,
+  updateNoteSchema,
+  updateProjectSchema,
+  updateTaskSchema,
+} from '@ap/shared';
+import { z } from 'zod';
+
+/*
+ * OpenAPI 3.1 dla API agentów. Schematy wejścia powstają z tych samych schematów Zod, które walidują
+ * żądania (jedno źródło prawdy), schematy odpowiedzi opisują DTO z @ap/shared.
+ */
+
+type Json = Record<string, unknown>;
+const input = (s: z.ZodType): Json => {
+  const { $schema: _, ...rest } = z.toJSONSchema(s, { io: 'input', unrepresentable: 'any' }) as Json;
+  return rest;
+};
+const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+const str = (description?: string, extra: Json = {}) => ({
+  type: 'string',
+  ...(description ? { description } : {}),
+  ...extra,
+});
+const nullable = (s: Json) => ({ anyOf: [s, { type: 'null' }] });
+const dateTime = str(undefined, { format: 'date-time' });
+const obj = (properties: Json, required = Object.keys(properties)) => ({
+  type: 'object',
+  properties,
+  required,
+});
+const arr = (items: Json) => ({ type: 'array', items });
+
+const schemas: Record<string, Json> = {
+  Problem: obj(
+    {
+      type: str(),
+      title: str('Krótki opis kodu błędu'),
+      status: { type: 'integer' },
+      detail: str('Komunikat dla człowieka (po polsku)'),
+      errors: arr(obj({ path: str('Pole, np. title albo scope.leadId'), message: str() })),
+    },
+    ['type', 'title', 'status'],
+  ),
+  PrincipalRef: obj({
+    id: str(undefined, { format: 'uuid' }),
+    name: str(),
+    avatarColor: str(),
+    kind: str('Człowiek albo agent', { enum: ['user', 'agent'] }),
+  }),
+  ProjectRef: obj({ key: str(undefined, { examples: ['WEB'] }), name: str() }),
+  Attachment: obj({
+    id: str(undefined, { format: 'uuid' }),
+    fileName: str(),
+    mime: str(),
+    size: { type: 'integer' },
+    isImage: { type: 'boolean' },
+    url: str('Pobranie: GET z tym samym nagłówkiem Authorization'),
+    uploadedBy: nullable(ref('PrincipalRef')),
+    createdAt: dateTime,
+  }),
+  Project: obj({
+    id: str(undefined, { format: 'uuid' }),
+    key: str(undefined, { examples: ['WEB'] }),
+    name: str(),
+    description: str('Markdown'),
+    status: str(undefined, { enum: ['active', 'archived'] }),
+    lead: nullable(ref('PrincipalRef')),
+    members: arr(ref('PrincipalRef')),
+    stats: obj({
+      tasks: { type: 'integer' },
+      done: { type: 'integer' },
+      notes: { type: 'integer' },
+      files: { type: 'integer' },
+    }),
+    createdAt: dateTime,
+    updatedAt: dateTime,
+  }),
+  Task: obj({
+    id: str(undefined, { format: 'uuid' }),
+    key: str('WEB-12 w projekcie, T-3 bez projektu', { examples: ['WEB-128'] }),
+    title: str(),
+    status: str(undefined, { enum: [...TASK_STATUSES] }),
+    priority: str(undefined, { enum: [...TASK_PRIORITIES] }),
+    assignee: nullable(ref('PrincipalRef')),
+    project: nullable(ref('ProjectRef')),
+    dueDate: nullable(str(undefined, { format: 'date' })),
+    position: { type: 'number', description: 'Kolejność na tablicy (rosnąco)' },
+    createdBy: nullable(ref('PrincipalRef')),
+    createdAt: dateTime,
+    updatedAt: dateTime,
+    attachmentCount: { type: 'integer' },
+  }),
+  TaskDetail: {
+    allOf: [
+      ref('Task'),
+      obj({
+        description: str('Markdown'),
+        projectLeadId: nullable(str(undefined, { format: 'uuid' })),
+        updatedBy: nullable(ref('PrincipalRef')),
+        attachments: arr(ref('Attachment')),
+      }),
+    ],
+  },
+  NoteListItem: obj({
+    id: str(undefined, { format: 'uuid' }),
+    key: str(undefined, { examples: ['N-8'] }),
+    title: str(),
+    excerpt: str('Początek treści bez znaczników markdown'),
+    pinned: { type: 'boolean' },
+    project: nullable(ref('ProjectRef')),
+    updatedBy: nullable(ref('PrincipalRef')),
+    updatedAt: dateTime,
+  }),
+  Note: obj({
+    id: str(undefined, { format: 'uuid' }),
+    key: str(undefined, { examples: ['N-8'] }),
+    title: str(),
+    body: str('Markdown'),
+    pinned: { type: 'boolean' },
+    project: nullable(ref('ProjectRef')),
+    createdBy: nullable(ref('PrincipalRef')),
+    updatedBy: nullable(ref('PrincipalRef')),
+    createdAt: dateTime,
+    updatedAt: dateTime,
+    attachments: arr(ref('Attachment')),
+  }),
+  Event: obj({
+    seq: { type: 'integer', description: 'Rosnący numer zdarzenia: kursor' },
+    type: str('np. task.created, task.status_changed, task.assigned, note.updated, attachment.added'),
+    at: dateTime,
+    actor: nullable(ref('PrincipalRef')),
+    objectType: str(undefined, { enum: ['project', 'task', 'note'] }),
+    objectId: str(),
+    objectKey: nullable(str(undefined, { examples: ['WEB-12'] })),
+    project: nullable(ref('ProjectRef')),
+    data: { type: 'object', description: 'Szczegóły zmiany, np. status: ["todo", "done"]' },
+  }),
+  EventPage: obj({
+    items: arr(ref('Event')),
+    nextCursor: { type: 'integer', description: 'Podaj jako ?after= w następnym wywołaniu' },
+  }),
+  Permissions: obj(
+    Object.fromEntries(AGENT_RESOURCES.map((r) => [r, arr(str(undefined, { enum: [...AGENT_ACTIONS] }))])),
+  ),
+  WhoAmI: obj(
+    {
+      kind: str(undefined, { enum: ['agent', 'user'] }),
+      id: str(undefined, { format: 'uuid' }),
+      name: str(),
+      description: str(),
+      permissions: ref('Permissions'),
+      scope: obj({
+        mode: str('all: wszystko; projects: wybrane projekty; lead: projekty lidera', {
+          enum: ['all', 'projects', 'lead'],
+        }),
+        projects: arr(ref('ProjectRef')),
+        lead: nullable(ref('PrincipalRef')),
+        standalone: { type: 'boolean', description: 'Dostęp do zadań i notatek bez projektu' },
+      }),
+      key: obj({ prefix: str(), expiresAt: nullable(dateTime) }),
+    },
+    ['kind', 'id', 'name'],
+  ),
+  CreateProject: input(createProjectSchema),
+  UpdateProject: input(updateProjectSchema),
+  CreateTask: input(createTaskSchema),
+  UpdateTask: input(updateTaskSchema),
+  CreateNote: input(createNoteSchema),
+  UpdateNote: input(updateNoteSchema),
+};
+
+const problem = (description: string) => ({
+  description,
+  content: { 'application/problem+json': { schema: ref('Problem') } },
+});
+const errors = {
+  '400': problem('Błąd walidacji (errors: lista pól)'),
+  '401': problem('Brak, nieprawidłowy, wygasły lub odwołany klucz'),
+  '403': problem('Brak uprawnienia w macierzy agenta'),
+  '404': problem('Nie istnieje albo jest poza zakresem agenta'),
+  '429': problem('Przekroczony limit żądań klucza'),
+};
+const ok = (schema: Json, description = 'OK', status = '200') => ({
+  [status]: { description, content: { 'application/json': { schema } } },
+});
+const body = (name: string) => ({ required: true, content: { 'application/json': { schema: ref(name) } } });
+const keyParam = (name: string, example: string) => ({
+  name,
+  in: 'path',
+  required: true,
+  schema: { type: 'string' },
+  example,
+});
+const q = (name: string, description: string, schema: Json = { type: 'string' }) => ({
+  name,
+  in: 'query',
+  required: false,
+  description,
+  schema,
+});
+const idem = { $ref: '#/components/parameters/IdempotencyKey' };
+const scope = (s: string) => `Uprawnienie: \`${s}\``;
+const op = (summary: string, extra: Json) => ({ summary, ...extra });
+
+export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/api/v1') {
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'Agents Project API',
+      version: '1.0.0',
+      description: [
+        'REST API dla agentów AI (np. Hermes) i skryptów. Każde wywołanie wymaga nagłówka',
+        '`Authorization: Bearer ap_live_…` z kluczem wystawionym przez administratora w panelu',
+        '**Agenci i klucze API**.',
+        '',
+        '- Uprawnienia: macierz typ obiektu × akcja (`projects.read`, `tasks.create`…). Brak uprawnienia: **403**.',
+        '- Zakres: wszystkie projekty, wybrane projekty albo projekty danego lidera, opcjonalnie obiekty',
+        '  bez projektu. Obiekty spoza zakresu nie istnieją dla agenta: **404**.',
+        '- Zacznij od `GET /me`, żeby sprawdzić tożsamość, uprawnienia i zakres.',
+        '- Zmiany zrobione przez ludzi: odpytuj `GET /events?after=<kursor>`.',
+        '- Ponowienia: nagłówek `Idempotency-Key` przy POST/PATCH/DELETE (24 h, per agent).',
+        `- Limity per klucz: ${limits.read} żądań i ${limits.write} zapisów na minutę (429 po przekroczeniu).`,
+        '- Błędy: `application/problem+json` (RFC 9457), komunikaty po polsku.',
+      ].join('\n'),
+    },
+    servers: [{ url: serverUrl }],
+    security: [{ apiKey: [] }],
+    tags: [
+      { name: 'Tożsamość' },
+      { name: 'Projekty' },
+      { name: 'Zadania' },
+      { name: 'Notatki' },
+      { name: 'Pliki' },
+      { name: 'Zdarzenia' },
+      { name: 'Osoby' },
+    ],
+    components: {
+      securitySchemes: {
+        apiKey: {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'ap_live_…',
+          description: 'Klucz API agenta',
+        },
+      },
+      parameters: {
+        IdempotencyKey: {
+          name: 'Idempotency-Key',
+          in: 'header',
+          required: false,
+          description:
+            'Dowolny unikalny ciąg (1–255 znaków ASCII). Ponowione żądanie z tym samym kluczem i treścią zwraca zapamiętaną odpowiedź z nagłówkiem Idempotent-Replayed: true.',
+          schema: { type: 'string', maxLength: 255 },
+        },
+      },
+      schemas,
+    },
+    paths: {
+      '/me': {
+        get: op('Kim jestem i co mogę', {
+          tags: ['Tożsamość'],
+          responses: { ...ok(ref('WhoAmI')), ...errors },
+        }),
+      },
+      '/projects': {
+        get: op('Lista projektów w zakresie', {
+          tags: ['Projekty'],
+          description: scope('projects.read'),
+          parameters: [q('status', 'active | archived | all (domyślnie wszystkie)')],
+          responses: { ...ok(arr(ref('Project'))), ...errors },
+        }),
+        post: op('Załóż projekt', {
+          tags: ['Projekty'],
+          description: `${scope('projects.create')}. Agent z listą projektów dostaje dostęp do założonego projektu; agent z zakresem lidera zakłada projekty temu liderowi.`,
+          parameters: [idem],
+          requestBody: body('CreateProject'),
+          responses: { ...ok(ref('Project'), 'Utworzono', '201'), ...errors, '409': problem('Klucz zajęty') },
+        }),
+      },
+      '/projects/{key}': {
+        parameters: [keyParam('key', 'WEB')],
+        get: op('Projekt', {
+          tags: ['Projekty'],
+          description: scope('projects.read'),
+          responses: { ...ok(ref('Project')), ...errors },
+        }),
+        patch: op('Zmień nazwę, opis, lidera, członków lub status', {
+          tags: ['Projekty'],
+          description: scope('projects.update'),
+          parameters: [idem],
+          requestBody: body('UpdateProject'),
+          responses: { ...ok(ref('Project')), ...errors },
+        }),
+        delete: op('Przenieś projekt do kosza (30 dni)', {
+          tags: ['Projekty'],
+          description: scope('projects.delete'),
+          parameters: [idem],
+          responses: { '204': { description: 'Przeniesiono do kosza' }, ...errors },
+        }),
+      },
+      '/projects/{key}/attachments': {
+        parameters: [keyParam('key', 'WEB')],
+        get: op('Pliki projektu', {
+          tags: ['Pliki'],
+          description: `${scope('projects.read')} i ${scope('files.read')}`,
+          responses: { ...ok(arr(ref('Attachment'))), ...errors },
+        }),
+      },
+      '/tasks': {
+        get: op('Lista zadań', {
+          tags: ['Zadania'],
+          description: `${scope('tasks.read')}. Z filtrem projektu sortowanie jak na tablicy, bez niego od ostatnio zmienionych.`,
+          parameters: [
+            q('project', 'Klucz projektu albo `none` (zadania bez projektu)'),
+            q('assignee', 'UUID osoby, `me` albo `none`'),
+            q('status', 'Status', { type: 'string', enum: [...TASK_STATUSES] }),
+            q('q', 'Szukaj w tytule i kluczu'),
+          ],
+          responses: { ...ok(arr(ref('Task'))), ...errors },
+        }),
+        post: op('Utwórz zadanie (z projektem lub bez)', {
+          tags: ['Zadania'],
+          description: scope('tasks.create'),
+          parameters: [idem],
+          requestBody: body('CreateTask'),
+          responses: { ...ok(ref('TaskDetail'), 'Utworzono', '201'), ...errors },
+        }),
+      },
+      '/tasks/{key}': {
+        parameters: [keyParam('key', 'WEB-12')],
+        get: op('Zadanie ze szczegółami i załącznikami', {
+          tags: ['Zadania'],
+          description: scope('tasks.read'),
+          responses: { ...ok(ref('TaskDetail')), ...errors },
+        }),
+        patch: op('Zmień status, osobę, priorytet, termin, opis', {
+          tags: ['Zadania'],
+          description: scope('tasks.update'),
+          parameters: [idem],
+          requestBody: body('UpdateTask'),
+          responses: { ...ok(ref('TaskDetail')), ...errors },
+        }),
+        delete: op('Przenieś zadanie do kosza (30 dni)', {
+          tags: ['Zadania'],
+          description: scope('tasks.delete'),
+          parameters: [idem],
+          responses: { '204': { description: 'Przeniesiono do kosza' }, ...errors },
+        }),
+      },
+      '/notes': {
+        get: op('Lista notatek', {
+          tags: ['Notatki'],
+          description: scope('notes.read'),
+          parameters: [q('project', 'Klucz projektu albo `none`'), q('q', 'Szukaj w tytule i treści')],
+          responses: { ...ok(arr(ref('NoteListItem'))), ...errors },
+        }),
+        post: op('Dodaj notatkę', {
+          tags: ['Notatki'],
+          description: scope('notes.create'),
+          parameters: [idem],
+          requestBody: body('CreateNote'),
+          responses: { ...ok(ref('Note'), 'Utworzono', '201'), ...errors },
+        }),
+      },
+      '/notes/{key}': {
+        parameters: [keyParam('key', 'N-8')],
+        get: op('Notatka', {
+          tags: ['Notatki'],
+          description: scope('notes.read'),
+          responses: { ...ok(ref('Note')), ...errors },
+        }),
+        patch: op('Edytuj notatkę', {
+          tags: ['Notatki'],
+          description: scope('notes.update'),
+          parameters: [idem],
+          requestBody: body('UpdateNote'),
+          responses: { ...ok(ref('Note')), ...errors },
+        }),
+        delete: op('Przenieś notatkę do kosza (30 dni)', {
+          tags: ['Notatki'],
+          description: scope('notes.delete'),
+          parameters: [idem],
+          responses: { '204': { description: 'Przeniesiono do kosza' }, ...errors },
+        }),
+      },
+      '/attachments': {
+        post: op('Wyślij plik do projektu, zadania lub notatki', {
+          tags: ['Pliki'],
+          description: `${scope('files.create')} oraz odczyt właściciela. Limit ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB. Idempotency-Key nie obejmuje uploadu.`,
+          requestBody: {
+            required: true,
+            content: {
+              'multipart/form-data': {
+                schema: obj({
+                  ownerType: str(undefined, { enum: ['project', 'task', 'note'] }),
+                  ownerKey: str('WEB, WEB-12 albo N-8'),
+                  file: str(undefined, { format: 'binary' }),
+                }),
+              },
+            },
+          },
+          responses: { ...ok(ref('Attachment'), 'Dodano', '201'), ...errors, '413': problem('Plik za duży') },
+        }),
+      },
+      '/attachments/{id}/content': {
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        get: op('Pobierz plik', {
+          tags: ['Pliki'],
+          description: `${scope('files.read')}. Obrazy PNG/JPEG/GIF/WebP inline, pozostałe jako załącznik.`,
+          responses: {
+            '200': { description: 'Treść pliku', content: { 'application/octet-stream': {} } },
+            ...errors,
+          },
+        }),
+      },
+      '/attachments/{id}': {
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        delete: op('Przenieś plik do kosza', {
+          tags: ['Pliki'],
+          description: scope('files.delete'),
+          parameters: [idem],
+          responses: { '204': { description: 'Przeniesiono do kosza' }, ...errors },
+        }),
+      },
+      '/events': {
+        get: op('Zmiany od kursora', {
+          tags: ['Zdarzenia'],
+          description:
+            'Zmiany projektów, zadań, notatek i plików w zakresie agenta, także zrobione przez ludzi. Odpytuj z `?after=<nextCursor>`; pierwsze wywołanie bez kursora zwraca najnowsze zdarzenia i bieżący kursor. Typy obiektów ograniczone do tych z uprawnieniem odczytu.',
+          parameters: [
+            q('after', 'Kursor: zdarzenia nowsze niż ten numer, od najstarszego', {
+              type: 'integer',
+              minimum: 0,
+            }),
+            q('before', 'Zdarzenia starsze niż ten numer, od najnowszego', { type: 'integer', minimum: 1 }),
+            q('limit', '1–200, domyślnie 50', { type: 'integer', minimum: 1, maximum: 200 }),
+            q('actor', 'agents | humans'),
+            q('project', 'Klucz projektu'),
+            q('types', 'Lista typów po przecinku, np. task.status_changed,task.assigned'),
+          ],
+          responses: { ...ok(ref('EventPage')), ...errors },
+        }),
+      },
+      '/principals': {
+        get: op('Osoby i agenci do przypisania', {
+          tags: ['Osoby'],
+          description: scope('users.read'),
+          responses: { ...ok(arr(ref('PrincipalRef'))), ...errors },
+        }),
+      },
+    },
+  };
+}

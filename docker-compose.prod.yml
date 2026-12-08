@@ -28,6 +28,10 @@ services:
       DATABASE_URL: postgres://ap:${POSTGRES_PASSWORD}@postgres:5432/ap
       WEB_ORIGIN: https://${DOMAIN:?ustaw DOMAIN}
       COOKIE_SECURE: "true"
+      # openssl rand -base64 48; zmiana unieważnia wszystkie klucze API agentów
+      API_KEY_PEPPER: ${API_KEY_PEPPER:?ustaw API_KEY_PEPPER}
+      AGENT_RATE_LIMIT: ${AGENT_RATE_LIMIT:-120}
+      AGENT_WRITE_RATE_LIMIT: ${AGENT_WRITE_RATE_LIMIT:-30}
       SMTP_URL: ${SMTP_URL:?ustaw SMTP_URL}
       MAIL_FROM: ${MAIL_FROM:-Agents Project <no-reply@agents-project.local>}
       # Domyślnie pliki na wolumenie; dla S3/R2 ustaw STORAGE_DRIVER=s3 i zmienne S3_*.

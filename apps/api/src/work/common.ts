@@ -1,28 +1,8 @@
-import { counters, type DbOrTx, principals, users } from '@ap/db';
+import { agents, counters, type DbOrTx, principals, users } from '@ap/db';
 import type { PrincipalRef } from '@ap/shared';
-import {
-  BadRequestException,
-  ForbiddenException,
-  NotFoundException,
-  type PipeTransform,
-} from '@nestjs/common';
+import { BadRequestException, NotFoundException, type PipeTransform } from '@nestjs/common';
 import type { Column } from 'drizzle-orm';
 import { eq, inArray, sql } from 'drizzle-orm';
-import type { AuthUser } from '../common/decorators';
-
-// ---------- Uprawnienia (faza 2) ----------
-// Odczyt: każdy zalogowany. Tworzenie i edycja: Member i Admin.
-// Usuwanie do kosza i przywracanie: Admin, autor obiektu albo lider projektu.
-
-export function assertCanWrite(u: AuthUser) {
-  if (u.role === 'viewer') throw new ForbiddenException('Rola Viewer ma dostęp tylko do podglądu');
-}
-
-export function assertCanDelete(u: AuthUser, o: { createdBy: string | null; leadId?: string | null }) {
-  assertCanWrite(u);
-  if (u.role === 'admin' || u.id === o.createdBy || (o.leadId && u.id === o.leadId)) return;
-  throw new ForbiddenException('Usunąć może autor, lider projektu albo administrator');
-}
 
 // ---------- Aktorzy ----------
 
@@ -38,16 +18,19 @@ export function pref<T extends PCols>(t: T) {
 }
 export const asRef = (p: PrincipalRef | null): PrincipalRef | null => (p?.id ? p : null);
 
-/** Sprawdza, czy wskazane osoby istnieją i (dla ludzi) mają aktywne konta. */
+/** Sprawdza, czy wskazane osoby i agenci istnieją i są aktywni. */
 export async function assertAssignable(db: DbOrTx, ids: (string | null | undefined)[]) {
   const wanted = [...new Set(ids.filter((x): x is string => !!x))];
   if (!wanted.length) return;
   const rows = await db
-    .select({ id: principals.id, kind: principals.kind, status: users.status })
+    .select({ id: principals.id, userStatus: users.status, agentStatus: agents.status })
     .from(principals)
     .leftJoin(users, eq(users.id, principals.id))
+    .leftJoin(agents, eq(agents.id, principals.id))
     .where(inArray(principals.id, wanted));
-  const ok = new Set(rows.filter((r) => r.kind === 'agent' || r.status === 'active').map((r) => r.id));
+  const ok = new Set(
+    rows.filter((r) => r.userStatus === 'active' || r.agentStatus === 'active').map((r) => r.id),
+  );
   if (wanted.some((id) => !ok.has(id)))
     throw new BadRequestException('Wskazana osoba nie istnieje lub jest zablokowana');
 }

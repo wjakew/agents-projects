@@ -15,7 +15,7 @@ describe('logowanie i sesje', () => {
   it('endpointy wymagają sesji', async () => {
     const res = await t.http().get('/api/v1/auth/me').expect(401);
     expect(res.headers['content-type']).toContain('application/problem+json');
-    expect(res.body).toMatchObject({ status: 401, title: 'Wymagane logowanie' });
+    expect(res.body).toMatchObject({ status: 401, title: 'Wymagane uwierzytelnienie' });
   });
 
   it('health jest publiczny', async () => {

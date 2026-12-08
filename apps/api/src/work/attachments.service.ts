@@ -8,9 +8,10 @@ import {
 import { BadRequestException, Injectable, NotFoundException, PayloadTooLargeException } from '@nestjs/common';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service';
-import type { AuthUser } from '../common/decorators';
+import type { Actor } from '../common/decorators';
 import { InjectDb } from '../db/db.module';
-import { asRef, assertCanDelete, assertCanWrite, iso, pref } from './common';
+import { assertCan, assertCanDelete, assertInScope, type Scoped } from './access';
+import { asRef, iso, pref } from './common';
 import { StorageService } from './storage.service';
 
 export interface UploadedFile {
@@ -20,11 +21,13 @@ export interface UploadedFile {
   buffer: Buffer;
 }
 
-interface Owner {
+interface Owner extends Scoped {
   id: string;
   createdBy: string | null;
-  leadId: string | null;
 }
+
+/** Typ obiektu w macierzy uprawnień agenta dla właściciela pliku. */
+const OWNER_RESOURCE = { project: 'projects', task: 'tasks', note: 'notes' } as const;
 
 /** Nazwa pliku bez ścieżek i znaków sterujących. */
 export function safeFileName(raw: string): string {
@@ -51,13 +54,18 @@ export class AttachmentsService {
     let row: Owner | undefined;
     if (type === 'project') {
       [row] = await this.db
-        .select({ id: projects.id, createdBy: projects.createdBy, leadId: projects.leadId })
+        .select({
+          id: projects.id,
+          createdBy: projects.createdBy,
+          projectId: projects.id,
+          leadId: projects.leadId,
+        })
         .from(projects)
         .where(and(eq(projects.key, k), isNull(projects.deletedAt)));
     } else {
       const t = type === 'task' ? tasks : notes;
       [row] = await this.db
-        .select({ id: t.id, createdBy: t.createdBy, leadId: projects.leadId })
+        .select({ id: t.id, createdBy: t.createdBy, projectId: t.projectId, leadId: projects.leadId })
         .from(t)
         .leftJoin(projects, eq(projects.id, t.projectId))
         .where(and(eq(t.key, k), isNull(t.deletedAt), isNull(projects.deletedAt)));
@@ -117,13 +125,15 @@ export class AttachmentsService {
     };
   }
 
-  async upload(user: AuthUser, type: AttachmentOwner, key: string, file: UploadedFile | undefined) {
-    assertCanWrite(user);
+  async upload(user: Actor, type: AttachmentOwner, key: string, file: UploadedFile | undefined) {
+    assertCan(user, 'files', 'create');
+    assertCan(user, OWNER_RESOURCE[type], 'read');
     if (!file) throw new BadRequestException('Dołącz plik w polu "file"');
     if (file.size > MAX_ATTACHMENT_BYTES)
       throw new PayloadTooLargeException('Plik jest za duży (limit 25 MB)');
     if (file.size === 0) throw new BadRequestException('Plik jest pusty');
     const owner = await this.resolveOwner(type, key);
+    assertInScope(user, owner, 'Nie znaleziono obiektu, do którego dodajesz plik');
     const fileName = safeFileName(file.originalname);
     const mime = /^[\w.+-]+\/[\w.+-]+$/.test(file.mimetype)
       ? file.mimetype.toLowerCase()
@@ -147,29 +157,36 @@ export class AttachmentsService {
         actorId: user.id,
         objectType: type,
         objectId: owner.id,
+        projectId: owner.projectId,
         data: { attachmentId: id, fileName, size: file.size },
       });
     });
     return (await this.listFor(type, [owner.id])).get(owner.id)!.find((a) => a.id === id)!;
   }
 
-  async content(id: string) {
+  async content(actor: Actor, id: string) {
+    assertCan(actor, 'files', 'read');
     const [a] = await this.db
       .select()
       .from(attachments)
       .where(and(eq(attachments.id, id), isNull(attachments.deletedAt)));
     if (!a) throw new NotFoundException('Nie znaleziono pliku');
+    if (actor.kind === 'agent') {
+      assertCan(actor, OWNER_RESOURCE[a.ownerType], 'read');
+      assertInScope(actor, await this.ownerScope(a.ownerType, a.ownerId), 'Nie znaleziono pliku');
+    }
     return { meta: a, obj: await this.storage.get(a.storageKey) };
   }
 
-  async remove(user: AuthUser, id: string) {
+  async remove(user: Actor, id: string) {
     const [a] = await this.db
       .select()
       .from(attachments)
       .where(and(eq(attachments.id, id), isNull(attachments.deletedAt)));
     if (!a) throw new NotFoundException('Nie znaleziono pliku');
-    const leadId = await this.ownerLead(a.ownerType, a.ownerId);
-    assertCanDelete(user, { createdBy: a.uploadedBy, leadId });
+    const scope = await this.ownerScope(a.ownerType, a.ownerId);
+    assertInScope(user, scope, 'Nie znaleziono pliku');
+    assertCanDelete(user, 'files', { createdBy: a.uploadedBy, leadId: scope.leadId });
     await this.db.transaction(async (tx) => {
       await tx
         .update(attachments)
@@ -180,22 +197,24 @@ export class AttachmentsService {
         actorId: user.id,
         objectType: a.ownerType,
         objectId: a.ownerId,
+        projectId: scope.projectId,
         data: { attachmentId: id, fileName: a.fileName },
       });
     });
   }
 
-  async ownerLead(type: AttachmentOwner, ownerId: string): Promise<string | null> {
+  /** Projekt i lider właściciela pliku: do zakresu agenta i prawa usuwania. */
+  async ownerScope(type: AttachmentOwner, ownerId: string): Promise<Scoped> {
     if (type === 'project') {
       const [p] = await this.db.select({ l: projects.leadId }).from(projects).where(eq(projects.id, ownerId));
-      return p?.l ?? null;
+      return { projectId: ownerId, leadId: p?.l ?? null };
     }
     const t = type === 'task' ? tasks : notes;
     const [r] = await this.db
-      .select({ l: projects.leadId })
+      .select({ p: t.projectId, l: projects.leadId })
       .from(t)
       .leftJoin(projects, eq(projects.id, t.projectId))
       .where(eq(t.id, ownerId));
-    return r?.l ?? null;
+    return { projectId: r?.p ?? null, leadId: r?.l ?? null };
   }
 }

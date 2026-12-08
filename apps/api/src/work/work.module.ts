@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { EventsController } from '../events/events.controller';
+import { EventsService } from '../events/events.service';
 import { AttachmentsService } from './attachments.service';
 import { NotesService } from './notes.service';
 import { ProjectsService } from './projects.service';
@@ -22,7 +24,16 @@ import {
     AttachmentsController,
     TrashController,
     PrincipalsController,
+    EventsController,
   ],
-  providers: [StorageService, AttachmentsService, ProjectsService, TasksService, NotesService, TrashService],
+  providers: [
+    StorageService,
+    AttachmentsService,
+    ProjectsService,
+    TasksService,
+    NotesService,
+    TrashService,
+    EventsService,
+  ],
 })
 export class WorkModule {}

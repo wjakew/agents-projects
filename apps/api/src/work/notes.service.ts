@@ -1,13 +1,14 @@
 import { type Db, notes, principals, projects } from '@ap/db';
 import type { CreateNoteInput, NoteDto, NoteListItemDto, NoteListQuery, UpdateNoteInput } from '@ap/shared';
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, desc, eq, ilike, isNull, or, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { AuditService } from '../audit/audit.service';
-import type { AuthUser } from '../common/decorators';
+import type { Actor } from '../common/decorators';
 import { InjectDb } from '../db/db.module';
+import { assertCan, assertCanDelete, assertInScope, inScope, scopeWhere } from './access';
 import { AttachmentsService } from './attachments.service';
-import { asRef, assertCanDelete, assertCanWrite, iso, likeEscape, nextNumber, pref } from './common';
+import { asRef, iso, likeEscape, nextNumber, pref } from './common';
 import { ProjectsService } from './projects.service';
 
 const creator = alias(principals, 'creator');
@@ -49,6 +50,7 @@ export class NotesService {
         createdAt: notes.createdAt,
         updatedAt: notes.updatedAt,
         createdById: notes.createdBy,
+        projectId: notes.projectId,
         projectKey: projects.key,
         projectName: projects.name,
         leadId: projects.leadId,
@@ -66,11 +68,15 @@ export class NotesService {
     return and(isNull(notes.deletedAt), isNull(projects.deletedAt))!;
   }
 
-  async list(q: NoteListQuery): Promise<NoteListItemDto[]> {
-    const where: (SQL | undefined)[] = [this.visible()];
+  async list(actor: Actor, q: NoteListQuery): Promise<NoteListItemDto[]> {
+    assertCan(actor, 'notes', 'read');
+    const where: (SQL | undefined)[] = [
+      this.visible(),
+      scopeWhere(actor, { projectId: notes.projectId, leadId: projects.leadId }),
+    ];
     if (q.project === 'none') where.push(isNull(notes.projectId));
     else if (q.project) {
-      const p = await this.projectsSvc.findRow(this.db, q.project.toUpperCase());
+      const p = await this.projectsSvc.findForActor(this.db, actor, q.project.toUpperCase());
       where.push(eq(notes.projectId, p.id));
     }
     if (q.q) where.push(or(ilike(notes.title, likeEscape(q.q)), ilike(notes.bodyMd, likeEscape(q.q))));
@@ -90,16 +96,18 @@ export class NotesService {
     }));
   }
 
-  private async row(key: string) {
+  private async row(actor: Actor, key: string) {
     const [r] = await this.select()
       .where(and(eq(notes.key, key), this.visible()))
       .limit(1);
     if (!r) throw new NotFoundException(`Nie znaleziono notatki ${key}`);
+    assertInScope(actor, { projectId: r.projectId, leadId: r.leadId }, `Nie znaleziono notatki ${key}`);
     return r;
   }
 
-  async get(key: string): Promise<NoteDto> {
-    const r = await this.row(key);
+  async get(actor: Actor, key: string): Promise<NoteDto> {
+    assertCan(actor, 'notes', 'read');
+    const r = await this.row(actor, key);
     const files = await this.files.listFor('note', [r.id]);
     return {
       id: r.id,
@@ -116,12 +124,14 @@ export class NotesService {
     };
   }
 
-  async create(user: AuthUser, input: CreateNoteInput): Promise<NoteDto> {
-    assertCanWrite(user);
+  async create(user: Actor, input: CreateNoteInput): Promise<NoteDto> {
+    assertCan(user, 'notes', 'create');
+    if (!input.projectKey && !inScope(user, { projectId: null, leadId: null }))
+      throw new ForbiddenException('Agent nie ma dostępu do notatek bez projektu');
     const key = await this.db.transaction(async (tx) => {
       let projectId: string | null = null;
       if (input.projectKey) {
-        const p = await this.projectsSvc.findRow(tx, input.projectKey);
+        const p = await this.projectsSvc.findForActor(tx, user, input.projectKey);
         if (p.status === 'archived')
           throw new ConflictException('Projekt jest zarchiwizowany, nie można dodawać notatek');
         projectId = p.id;
@@ -144,16 +154,17 @@ export class NotesService {
         actorId: user.id,
         objectType: 'note',
         objectId: n!.id,
+        projectId,
         data: { key: k, title: input.title, projectKey: input.projectKey ?? null },
       });
       return k;
     });
-    return this.get(key);
+    return this.get(user, key);
   }
 
-  async update(user: AuthUser, key: string, input: UpdateNoteInput): Promise<NoteDto> {
-    assertCanWrite(user);
-    const cur = await this.row(key);
+  async update(user: Actor, key: string, input: UpdateNoteInput): Promise<NoteDto> {
+    assertCan(user, 'notes', 'update');
+    const cur = await this.row(user, key);
     await this.db.transaction(async (tx) => {
       await tx
         .update(notes)
@@ -170,6 +181,7 @@ export class NotesService {
         actorId: user.id,
         objectType: 'note',
         objectId: cur.id,
+        projectId: cur.projectId,
         data: {
           key,
           ...(input.title !== undefined && input.title !== cur.title
@@ -180,12 +192,12 @@ export class NotesService {
         },
       });
     });
-    return this.get(key);
+    return this.get(user, key);
   }
 
-  async remove(user: AuthUser, key: string): Promise<void> {
-    const cur = await this.row(key);
-    assertCanDelete(user, { createdBy: cur.createdById, leadId: cur.leadId });
+  async remove(user: Actor, key: string): Promise<void> {
+    const cur = await this.row(user, key);
+    assertCanDelete(user, 'notes', { createdBy: cur.createdById, leadId: cur.leadId });
     await this.db.transaction(async (tx) => {
       await tx.update(notes).set({ deletedAt: new Date(), deletedBy: user.id }).where(eq(notes.id, cur.id));
       await this.audit.record(tx, {
@@ -193,6 +205,7 @@ export class NotesService {
         actorId: user.id,
         objectType: 'note',
         objectId: cur.id,
+        projectId: cur.projectId,
         data: { key, title: cur.title },
       });
     });

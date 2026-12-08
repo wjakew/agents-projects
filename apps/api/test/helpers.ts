@@ -31,13 +31,16 @@ export class FakeMail {
   }
 }
 
-export async function startApp() {
+export async function startApp(env: Record<string, string> = {}) {
   process.env.DATABASE_URL = inject('dbUrl');
   process.env.WEB_ORIGIN = WEB;
   process.env.NODE_ENV = 'test';
   process.env.AUTH_RATE_LIMIT = '1000';
   process.env.STORAGE_DRIVER = 'fs';
   process.env.STORAGE_DIR = mkdtempSync(path.join(tmpdir(), 'ap-files-'));
+  process.env.AGENT_RATE_LIMIT = '1000';
+  process.env.AGENT_WRITE_RATE_LIMIT = '1000';
+  Object.assign(process.env, env);
   const mail = new FakeMail();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const real = moduleRef.get(MailService);
@@ -53,7 +56,7 @@ export async function startApp() {
     async reset() {
       mail.sent = [];
       await db.execute(
-        sql`TRUNCATE principals, users, sessions, invitations, password_resets, events, counters, projects, project_members, tasks, notes, attachments RESTART IDENTITY CASCADE`,
+        sql`TRUNCATE principals, users, sessions, invitations, password_resets, events, counters, projects, project_members, tasks, notes, attachments, agents, agent_projects, api_keys, idempotency_keys RESTART IDENTITY CASCADE`,
       );
     },
     async createUser(email: string, password: string, role: Role = 'admin', name = 'Anna Nowak') {

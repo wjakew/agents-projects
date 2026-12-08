@@ -61,7 +61,8 @@ export class SessionService {
       )
       .limit(1);
     if (!row) return null;
-    const { lastSeenAt, ...user } = row;
+    const { lastSeenAt, ...rest } = row;
+    const user: AuthUser = { kind: 'user', ...rest };
     if (now.getTime() - lastSeenAt.getTime() < REFRESH_AFTER_MS) return { user };
     const renewed = new Date(now.getTime() + this.ttlMs());
     await this.db

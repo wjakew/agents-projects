@@ -8,25 +8,49 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Response } from 'express';
-import { type AuthedRequest, IS_PUBLIC, ROLES_KEY } from '../common/decorators';
+import { AgentAuthService } from '../agents/agent-auth.service';
+import { AGENT_ALLOWED, type AuthedRequest, IS_PUBLIC, ROLES_KEY } from '../common/decorators';
 import { SESSION_COOKIE, SessionService } from './session.service';
 
-/** Globalny strażnik: każdy endpoint wymaga sesji, chyba że ma @Public(). */
+/** Token z nagłówka Authorization: Bearer … albo null. */
+export function bearer(req: { get(name: string): string | undefined }): string | null {
+  const h = req.get('authorization');
+  if (!h) return null;
+  const m = /^Bearer\s+(\S+)$/i.exec(h);
+  return m ? m[1]! : '';
+}
+
+/**
+ * Globalny strażnik: każdy endpoint wymaga sesji (ludzie) albo klucza API (agenci), chyba że ma @Public().
+ * Agent przechodzi tylko na endpointy oznaczone @AgentAllowed().
+ */
 @Injectable()
-export class SessionGuard implements CanActivate {
+export class AuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly sessions: SessionService,
+    private readonly agents: AgentAuthService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
-    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [ctx.getHandler(), ctx.getClass()])) return true;
+    const targets = [ctx.getHandler(), ctx.getClass()];
+    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) return true;
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
+    const key = bearer(req);
+    if (key !== null) {
+      const agent = key ? await this.agents.validate(key) : null;
+      if (!agent) throw new UnauthorizedException('Nieprawidłowy, wygasły lub odwołany klucz API');
+      if (!this.reflector.getAllAndOverride<boolean>(AGENT_ALLOWED, targets))
+        throw new ForbiddenException('Ten endpoint nie jest dostępny dla agentów');
+      req.actor = agent;
+      return true;
+    }
     const token: unknown = req.cookies?.[SESSION_COOKIE];
     if (typeof token !== 'string' || !token) throw new UnauthorizedException('Zaloguj się, aby kontynuować');
     const r = await this.sessions.validate(token);
     if (!r) throw new UnauthorizedException('Sesja wygasła, zaloguj się ponownie');
     req.user = r.user;
+    req.actor = r.user;
     if (r.renewed) {
       ctx
         .switchToHttp()

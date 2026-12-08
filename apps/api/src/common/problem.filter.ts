@@ -3,11 +3,12 @@ import type { Response } from 'express';
 
 const TITLES: Record<number, string> = {
   400: 'Nieprawidłowe żądanie',
-  401: 'Wymagane logowanie',
+  401: 'Wymagane uwierzytelnienie',
   403: 'Brak uprawnień',
   404: 'Nie znaleziono',
   409: 'Konflikt',
   413: 'Plik jest za duży (limit 25 MB)',
+  422: 'Nie można przetworzyć żądania',
   429: 'Zbyt wiele żądań, spróbuj za chwilę',
   500: 'Błąd serwera',
 };

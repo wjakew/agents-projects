@@ -5,8 +5,9 @@ import { and, type Column, eq, gt, isNotNull } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../common/decorators';
 import { InjectDb } from '../db/db.module';
+import { assertCanDelete } from './access';
 import { AttachmentsService } from './attachments.service';
-import { asRef, assertCanDelete, iso, pref } from './common';
+import { asRef, iso, pref } from './common';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -14,6 +15,8 @@ const DAY = 24 * 60 * 60 * 1000;
  * Kosz: obiekty usunięte w ciągu ostatnich 30 dni. Trwałe czyszczenie starszych
  * wykona worker w fazie 4; do tego czasu są tylko ukryte.
  */
+const TRASH_RESOURCE = { project: 'projects', task: 'tasks', note: 'notes', attachment: 'files' } as const;
+
 @Injectable()
 export class TrashService {
   constructor(
@@ -89,32 +92,47 @@ export class TrashService {
   async restore(user: AuthUser, type: TrashType, id: string): Promise<void> {
     const t = { project: projects, task: tasks, note: notes, attachment: attachments }[type];
     if (!t) throw new NotFoundException('Nieznany typ obiektu');
-    let owner: { createdBy: string | null; leadId: string | null; projectDeleted?: boolean };
+    let owner: {
+      createdBy: string | null;
+      leadId: string | null;
+      projectId: string | null;
+      projectDeleted?: boolean;
+    };
     if (type === 'project') {
       const [r] = await this.db
         .select()
         .from(projects)
         .where(and(eq(projects.id, id), isNotNull(projects.deletedAt)));
       if (!r) throw new NotFoundException('Nie ma tego obiektu w koszu');
-      owner = { createdBy: r.createdBy, leadId: r.leadId };
+      owner = { createdBy: r.createdBy, leadId: r.leadId, projectId: r.id };
     } else if (type === 'attachment') {
       const [r] = await this.db
         .select()
         .from(attachments)
         .where(and(eq(attachments.id, id), isNotNull(attachments.deletedAt)));
       if (!r) throw new NotFoundException('Nie ma tego obiektu w koszu');
-      owner = { createdBy: r.uploadedBy, leadId: await this.files.ownerLead(r.ownerType, r.ownerId) };
+      owner = { createdBy: r.uploadedBy, ...(await this.files.ownerScope(r.ownerType, r.ownerId)) };
     } else {
       const tbl = type === 'task' ? tasks : notes;
       const [r] = await this.db
-        .select({ createdBy: tbl.createdBy, leadId: projects.leadId, projectDeletedAt: projects.deletedAt })
+        .select({
+          createdBy: tbl.createdBy,
+          projectId: tbl.projectId,
+          leadId: projects.leadId,
+          projectDeletedAt: projects.deletedAt,
+        })
         .from(tbl)
         .leftJoin(projects, eq(projects.id, tbl.projectId))
         .where(and(eq(tbl.id, id), isNotNull(tbl.deletedAt)));
       if (!r) throw new NotFoundException('Nie ma tego obiektu w koszu');
-      owner = { createdBy: r.createdBy, leadId: r.leadId, projectDeleted: !!r.projectDeletedAt };
+      owner = {
+        createdBy: r.createdBy,
+        leadId: r.leadId,
+        projectId: r.projectId,
+        projectDeleted: !!r.projectDeletedAt,
+      };
     }
-    assertCanDelete(user, owner);
+    assertCanDelete(user, TRASH_RESOURCE[type], owner);
     if (owner.projectDeleted)
       throw new ConflictException('Najpierw przywróć projekt, do którego należy ten obiekt');
     await this.db.transaction(async (tx) => {
@@ -124,6 +142,7 @@ export class TrashService {
         actorId: user.id,
         objectType: type,
         objectId: id,
+        projectId: owner.projectId,
       });
     });
   }

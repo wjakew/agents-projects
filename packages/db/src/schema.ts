@@ -111,9 +111,16 @@ export const events = pgTable(
     objectType: text('object_type').notNull(),
     objectId: text('object_id').notNull(),
     data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+    /** Projekt, którego dotyczy zdarzenie (null: obiekt bez projektu albo zdarzenie administracyjne). */
+    projectId: uuid('project_id'),
     at: ts('at').notNull().defaultNow(),
   },
-  (t) => [index('events_object_idx').on(t.objectType, t.objectId), index('events_at_idx').on(t.at)],
+  (t) => [
+    index('events_object_idx').on(t.objectType, t.objectId),
+    index('events_at_idx').on(t.at),
+    index('events_project_idx').on(t.projectId),
+    index('events_actor_idx').on(t.actorId, t.at),
+  ],
 );
 
 // ---------- Faza 2: projekty, zadania, notatki, załączniki ----------
@@ -220,4 +227,83 @@ export const attachments = pgTable(
     deletedBy: uuid('deleted_by').references(() => principals.id, { onDelete: 'set null' }),
   },
   (t) => [index('attachments_owner_idx').on(t.ownerType, t.ownerId)],
+);
+
+// ---------- Faza 3: agenci, klucze API, idempotencja ----------
+
+export const agentStatus = pgEnum('agent_status', ['active', 'suspended']);
+export const agentScopeMode = pgEnum('agent_scope_mode', ['all', 'projects', 'lead']);
+
+/** Macierz uprawnień: typ obiektu → dozwolone akcje (read/create/update/delete). */
+export type AgentPermissionsJson = Record<string, string[]>;
+
+/** Agent: osobna tożsamość (principal kind=agent) z właścicielem, uprawnieniami i zakresem. */
+export const agents = pgTable('agents', {
+  id: uuid('id')
+    .primaryKey()
+    .references(() => principals.id, { onDelete: 'cascade' }),
+  description: text('description').notNull().default(''),
+  ownerId: uuid('owner_id').references(() => principals.id, { onDelete: 'set null' }),
+  status: agentStatus('status').notNull().default('active'),
+  permissions: jsonb('permissions').$type<AgentPermissionsJson>().notNull(),
+  scopeMode: agentScopeMode('scope_mode').notNull().default('projects'),
+  /** Dla scope_mode=lead: agent widzi projekty, których liderem jest ta osoba. */
+  scopeLeadId: uuid('scope_lead_id').references(() => principals.id, { onDelete: 'set null' }),
+  /** Dostęp do zadań i notatek bez projektu. */
+  includeStandalone: boolean('include_standalone').notNull().default(true),
+  lastSeenAt: ts('last_seen_at'),
+  createdBy: uuid('created_by').references(() => principals.id, { onDelete: 'set null' }),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/** Projekty w zakresie agenta (scope_mode=projects). */
+export const agentProjects = pgTable(
+  'agent_projects',
+  {
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.agentId, t.projectId] })],
+);
+
+/** Klucz API: w bazie tylko HMAC-SHA256 sekretu z pieprzem z konfiguracji. */
+export const apiKeys = pgTable(
+  'api_keys',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    name: text('name').notNull().default(''),
+    prefix: text('prefix').notNull(),
+    secretHash: text('secret_hash').notNull(),
+    expiresAt: ts('expires_at'),
+    revokedAt: ts('revoked_at'),
+    lastUsedAt: ts('last_used_at'),
+    createdBy: uuid('created_by').references(() => principals.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('api_keys_secret_hash_uq').on(t.secretHash), index('api_keys_agent_idx').on(t.agentId)],
+);
+
+/** Idempotency-Key: zapamiętana odpowiedź na ponowione żądanie (24 h). */
+export const idempotencyKeys = pgTable(
+  'idempotency_keys',
+  {
+    principalId: uuid('principal_id')
+      .notNull()
+      .references(() => principals.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    requestHash: text('request_hash').notNull(),
+    /** null = żądanie w toku. */
+    status: integer('status'),
+    response: jsonb('response'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.principalId, t.key] })],
 );

@@ -20,9 +20,14 @@ const envSchema = z.object({
   S3_ACCESS_KEY: z.string().optional(),
   S3_SECRET_KEY: z.string().optional(),
   S3_FORCE_PATH_STYLE: bool.default(true),
+  /** Sekret do HMAC kluczy API. Zmiana unieważnia wszystkie klucze. */
+  API_KEY_PEPPER: z.string().min(32, 'API_KEY_PEPPER musi mieć co najmniej 32 znaki').optional(),
+  /** Limity per klucz API na minutę: wszystkie żądania / żądania zmieniające dane. */
+  AGENT_RATE_LIMIT: z.coerce.number().int().positive().default(120),
+  AGENT_WRITE_RATE_LIMIT: z.coerce.number().int().positive().default(30),
 });
 
-export type AppConfig = z.infer<typeof envSchema>;
+export type AppConfig = z.infer<typeof envSchema> & { API_KEY_PEPPER: string };
 export const CONFIG = Symbol('CONFIG');
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -31,5 +36,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     const msg = r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n');
     throw new Error(`Nieprawidłowa konfiguracja środowiska:\n${msg}`);
   }
-  return r.data;
+  const cfg = r.data;
+  if (!cfg.API_KEY_PEPPER) {
+    if (cfg.NODE_ENV === 'production')
+      throw new Error('Nieprawidłowa konfiguracja środowiska:\nAPI_KEY_PEPPER: wymagany na produkcji');
+    cfg.API_KEY_PEPPER = 'dev-only-pepper-do-not-use-in-production-0000';
+  }
+  return cfg as AppConfig & { API_KEY_PEPPER: string };
 }

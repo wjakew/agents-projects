@@ -1,4 +1,5 @@
 import {
+  agentProjects,
   attachments,
   type Db,
   type DbOrTx,
@@ -16,21 +17,14 @@ import type {
   ProjectStatus,
   UpdateProjectInput,
 } from '@ap/shared';
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service';
-import type { AuthUser } from '../common/decorators';
+import type { Actor } from '../common/decorators';
 import { InjectDb } from '../db/db.module';
+import { assertCan, assertCanDelete, assertInScope, scopeWhere } from './access';
 import { AttachmentsService } from './attachments.service';
-import {
-  asRef,
-  assertAssignable,
-  assertCanDelete,
-  assertCanWrite,
-  iso,
-  isUniqueViolation,
-  pref,
-} from './common';
+import { asRef, assertAssignable, iso, isUniqueViolation, pref } from './common';
 
 const count = (q: SQL) => sql<number>`(${q})::int`;
 
@@ -94,12 +88,18 @@ export class ProjectsService {
     return out;
   }
 
-  list(status?: ProjectStatus): Promise<ProjectDto[]> {
-    return this.query(status ? eq(projects.status, status) : undefined);
+  private scope(actor: Actor) {
+    return scopeWhere(actor, { projectId: projects.id, leadId: projects.leadId });
   }
 
-  async get(key: string): Promise<ProjectDto> {
-    const [p] = await this.query(eq(projects.key, key));
+  list(actor: Actor, status?: ProjectStatus): Promise<ProjectDto[]> {
+    assertCan(actor, 'projects', 'read');
+    return this.query(and(status ? eq(projects.status, status) : undefined, this.scope(actor)));
+  }
+
+  async get(actor: Actor, key: string): Promise<ProjectDto> {
+    assertCan(actor, 'projects', 'read');
+    const [p] = await this.query(and(eq(projects.key, key), this.scope(actor)));
     if (!p) throw new NotFoundException(`Nie znaleziono projektu ${key}`);
     return p;
   }
@@ -114,8 +114,17 @@ export class ProjectsService {
     return p;
   }
 
-  async attachments(key: string): Promise<AttachmentDto[]> {
-    const p = await this.findRow(this.db, key);
+  /** Projekt do zapisu w zakresie aktora (poza zakresem agenta: 404). */
+  async findForActor(db: DbOrTx, actor: Actor, key: string) {
+    const p = await this.findRow(db, key);
+    assertInScope(actor, { projectId: p.id, leadId: p.leadId }, `Nie znaleziono projektu ${key}`);
+    return p;
+  }
+
+  async attachments(actor: Actor, key: string): Promise<AttachmentDto[]> {
+    assertCan(actor, 'projects', 'read');
+    assertCan(actor, 'files', 'read');
+    const p = await this.findForActor(this.db, actor, key);
     return (await this.files.listFor('project', [p.id])).get(p.id) ?? [];
   }
 
@@ -126,9 +135,21 @@ export class ProjectsService {
       await tx.insert(projectMembers).values(unique.map((principalId) => ({ projectId, principalId })));
   }
 
-  async create(user: AuthUser, input: CreateProjectInput): Promise<ProjectDto> {
-    assertCanWrite(user);
-    const leadId = input.leadId === undefined ? user.id : input.leadId;
+  async create(user: Actor, input: CreateProjectInput): Promise<ProjectDto> {
+    assertCan(user, 'projects', 'create');
+    const leadScope = user.kind === 'agent' && user.scope.mode === 'lead' ? user.scope.leadId : undefined;
+    // Domyślnie liderem jest twórca; agent w zakresie „projekty lidera” zakłada projekty temu liderowi.
+    const leadId =
+      input.leadId !== undefined
+        ? input.leadId
+        : leadScope !== undefined
+          ? leadScope
+          : user.kind === 'user'
+            ? user.id
+            : null;
+    if (leadScope !== undefined && leadId !== leadScope)
+      throw new ForbiddenException('Agent może zakładać projekty tylko z liderem ze swojego zakresu');
+    let createdId = '';
     try {
       await this.db.transaction(async (tx) => {
         await assertAssignable(tx, [leadId, ...(input.memberIds ?? [])]);
@@ -143,12 +164,17 @@ export class ProjectsService {
             updatedBy: user.id,
           })
           .returning({ id: projects.id });
+        createdId = p!.id;
         await this.setMembers(tx, p!.id, [user.id, ...(leadId ? [leadId] : []), ...(input.memberIds ?? [])]);
+        // Agent z listą projektów dostaje dostęp do projektu, który sam założył.
+        if (user.kind === 'agent' && user.scope.mode === 'projects')
+          await tx.insert(agentProjects).values({ agentId: user.id, projectId: p!.id });
         await this.audit.record(tx, {
           type: 'project.created',
           actorId: user.id,
           objectType: 'project',
           objectId: p!.id,
+          projectId: p!.id,
           data: { key: input.key, name: input.name },
         });
       });
@@ -157,13 +183,21 @@ export class ProjectsService {
         throw new ConflictException(`Klucz projektu ${input.key} jest już zajęty (sprawdź też kosz)`);
       throw e;
     }
-    return this.get(input.key);
+    if (user.kind === 'agent' && user.scope.mode === 'projects') user.scope.projectIds.push(createdId);
+    return this.get(user, input.key);
   }
 
-  async update(user: AuthUser, key: string, input: UpdateProjectInput): Promise<ProjectDto> {
-    assertCanWrite(user);
+  async update(user: Actor, key: string, input: UpdateProjectInput): Promise<ProjectDto> {
+    assertCan(user, 'projects', 'update');
+    if (
+      user.kind === 'agent' &&
+      user.scope.mode === 'lead' &&
+      input.leadId !== undefined &&
+      input.leadId !== user.scope.leadId
+    )
+      throw new ForbiddenException('Agent nie może przekazać projektu liderowi spoza swojego zakresu');
     await this.db.transaction(async (tx) => {
-      const p = await this.findRow(tx, key);
+      const p = await this.findForActor(tx, user, key);
       await assertAssignable(tx, [input.leadId, ...(input.memberIds ?? [])]);
       const diff: Record<string, unknown> = {};
       if (input.name !== undefined && input.name !== p.name) diff.name = [p.name, input.name];
@@ -191,15 +225,16 @@ export class ProjectsService {
         actorId: user.id,
         objectType: 'project',
         objectId: p.id,
-        data: diff,
+        projectId: p.id,
+        data: { key, ...diff },
       });
     });
-    return this.get(key);
+    return this.get(user, key);
   }
 
-  async remove(user: AuthUser, key: string): Promise<void> {
-    const p = await this.findRow(this.db, key);
-    assertCanDelete(user, { createdBy: p.createdBy, leadId: p.leadId });
+  async remove(user: Actor, key: string): Promise<void> {
+    const p = await this.findForActor(this.db, user, key);
+    assertCanDelete(user, 'projects', { createdBy: p.createdBy, leadId: p.leadId });
     await this.db.transaction(async (tx) => {
       await tx
         .update(projects)
@@ -210,6 +245,7 @@ export class ProjectsService {
         actorId: user.id,
         objectType: 'project',
         objectId: p.id,
+        projectId: p.id,
         data: { key },
       });
     });

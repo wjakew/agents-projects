@@ -7,23 +7,21 @@ import {
   type TaskListQuery,
   type UpdateTaskInput,
 } from '@ap/shared';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { and, asc, desc, eq, ilike, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { AuditService } from '../audit/audit.service';
-import type { AuthUser } from '../common/decorators';
+import type { Actor } from '../common/decorators';
 import { InjectDb } from '../db/db.module';
+import { assertCan, assertCanDelete, assertInScope, inScope, scopeWhere } from './access';
 import { AttachmentsService } from './attachments.service';
-import {
-  asRef,
-  assertAssignable,
-  assertCanDelete,
-  assertCanWrite,
-  iso,
-  likeEscape,
-  nextNumber,
-  pref,
-} from './common';
+import { asRef, assertAssignable, iso, likeEscape, nextNumber, pref } from './common';
 import { ProjectsService } from './projects.service';
 
 const assignee = alias(principals, 'assignee');
@@ -54,6 +52,7 @@ export class TasksService {
         createdAt: tasks.createdAt,
         updatedAt: tasks.updatedAt,
         createdById: tasks.createdBy,
+        projectId: tasks.projectId,
         projectKey: projects.key,
         projectName: projects.name,
         leadId: projects.leadId,
@@ -93,12 +92,16 @@ export class TasksService {
     return and(isNull(tasks.deletedAt), isNull(projects.deletedAt))!;
   }
 
-  async list(user: AuthUser, q: TaskListQuery): Promise<TaskDto[]> {
-    const where: (SQL | undefined)[] = [this.visible()];
+  async list(user: Actor, q: TaskListQuery): Promise<TaskDto[]> {
+    assertCan(user, 'tasks', 'read');
+    const where: (SQL | undefined)[] = [
+      this.visible(),
+      scopeWhere(user, { projectId: tasks.projectId, leadId: projects.leadId }),
+    ];
     let board = false;
     if (q.project === 'none') where.push(isNull(tasks.projectId));
     else if (q.project) {
-      const p = await this.projectsSvc.findRow(this.db, q.project.toUpperCase());
+      const p = await this.projectsSvc.findForActor(this.db, user, q.project.toUpperCase());
       where.push(eq(tasks.projectId, p.id));
       board = true;
     }
@@ -117,16 +120,18 @@ export class TasksService {
     return rows.map((r) => this.toDto(r));
   }
 
-  private async row(key: string) {
+  private async row(actor: Actor, key: string) {
     const [r] = await this.select()
       .where(and(eq(tasks.key, key), this.visible()))
       .limit(1);
     if (!r) throw new NotFoundException(`Nie znaleziono zadania ${key}`);
+    assertInScope(actor, { projectId: r.projectId, leadId: r.leadId }, `Nie znaleziono zadania ${key}`);
     return r;
   }
 
-  async get(key: string): Promise<TaskDetailDto> {
-    const r = await this.row(key);
+  async get(actor: Actor, key: string): Promise<TaskDetailDto> {
+    assertCan(actor, 'tasks', 'read');
+    const r = await this.row(actor, key);
     const files = await this.files.listFor('task', [r.id]);
     return {
       ...this.toDto(r),
@@ -137,14 +142,16 @@ export class TasksService {
     };
   }
 
-  async create(user: AuthUser, input: CreateTaskInput): Promise<TaskDetailDto> {
-    assertCanWrite(user);
+  async create(user: Actor, input: CreateTaskInput): Promise<TaskDetailDto> {
+    assertCan(user, 'tasks', 'create');
+    if (!input.projectKey && !inScope(user, { projectId: null, leadId: null }))
+      throw new ForbiddenException('Agent nie ma dostępu do zadań bez projektu');
     const key = await this.db.transaction(async (tx) => {
       let projectId: string | null = null;
       let prefix = 'T';
       let scope = 'task';
       if (input.projectKey) {
-        const p = await this.projectsSvc.findRow(tx, input.projectKey);
+        const p = await this.projectsSvc.findForActor(tx, user, input.projectKey);
         if (p.status === 'archived')
           throw new ConflictException('Projekt jest zarchiwizowany, nie można dodawać zadań');
         projectId = p.id;
@@ -184,16 +191,17 @@ export class TasksService {
         actorId: user.id,
         objectType: 'task',
         objectId: t!.id,
+        projectId,
         data: { key: k, title: input.title, projectKey: input.projectKey ?? null },
       });
       return k;
     });
-    return this.get(key);
+    return this.get(user, key);
   }
 
-  async update(user: AuthUser, key: string, input: UpdateTaskInput): Promise<TaskDetailDto> {
-    assertCanWrite(user);
-    const cur = await this.row(key);
+  async update(user: Actor, key: string, input: UpdateTaskInput): Promise<TaskDetailDto> {
+    assertCan(user, 'tasks', 'update');
+    const cur = await this.row(user, key);
     await this.db.transaction(async (tx) => {
       await assertAssignable(tx, [input.assigneeId]);
       const diff: Record<string, unknown> = {};
@@ -228,6 +236,7 @@ export class TasksService {
         actorId: user.id,
         objectType: 'task',
         objectId: cur.id,
+        projectId: cur.projectId,
         data: {
           key,
           ...diff,
@@ -235,12 +244,12 @@ export class TasksService {
         },
       });
     });
-    return this.get(key);
+    return this.get(user, key);
   }
 
-  async remove(user: AuthUser, key: string): Promise<void> {
-    const cur = await this.row(key);
-    assertCanDelete(user, { createdBy: cur.createdById, leadId: cur.leadId });
+  async remove(user: Actor, key: string): Promise<void> {
+    const cur = await this.row(user, key);
+    assertCanDelete(user, 'tasks', { createdBy: cur.createdById, leadId: cur.leadId });
     await this.db.transaction(async (tx) => {
       await tx.update(tasks).set({ deletedAt: new Date(), deletedBy: user.id }).where(eq(tasks.id, cur.id));
       await this.audit.record(tx, {
@@ -248,6 +257,7 @@ export class TasksService {
         actorId: user.id,
         objectType: 'task',
         objectId: cur.id,
+        projectId: cur.projectId,
         data: { key, title: cur.title },
       });
     });
