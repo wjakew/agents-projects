@@ -182,7 +182,11 @@ export class ProposalsService {
           : e instanceof HttpException
             ? e.message
             : 'Błąd serwera';
-      if (!(e instanceof HttpException)) throw e;
+      if (!(e instanceof HttpException)) {
+        // Nieoczekiwany błąd: propozycja nie może zostać „zaakceptowana” bez wykonanej zmiany.
+        await fail('Błąd serwera podczas wykonywania propozycji').catch(() => undefined);
+        throw e;
+      }
       return fail(msg);
     }
     await this.db.update(changeRequests).set({ resultKey }).where(eq(changeRequests.id, cr.id));

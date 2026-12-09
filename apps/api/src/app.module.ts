@@ -1,6 +1,16 @@
-import { Controller, Get, Global, type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
+import type { Db } from '@ap/db';
+import {
+  Controller,
+  Get,
+  Global,
+  type MiddlewareConsumer,
+  Module,
+  type NestModule,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { SkipThrottle, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { sql } from 'drizzle-orm';
 import { AgentsModule } from './agents/agents.module';
 import { UsageMiddleware } from './agents/usage.service';
 import { AuditService } from './audit/audit.service';
@@ -14,7 +24,7 @@ import { ProblemFilter } from './common/problem.filter';
 import { ProposedInterceptor } from './common/proposed.interceptor';
 import { throttlerOptions } from './common/throttle';
 import { type AppConfig, CONFIG } from './config';
-import { DbModule } from './db/db.module';
+import { DbModule, InjectDb } from './db/db.module';
 import { DocsController } from './docs/docs.controller';
 import { InvitationsModule } from './invitations/invitations.module';
 import { MailService } from './mail/mail.service';
@@ -22,16 +32,41 @@ import { McpModule } from './mcp/mcp.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { RedisModule } from './redis/redis.module';
 import { RedisService } from './redis/redis.service';
+import { APP_VERSION } from './telemetry';
 import { UsersModule } from './users/users.module';
 import { WorkModule } from './work/work.module';
 import { WorkerModule } from './worker/worker.module';
 
 @Controller('health')
 class HealthController {
+  constructor(
+    @InjectDb() private readonly db: Db,
+    private readonly redis: RedisService,
+  ) {}
+
+  /** Proces żyje (healthcheck kontenera). */
   @Public()
+  @SkipThrottle()
   @Get()
   health() {
-    return { status: 'ok' };
+    return { status: 'ok', version: APP_VERSION };
+  }
+
+  /** Gotowość do ruchu: baza i Redis odpowiadają (monitoring, load balancer). */
+  @Public()
+  @SkipThrottle()
+  @Get('ready')
+  async ready() {
+    const timeout = <T>(p: Promise<T>) =>
+      Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 2000))]);
+    const [db, redis] = await Promise.allSettled([
+      timeout(this.db.execute(sql`select 1`)),
+      timeout(this.redis.client.ping()),
+    ]);
+    const checks = { database: db.status === 'fulfilled', redis: redis.status === 'fulfilled' };
+    if (!checks.database || !checks.redis)
+      throw new ServiceUnavailableException({ detail: 'Usługa nie jest gotowa', checks });
+    return { status: 'ok', version: APP_VERSION, checks };
   }
 }
 

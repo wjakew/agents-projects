@@ -15,10 +15,57 @@ export const emailSchema = z
   .trim()
   .toLowerCase()
   .pipe(z.email({ error: 'Nieprawidłowy adres e-mail' }));
+/**
+ * Popularne hasła o długości co najmniej 12 znaków (z publicznych list wycieków) i ich rdzenie.
+ * Sprawdzane lokalnie, bez wysyłania hasła do zewnętrznych usług (ASVS 2.1.7).
+ */
+const COMMON_PASSWORDS = new Set([
+  'password1234',
+  'password12345',
+  'password123456',
+  'passwordpassword',
+  'qwertyuiopas',
+  'qwertyuiop12',
+  'qwerty123456',
+  '123456789012',
+  '1234567890ab',
+  'abcdefghijkl',
+  'iloveyou1234',
+  'administrator',
+  'administrator1',
+  'welcome12345',
+  'letmein12345',
+  'zaq12wsxcde3',
+  '1qaz2wsx3edc',
+  'q1w2e3r4t5y6',
+  'haslo1234567',
+  'haslohaslo12',
+  'mojehaslo123',
+  'polska123456',
+  'agentsproject',
+  'changeme1234',
+]);
+
+/** Hasło trywialne: z listy popularnych, jeden powtórzony znak albo ciąg kolejnych znaków. */
+export function isWeakPassword(pw: string): boolean {
+  const p = pw.toLowerCase();
+  if (COMMON_PASSWORDS.has(p)) return true;
+  if (/^(.)\1+$/.test(p)) return true;
+  let seq = true;
+  for (let i = 1; i < p.length && seq; i++) {
+    const d = p.charCodeAt(i) - p.charCodeAt(i - 1);
+    seq = d === 1 || d === -1;
+  }
+  return seq;
+}
+
 export const passwordSchema = z
   .string({ error: 'Podaj hasło' })
   .min(PASSWORD_MIN, `Hasło musi mieć co najmniej ${PASSWORD_MIN} znaków`)
-  .max(128, 'Hasło może mieć najwyżej 128 znaków');
+  .max(128, 'Hasło może mieć najwyżej 128 znaków')
+  .refine((v) => !isWeakPassword(v), {
+    error: 'To hasło jest zbyt popularne lub przewidywalne. Wybierz inne.',
+  });
 export const nameSchema = z
   .string({ error: 'Podaj imię i nazwisko' })
   .trim()
@@ -33,11 +80,21 @@ export const createInvitationSchema = z.object({ email: emailSchema, role: roleS
 export const acceptInvitationSchema = z.object({ name: nameSchema, password: passwordSchema });
 export const requestPasswordResetSchema = z.object({ email: emailSchema });
 export const resetPasswordSchema = z.object({ password: passwordSchema });
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string({ error: 'Podaj obecne hasło' }).min(1, 'Podaj obecne hasło').max(128),
+    newPassword: passwordSchema,
+  })
+  .refine((v) => v.currentPassword !== v.newPassword, {
+    error: 'Nowe hasło musi być inne niż obecne',
+    path: ['newPassword'],
+  });
 export const updateUserSchema = z
   .object({ role: roleSchema.optional(), status: z.enum(USER_STATUSES).optional() })
   .refine((v) => v.role !== undefined || v.status !== undefined, { error: 'Brak zmian do zapisania' });
 
 export type LoginInput = z.infer<typeof loginSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type CreateInvitationInput = z.infer<typeof createInvitationSchema>;
 export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;

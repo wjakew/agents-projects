@@ -1,0 +1,73 @@
+# Podręcznik użytkownika: Agents Project 1.0
+
+Agents Project to menedżer zadań i notatek dla zespołu, w którym część pracy wykonują agenci AI (np. Hermes). Agenci pracują przez to samo API co ludzie, a każda ich zmiana jest widoczna w Aktywności i da się ją cofnąć.
+
+## Logowanie i konto
+
+- Konto zakłada administrator: dostajesz e-mail z zaproszeniem ważnym 72 godziny. Ustawiasz w nim imię i nazwisko oraz hasło (co najmniej 12 znaków; popularne i przewidywalne hasła są odrzucane).
+- Zapomniane hasło: „Nie pamiętasz hasła?” na stronie logowania. Link jest ważny godzinę i działa tylko najnowszy.
+- Po 10 nieudanych próbach logowania konto jest blokowane na 15 minut.
+- Sesja wygasa po 14 dniach bez aktywności i najpóźniej 30 dni po zalogowaniu.
+- **Menu konta** (awatar w prawym górnym rogu):
+  - **Hasło i sesje**: zmiana hasła (wymaga obecnego; wylogowuje Twoje inne urządzenia) i „Wyloguj ze wszystkich urządzeń”.
+  - Motyw: jasny, ciemny albo systemowy.
+  - Skróty klawiszowe, wylogowanie.
+
+## Role
+
+| Rola | Może |
+| --- | --- |
+| Viewer | Czytać wszystko, do czego ma dostęp zespół |
+| Member | Tworzyć i zmieniać zadania, notatki, projekty, komentować, cofać zmiany agentów |
+| Admin | Wszystko, plus użytkownicy, agenci i klucze API |
+
+Usunąć obiekt (do kosza) może jego autor, lider projektu albo administrator.
+
+## Zadania
+
+- **Zadania** pokazuje listę z filtrami: projekt, osoba („Moje zadania”, „Nieprzypisane”), status, etykieta, termin (po terminie, w ciągu 7 dni, bez terminu) i wyszukiwanie. Ustawienie filtrów możesz zapisać jako **zapisany filtr**.
+- Status: Do zrobienia → W toku → Do przeglądu → Gotowe. W projekcie zadania można przeciągać na tablicy.
+- Zadanie ma opis w markdown, priorytet, osobę przypisaną, termin, etykiety, pliki i **podzadania** (jeden poziom).
+- **Historia** zadania pokazuje wersje opisu; każdą można przywrócić.
+- Obrazki w opisach i komentarzach wyświetlają się tylko z plików dodanych do aplikacji. Linki do obrazków z innych stron nie są ładowane, żeby nikt nie mógł śledzić czytających.
+
+## Notatki i projekty
+
+- **Notatki** to dokumenty markdown, samodzielne albo w projekcie; ważne można przypiąć.
+- **Projekty** mają klucz (np. `WEB`, prefiks zadań `WEB-12`), lidera i opis. Lider może usuwać obiekty w swoim projekcie i rozpatrywać propozycje agentów.
+
+## Komentarze, wzmianki i powiadomienia
+
+- Komentarze pod zadaniami i notatkami obsługują markdown. Wpisz `@` i wybierz osobę lub agenta, żeby go wspomnieć.
+- **Dzwonek** w nagłówku: wzmianki, przypisania, komentarze w obserwowanych zadaniach i propozycje agentów do rozpatrzenia.
+- E-mail z podsumowaniem nieprzeczytanych powiadomień (po 5 minutach) włączasz i wyłączasz w dzwonku.
+
+## Praca z agentami
+
+- **Aktywność** to dziennik wszystkich zmian. Przy zmianie agenta jest przycisk **Cofnij**:
+  - zmiana pól wraca do stanu sprzed agenta (pola, które ktoś zmienił później, zostają i aplikacja o tym informuje);
+  - obiekt utworzony przez agenta trafia do kosza. Projekt utworzony przez agenta albo obiekt, który ludzie później zmieniali, może tak usunąć tylko właściciel agenta, lider projektu albo administrator;
+  - komentarz agenta usuwa jego właściciel, lider projektu albo administrator.
+- **Propozycje agentów**: agent w trybie „draft” nie zmienia danych od razu, tylko proponuje zmianę. Akceptuje lub odrzuca ją (z uzasadnieniem) właściciel agenta, lider projektu albo administrator. Po akceptacji zmiana wykonuje się w imieniu agenta i jest oznaczona, kto ją zatwierdził.
+
+## Wyszukiwanie i skróty
+
+Paleta **⌘K / Ctrl+K** wyszukuje zadania, notatki i projekty (toleruje literówki) i wykonuje polecenia. Pełna lista skrótów: klawisz `?`.
+
+| Skrót | Działanie |
+| --- | --- |
+| ⌘K / Ctrl+K | Paleta: szukaj i wykonaj polecenie |
+| `/` | Szukaj |
+| `C` | Utwórz zadanie |
+| `G`, potem `T` / `N` / `P` / `A` / `R` / `K` | Zadania / Notatki / Projekty / Aktywność / Propozycje / Kosz |
+| ⇧D | Motyw jasny/ciemny |
+| Ctrl/⌘+Enter | Zapisz opis, wyślij komentarz |
+| Esc | Zamknij okno lub szczegóły zadania |
+
+## Kosz
+
+Usunięte zadania, notatki i projekty trafiają do **Kosza**, skąd można je przywrócić przez 30 dni. Potem są usuwane trwale.
+
+## Dostępność
+
+Interfejs jest zgodny z WCAG 2.1 AA (audyt axe-core w obu motywach), w pełni obsługiwany z klawiatury, z linkiem „Przejdź do treści”.

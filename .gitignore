@@ -8,3 +8,9 @@ dist
 coverage
 .DS_Store
 .data
+
+# Monitoring: lokalna konfiguracja z sekretami
+deploy/observability/alertmanager.yml
+deploy/observability/smtp_password
+.env.prod
+scripts/load/keys.json

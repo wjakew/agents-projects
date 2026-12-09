@@ -1,0 +1,113 @@
+# Monitoring bez usług zewnętrznych. Uruchamiany razem z produkcją:
+#   docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml --env-file .env.prod up -d
+# Panele są wystawione tylko na 127.0.0.1 serwera; dostęp przez tunel SSH (docs/runbook.md#monitoring).
+# W .env.prod ustaw METRICS_PORT=9464, OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+# i SENTRY_DSN z projektu w GlitchTip (http://<klucz>@glitchtip:8000/<id>).
+services:
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=30d
+    volumes:
+      - ./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - promdata:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    volumes:
+      - ./deploy/observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./deploy/observability/smtp_password:/etc/alertmanager/smtp_password:ro
+    ports: ["127.0.0.1:9093:9093"]
+
+  grafana:
+    image: grafana/grafana:11.6.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?ustaw GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports: ["127.0.0.1:3001:3000"]
+
+  # Ślady OTLP (API i worker) z interfejsem do przeglądania.
+  jaeger:
+    image: jaegertracing/jaeger:2.5.0
+    restart: unless-stopped
+    ports: ["127.0.0.1:16686:16686"]
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.17.1
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: postgres://ap:${POSTGRES_PASSWORD}@postgres:5432/ap?sslmode=disable
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.70.0
+    restart: unless-stopped
+    environment: { REDIS_ADDR: "redis://redis:6379", REDIS_PASSWORD: "${REDIS_PASSWORD}" }
+
+  node-exporter:
+    image: prom/node-exporter:v1.9.1
+    restart: unless-stopped
+    command:
+      - --path.rootfs=/host
+      # scripts/backup.sh zapisuje tu stan ostatniego backupu (alerty BrakSwiezegoBackupu, BackupNieudany).
+      - --collector.textfile.directory=/textfile
+    volumes:
+      - /:/host:ro,rslave
+      - /var/lib/node_exporter/textfile:/textfile:ro
+    pid: host
+
+  # GlitchTip: śledzenie błędów zgodne z Sentry SDK (SENTRY_DSN w API i workerze).
+  glitchtip-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: glitchtip
+      POSTGRES_PASSWORD: ${GLITCHTIP_DB_PASSWORD:?ustaw GLITCHTIP_DB_PASSWORD}
+      POSTGRES_DB: glitchtip
+    volumes: [glitchtipdb:/var/lib/postgresql/data]
+
+  glitchtip:
+    image: glitchtip/glitchtip:v4.2
+    restart: unless-stopped
+    environment: &glitchtip-env
+      DATABASE_URL: postgres://glitchtip:${GLITCHTIP_DB_PASSWORD}@glitchtip-db:5432/glitchtip
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/1
+      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:?ustaw GLITCHTIP_SECRET_KEY}
+      GLITCHTIP_DOMAIN: http://localhost:8001
+      DEFAULT_FROM_EMAIL: ${MAIL_FROM:-no-reply@agents-project.local}
+      EMAIL_URL: ${SMTP_URL:-consolemail://}
+      ENABLE_USER_REGISTRATION: "false"
+      ENABLE_ORGANIZATION_CREATION: "false"
+      GLITCHTIP_MAX_EVENT_LIFE_DAYS: "90"
+      PORT: "8000"
+    depends_on: [glitchtip-db, redis]
+    ports: ["127.0.0.1:8001:8000"]
+
+  glitchtip-worker:
+    image: glitchtip/glitchtip:v4.2
+    restart: unless-stopped
+    command: ./bin/run-celery-with-beat.sh
+    environment: *glitchtip-env
+    depends_on: [glitchtip-db, redis]
+
+  glitchtip-migrate:
+    image: glitchtip/glitchtip:v4.2
+    command: ./bin/run-migrate.sh
+    environment: *glitchtip-env
+    depends_on: [glitchtip-db]
+    restart: "no"
+
+volumes:
+  promdata:
+  grafanadata:
+  glitchtipdb:

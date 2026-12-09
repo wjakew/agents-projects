@@ -1,6 +1,6 @@
 import { type Db, type DbOrTx, principals, sessions, users } from '@ap/db';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, ne } from 'drizzle-orm';
 import { hashToken, newToken } from '../common/crypto';
 import type { AuthUser } from '../common/decorators';
 import { type AppConfig, CONFIG } from '../config';
@@ -25,13 +25,17 @@ export class SessionService {
     return this.cfg.SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
   }
 
+  private maxMs() {
+    return this.cfg.SESSION_MAX_DAYS * 24 * 60 * 60 * 1000;
+  }
+
   async create(
     userId: string,
     meta: { ip: string | null; userAgent: string | null },
     tx: DbOrTx = this.db,
   ): Promise<NewSession> {
     const token = newToken();
-    const expiresAt = new Date(Date.now() + this.ttlMs());
+    const expiresAt = new Date(Date.now() + Math.min(this.ttlMs(), this.maxMs()));
     await tx.insert(sessions).values({ tokenHash: hashToken(token), userId, expiresAt, ...meta });
     return { token, expiresAt };
   }
@@ -43,6 +47,7 @@ export class SessionService {
       .select({
         sessionId: sessions.id,
         lastSeenAt: sessions.lastSeenAt,
+        createdAt: sessions.createdAt,
         id: users.id,
         email: users.email,
         role: users.role,
@@ -56,15 +61,17 @@ export class SessionService {
         and(
           eq(sessions.tokenHash, hashToken(token)),
           gt(sessions.expiresAt, now),
+          gt(sessions.createdAt, new Date(now.getTime() - this.maxMs())),
           eq(users.status, 'active'),
         ),
       )
       .limit(1);
     if (!row) return null;
-    const { lastSeenAt, ...rest } = row;
+    const { lastSeenAt, createdAt, ...rest } = row;
     const user: AuthUser = { kind: 'user', ...rest };
     if (now.getTime() - lastSeenAt.getTime() < REFRESH_AFTER_MS) return { user };
-    const renewed = new Date(now.getTime() + this.ttlMs());
+    // Przedłużenie przy aktywności, ale nie dalej niż bezwzględny limit od zalogowania.
+    const renewed = new Date(Math.min(now.getTime() + this.ttlMs(), createdAt.getTime() + this.maxMs()));
     await this.db
       .update(sessions)
       .set({ lastSeenAt: now, expiresAt: renewed })
@@ -78,6 +85,11 @@ export class SessionService {
 
   async revokeAllForUser(userId: string, tx: DbOrTx = this.db) {
     await tx.delete(sessions).where(eq(sessions.userId, userId));
+  }
+
+  /** Wylogowanie z pozostałych urządzeń (zmiana hasła): zostaje tylko bieżąca sesja. */
+  async revokeOthers(userId: string, keepSessionId: string, tx: DbOrTx = this.db) {
+    await tx.delete(sessions).where(and(eq(sessions.userId, userId), ne(sessions.id, keepSessionId)));
   }
 
   cookieOptions(expires: Date) {

@@ -2,17 +2,9 @@
 
 Menedżer projektów w stylu Jira, w którym ludzie i agenci AI (np. Hermes) pracują na tych samych danych.
 Dokumentacja: [architektura](docs/architektura.html), [mockupy](docs/mockupy.html), [plan faz](docs/fazy.html).
+Wydanie 1.0: [podręcznik użytkownika](docs/podrecznik-uzytkownika.md), [podręcznik administratora](docs/podrecznik-administratora.md), [API](docs/api.md) (pełna dokumentacja pod `/api/v1/docs`), [Hermes i MCP](docs/hermes.md), [runbook operacyjny](docs/runbook.md), [bezpieczeństwo (ASVS L2)](docs/bezpieczenstwo.md), [testy obciążeniowe](docs/testy-obciazeniowe.md).
 
-**Stan:** faza 2. Oprócz kont, ról i zaproszeń działają:
-
-- projekty z liderem i członkami;
-- tablica Kanban z przeciąganiem;
-- zadania z projektem i bez, z szufladą szczegółów;
-- notatki w markdownie;
-- załączniki i zdjęcia;
-- kosz na 30 dni.
-
-Agenci i klucze API dojdą w fazie 3.
+**Stan:** wersja 1.0 (fazy 1–6). Projekty, zadania z tablicą Kanban, notatki, pliki i kosz; agenci AI z kluczami API, uprawnieniami, zakresem i trybem draft; SSE, webhooki i serwer MCP; komentarze, powiadomienia, wyszukiwanie, historia wersji i cofanie zmian agentów; monitoring, kopie zapasowe i runbook.
 
 ## Struktura
 
@@ -21,7 +13,9 @@ apps/api         NestJS 11: REST /api/v1, sesje, role, zaproszenia, audyt
 apps/web         Next.js 15 + Tailwind 4: UI w stylu Jira, /api/* przekierowane do API
 packages/db      Drizzle ORM: schemat, migracje SQL, klient Postgres
 packages/shared  Schematy Zod i typy DTO wspólne dla API i UI
-docs             Zaakceptowana dokumentacja (HTML)
+docs             Dokumentacja: architektura i plan (HTML), podręczniki, runbook (Markdown)
+deploy           Konfiguracja monitoringu (Prometheus, alerty, Grafana)
+scripts          Backup i odtworzenie, testy obciążeniowe, dane dev
 ```
 
 ## Start lokalny
@@ -182,45 +176,68 @@ Konfiguracja Hermesa i 10 scenariuszy testowych: [docs/hermes.md](docs/hermes.md
 - **Ciemny motyw** (jasny / ciemny / systemowy), **skróty klawiszowe** (`?` pomoc, `c`, `/`, `g` + litera), link „Przejdź do treści”. Audyt axe-core (WCAG 2.1 A/AA) wszystkich widoków w obu motywach: 0 naruszeń.
 - Migracje `0005_pg_trgm` (rozszerzenie) i `0006_collaboration`.
 
-| Metoda             | Ścieżka                                             | Dostęp                                       |
-| ------------------ | --------------------------------------------------- | -------------------------------------------- |
-| GET, POST          | `/tasks/:key/comments`, `/notes/:key/comments`      | odczyt / zmiana obiektu                      |
-| PATCH, DELETE      | `/comments/:id`                                     | autor (usuwa też admin)                      |
-| GET, POST          | `/notifications`, `/notifications/read`             | zalogowany i agent                           |
-| PATCH              | `/auth/me/preferences`                              | zalogowany: `notifyEmail`                    |
-| GET                | `/search?q=`                                        | zalogowany i agent (w zakresie)              |
-| GET / PATCH, DELETE| `/labels` / `/labels/:id`                           | odczyt zadań / zmiana: użytkownik, usuwanie: admin |
-| GET, POST, DELETE  | `/saved-filters`                                    | zalogowany (własne)                          |
-| GET, POST          | `/{tasks,notes,projects}/:key/revisions`, `…/:id/restore` | odczyt / zmiana obiektu                |
-| GET                | `/proposals`, `/proposals/:id`, `/proposals/count`  | agent (swoje), ludzie                        |
-| POST               | `/proposals/:id/accept`, `/proposals/:id/reject`    | admin, właściciel agenta, lider projektu     |
-| POST               | `/events/:seq/revert`                               | zalogowany z prawem zmiany obiektu           |
+| Metoda              | Ścieżka                                                   | Dostęp                                             |
+| ------------------- | --------------------------------------------------------- | -------------------------------------------------- |
+| GET, POST           | `/tasks/:key/comments`, `/notes/:key/comments`            | odczyt / zmiana obiektu                            |
+| PATCH, DELETE       | `/comments/:id`                                           | autor (usuwa też admin)                            |
+| GET, POST           | `/notifications`, `/notifications/read`                   | zalogowany i agent                                 |
+| PATCH               | `/auth/me/preferences`                                    | zalogowany: `notifyEmail`                          |
+| GET                 | `/search?q=`                                              | zalogowany i agent (w zakresie)                    |
+| GET / PATCH, DELETE | `/labels` / `/labels/:id`                                 | odczyt zadań / zmiana: użytkownik, usuwanie: admin |
+| GET, POST, DELETE   | `/saved-filters`                                          | zalogowany (własne)                                |
+| GET, POST           | `/{tasks,notes,projects}/:key/revisions`, `…/:id/restore` | odczyt / zmiana obiektu                            |
+| GET                 | `/proposals`, `/proposals/:id`, `/proposals/count`        | agent (swoje), ludzie                              |
+| POST                | `/proposals/:id/accept`, `/proposals/:id/reject`          | admin, właściciel agenta, lider projektu           |
+| POST                | `/events/:seq/revert`                                     | zalogowany z prawem zmiany obiektu                 |
+
+## Utwardzenie i wydanie 1.0 (faza 6)
+
+- **Przegląd OWASP ASVS L2** i poprawki z testami regresji: [docs/bezpieczenstwo.md](docs/bezpieczenstwo.md), testy w `apps/api/test/security.test.ts`.
+- **Testy obciążeniowe**: 25 agentów, p95 45,6 ms (próg 200 ms), 0 błędów; skrypt k6 `scripts/load/agents.k6.js` i pomiar `PERF=1 … test/perf.test.ts`: [docs/testy-obciazeniowe.md](docs/testy-obciazeniowe.md).
+- **Kopie zapasowe**: `scripts/backup.sh` (pg_dump + pliki, AES-256-GCM, S3, retencja, metryki) i `scripts/restore.sh` (test odtworzenia albo zastąpienie bazy); baza 1,4 GB odtwarza się w 21 s.
+- **Obserwowalność bez usług zewnętrznych**: OpenTelemetry (ślady OTLP do Jaegera, metryki Prometheus na `METRICS_PORT`), GlitchTip przez Sentry SDK (`SENTRY_DSN`), alerty Prometheus/Alertmanager, dashboard Grafany; `GET /health/ready` sprawdza bazę i Redis. `docker-compose.observability.yml`.
+- **Runbook** z procedurą dla każdego alertu, wydaniem i wycofaniem, odtworzeniem serwera (DR) i rotacją sekretów: [docs/runbook.md](docs/runbook.md).
+
+| Metoda | Ścieżka            | Dostęp                                                      |
+| ------ | ------------------ | ----------------------------------------------------------- |
+| POST   | `/auth/password`   | zalogowany: zmiana hasła (obecne + nowe), kończy inne sesje |
+| POST   | `/auth/logout-all` | zalogowany: koniec wszystkich sesji                         |
+| GET    | `/health/ready`    | publiczny: gotowość (baza, Redis)                           |
 
 ## Bezpieczeństwo
 
 - Hasła: Argon2id (19 MiB, t=2), minimum 12 znaków. Logowanie liczy hash także dla nieistniejącego konta, żeby czas odpowiedzi nie zdradzał, czy konto istnieje.
-- Sesje: losowy token 256 bitów w ciasteczku `HttpOnly; SameSite=Lax` (`Secure` na produkcji). W bazie przechowywany jest tylko skrót SHA-256. Sesja przedłuża się przy aktywności, wygasa po 14 dniach bezczynności.
+- Sesje: losowy token 256 bitów w ciasteczku `HttpOnly; SameSite=Lax` (`Secure` na produkcji). W bazie przechowywany jest tylko skrót SHA-256. Sesja przedłuża się przy aktywności, wygasa po 14 dniach bezczynności i najpóźniej 30 dni po zalogowaniu. Zmiana hasła (z obecnym hasłem) i „Wyloguj ze wszystkich urządzeń”.
 - Zaproszenia i reset hasła: jednorazowe tokeny (72 h / 1 h). Nowe zaproszenie unieważnia poprzednie. Reset hasła kończy wszystkie sesje.
 - CSRF: SameSite=Lax oraz odrzucanie żądań zmieniających dane z obcym nagłówkiem `Origin`.
-- Limity: 10 prób na minutę na IP dla logowania, resetu i zaproszeń (`AUTH_RATE_LIMIT`).
+- Limity: 10 prób na minutę na IP dla logowania, resetu i zaproszeń (`AUTH_RATE_LIMIT`); blokada konta na 15 minut po 10 nieudanych logowaniach (`LOGIN_LOCKOUT_ATTEMPTS`). Popularne i przewidywalne hasła są odrzucane.
+- UI: Content-Security-Policy z nonce na każde żądanie, obrazki tylko z własnej domeny, Permissions-Policy; odpowiedzi API z `Cache-Control: no-store`.
 - Ochrona ostatniego aktywnego administratora. Zablokowanie konta kończy jego sesje.
 - Pliki: pobieranie tylko przez API po sprawdzeniu sesji; inline wyłącznie PNG/JPEG/GIF/WebP, pozostałe jako załącznik z `CSP: sandbox` i `nosniff`; nazwy plików oczyszczane ze ścieżek.
 - Klucze API: `ap_live_` + 240 bitów losowości; w bazie tylko HMAC-SHA256 z `API_KEY_PEPPER`. Domyślna ważność 90 dni, odwołanie działa natychmiast.
 - Każda zmiana trafia do tabeli `events` w tej samej transakcji: audyt, feed `GET /events`, SSE i webhooki.
-- Webhooki: sekret szyfrowany AES-256-GCM (klucz z `API_KEY_PEPPER`), podpis z sygnaturą czasu, bez przekierowań, na produkcji tylko `https://` w sieci publicznej (blokada adresów prywatnych, loopback i link-local; `WEBHOOK_ALLOW_PRIVATE`).
+- Webhooki: sekret szyfrowany AES-256-GCM (klucz z `API_KEY_PEPPER`), podpis z sygnaturą czasu, bez przekierowań, na produkcji tylko `https://` w sieci publicznej (blokada adresów prywatnych, loopback i link-local sprawdzana w chwili połączenia, odporna na DNS rebinding; `WEBHOOK_ALLOW_PRIVATE`).
 - Klucze API: opcjonalna lista dozwolonych adresów IP/CIDR; odrzucone żądania i błędy trafiają do statystyk agenta.
 
 ## Wdrożenie
 
-`docker-compose.prod.yml` uruchamia Postgres, Redis, jednorazowe migracje, API, worker, web i Caddy (automatyczny TLS; `/api/v1/stream` i `/api/v1/mcp` idą prosto do API bez buforowania).
+Pełna procedura (pierwsze wdrożenie, wydania, monitoring, backup, odtworzenie): [docs/runbook.md](docs/runbook.md). W skrócie:
+
+`docker-compose.prod.yml` uruchamia Postgres, Redis (z hasłem), jednorazowe migracje, API, worker, web i Caddy (automatyczny TLS; `/api/v1/stream` i `/api/v1/mcp` idą prosto do API bez buforowania). Monitoring dokłada `docker-compose.observability.yml`.
 Skopiuj `.env.prod.example` do `.env.prod`, uzupełnij wartości, a potem:
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml --env-file .env.prod up -d --build
 ```
 
 Pierwszy administrator na serwerze:
 
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm api node dist/cli/create-admin.js --email anna@firma.pl --name "Anna Nowak"
+```
+
+Kopia zapasowa codziennie z cron (test odtworzenia: `./scripts/restore.sh`):
+
+```text
+15 2 * * * cd /opt/agents-project && ./scripts/backup.sh >> /var/log/ap-backup.log 2>&1
 ```

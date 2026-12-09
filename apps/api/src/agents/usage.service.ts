@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import type { NextFunction, Response } from 'express';
 import type { AgentActor, AuthedRequest } from '../common/decorators';
 import { InjectDb } from '../db/db.module';
+import { agentRequests } from '../metrics';
 
 export interface UsageCall {
   method: string;
@@ -66,6 +67,8 @@ export class UsageMiddleware implements NestMiddleware {
     res.on('finish', () => {
       const actor = req.actor;
       if (actor?.kind !== 'agent') return;
+      const s = res.statusCode;
+      agentRequests.add(1, { result: s >= 500 ? 'server_error' : s >= 400 ? 'client_error' : 'ok' });
       this.usage.fireAndForget(
         this.usage.record(actor, {
           method: req.method,

@@ -4,8 +4,9 @@ import { type Job, UnrecoverableError } from 'bullmq';
 import { eq, sql } from 'drizzle-orm';
 import { type AppConfig, CONFIG } from '../config';
 import { InjectDb } from '../db/db.module';
+import { webhookDeliveries as deliveryMetric } from '../metrics';
 import { type DeliveryJob, WEBHOOK_ATTEMPTS, webhookRetryDelay } from '../redis/queues.service';
-import { assertPublicUrl, BlockedUrlError } from '../webhooks/ssrf';
+import { BlockedUrlError, postWebhook } from '../webhooks/ssrf';
 import { decryptSecret, signPayload } from '../webhooks/webhook-crypto';
 
 /** Po tylu dostarczeniach z rzędu, które wyczerpały ponowienia, webhook się wyłącza. */
@@ -39,23 +40,19 @@ export class DeliveryProcessor {
     let status: number | null = null;
     let error: string | null = null;
     try {
-      await assertPublicUrl(w.url, this.cfg.WEBHOOK_ALLOW_PRIVATE);
-      const res = await fetch(w.url, {
-        method: 'POST',
+      status = await postWebhook(
+        w.url,
         body,
-        redirect: 'manual',
-        signal: AbortSignal.timeout(this.cfg.WEBHOOK_TIMEOUT_MS),
-        headers: {
+        {
           'Content-Type': 'application/json',
           'User-Agent': 'AgentsProject-Webhooks/1.0',
           'X-AP-Event': d.eventType,
           'X-AP-Delivery': d.id,
           'X-AP-Signature': signPayload(decryptSecret(this.cfg.API_KEY_PEPPER, w.secretEnc), body),
         },
-      });
-      status = res.status;
-      await res.body?.cancel().catch(() => undefined);
-      if (res.status < 200 || res.status >= 300) error = `Odpowiedź HTTP ${res.status}`;
+        { timeoutMs: this.cfg.WEBHOOK_TIMEOUT_MS, allowPrivate: this.cfg.WEBHOOK_ALLOW_PRIVATE },
+      );
+      if (status < 200 || status >= 300) error = `Odpowiedź HTTP ${status}`;
     } catch (e) {
       error =
         e instanceof BlockedUrlError
@@ -70,6 +67,7 @@ export class DeliveryProcessor {
       }
     }
 
+    deliveryMetric.add(1, { result: !error ? 'succeeded' : final ? 'failed' : 'retry' });
     if (!error) {
       await this.attempt(d.id, { status: 'succeeded', responseStatus: status, error: null, started });
       await this.db.update(webhooks).set({ consecutiveFailures: 0 }).where(eq(webhooks.id, w.id));

@@ -4,8 +4,13 @@ import { Public } from '../common/decorators';
 import { type AppConfig, CONFIG } from '../config';
 import { buildOpenApi } from './openapi';
 
-/** Przypięta wersja Scalara: aktualizacja świadomie, razem ze sprawdzeniem strony dokumentacji. */
-const SCALAR = 'https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.87.1';
+/**
+ * Przypięta wersja Scalara z sumą SRI (hash z data.jsdelivr.com): podmieniony plik na CDN
+ * nie zostanie wykonany. Aktualizacja świadomie, razem z nowym hashem i sprawdzeniem strony.
+ */
+const SCALAR_BASE = 'https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.87.1/';
+const SCALAR = `${SCALAR_BASE}dist/browser/standalone.js`;
+const SCALAR_SRI = 'sha256-HKm81Gz6L0wyhKAefJSpHGo62swLiN++aqWtUMP4oC4=';
 
 /** Bez paska dewelopera, czatu AI, MCP, telemetrii i fontów z serwerów Scalara: sama dokumentacja. */
 const SCALAR_CONFIG = JSON.stringify({
@@ -28,7 +33,7 @@ const PAGE = `<!doctype html>
 </head>
 <body>
 <script id="api-reference" data-url="/api/v1/openapi.json" data-configuration='${SCALAR_CONFIG}'></script>
-<script src="${SCALAR}"></script>
+<script src="${SCALAR}" integrity="${SCALAR_SRI}" crossorigin="anonymous"></script>
 </body>
 </html>`;
 
@@ -54,7 +59,7 @@ export class DocsController {
       'Content-Security-Policy',
       [
         "default-src 'self'",
-        'script-src https://cdn.jsdelivr.net',
+        `script-src ${SCALAR_BASE}`,
         "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
         "font-src 'self' data:",
         "img-src 'self' data:",

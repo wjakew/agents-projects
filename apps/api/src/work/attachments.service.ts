@@ -135,6 +135,9 @@ export class AttachmentsService {
   async upload(user: Actor, type: AttachmentOwner, key: string, file: UploadedFile | undefined) {
     assertCan(user, 'files', 'create');
     assertCan(user, OWNER_RESOURCE[type], 'read');
+    // Tryb draft: każda zmiana wymaga akceptacji człowieka, a pliku nie da się zapisać jako propozycji.
+    if (isDraft(user))
+      throw new ForbiddenException('Agent w trybie draft nie dodaje plików. Poproś człowieka o tę zmianę.');
     if (!file) throw new BadRequestException('Dołącz plik w polu "file"');
     if (file.size > MAX_ATTACHMENT_BYTES)
       throw new PayloadTooLargeException('Plik jest za duży (limit 25 MB)');

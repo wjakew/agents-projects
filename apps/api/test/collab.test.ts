@@ -392,7 +392,9 @@ describe('cofanie zmian agenta', () => {
     const evs = (await as(admin).get('/events?limit=10').expect(200)).body.items;
     const created = evs.find((e: { type: string }) => e.type === 'task.created');
     const commented = evs.find((e: { type: string }) => e.type === 'comment.created');
-    await as(member).post(`/events/${commented.seq}/revert`).expect(200);
+    // Komentarz agenta usuwa jego właściciel, lider projektu albo administrator (jak zwykłe usuwanie).
+    await as(member).post(`/events/${commented.seq}/revert`).expect(403);
+    await as(admin).post(`/events/${commented.seq}/revert`).expect(200);
     expect((await as(member).get(`/tasks/${tk.key}/comments`).expect(200)).body).toEqual([]);
     await as(member).post(`/events/${created.seq}/revert`).expect(200);
     await as(member).get(`/tasks/${tk.key}`).expect(404);

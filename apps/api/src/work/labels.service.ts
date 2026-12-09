@@ -1,11 +1,11 @@
-import { type Db, type DbOrTx, labels, taskLabels, tasks } from '@ap/db';
+import { type Db, type DbOrTx, labels, projects, taskLabels, tasks } from '@ap/db';
 import { LABEL_COLORS, type LabelColor, type LabelDto, type LabelWithCountDto } from '@ap/shared';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service';
 import type { Actor } from '../common/decorators';
 import { InjectDb } from '../db/db.module';
-import { assertCan } from './access';
+import { assertCan, scopeWhere } from './access';
 import { isUniqueViolation } from './common';
 
 /** Kolor etykiety wynika z nazwy, więc ta sama etykieta ma ten sam kolor w każdym miejscu. */
@@ -74,19 +74,23 @@ export class LabelsService {
 
   async list(actor: Actor): Promise<LabelWithCountDto[]> {
     assertCan(actor, 'tasks', 'read');
+    const scope = scopeWhere(actor, { projectId: tasks.projectId, leadId: projects.leadId });
     const rows = await this.db
       .select({
         id: labels.id,
         name: labels.name,
         color: labels.color,
-        tasks: sql<number>`count(${tasks.id})::int`,
+        tasks: sql<number>`(count(${tasks.id}) filter (where ${scope ?? sql`true`}))::int`,
       })
       .from(labels)
       .leftJoin(taskLabels, eq(taskLabels.labelId, labels.id))
       .leftJoin(tasks, and(eq(tasks.id, taskLabels.taskId), isNull(tasks.deletedAt)))
+      .leftJoin(projects, eq(projects.id, tasks.projectId))
       .groupBy(labels.id)
       .orderBy(asc(labels.name));
-    return rows.map((r) => ({ ...dto(r), tasks: r.tasks }));
+    // Agent z ograniczonym zakresem widzi tylko etykiety zadań ze swojego zakresu i ich liczby.
+    const visible = scope ? rows.filter((r) => r.tasks > 0) : rows;
+    return visible.map((r) => ({ ...dto(r), tasks: r.tasks }));
   }
 
   private async find(id: string) {

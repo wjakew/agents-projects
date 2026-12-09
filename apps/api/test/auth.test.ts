@@ -19,7 +19,10 @@ describe('logowanie i sesje', () => {
   });
 
   it('health jest publiczny', async () => {
-    await t.http().get('/api/v1/health').expect(200, { status: 'ok' });
+    const r = await t.http().get('/api/v1/health').expect(200);
+    expect(r.body.status).toBe('ok');
+    const ready = await t.http().get('/api/v1/health/ready').expect(200);
+    expect(ready.body.checks).toEqual({ database: true, redis: true });
   });
 
   it('odrzuca złe hasło i nieistniejące konto tym samym komunikatem', async () => {

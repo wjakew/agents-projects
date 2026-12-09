@@ -46,8 +46,10 @@ export class StreamController {
     res.flushHeaders();
     let last = 0;
     let closed = false;
+    // Uprawnienia i zakres odświeżane co RECHECK_MS: zmiana przez administratora działa bez ponownego połączenia.
+    let current: Actor = actor;
     const send = (e: LoadedEvent) => {
-      if (closed || e.seq <= last || !canSeeEvent(actor, e)) return;
+      if (closed || e.seq <= last || !canSeeEvent(current, e)) return;
       last = e.seq;
       res.write(`id: ${e.seq}\nevent: change\ndata: ${JSON.stringify(toEventDto(e))}\n\n`);
     };
@@ -66,7 +68,14 @@ export class StreamController {
     };
     req.on('close', close);
     const heartbeat = setInterval(() => res.write(': ping\n\n'), HEARTBEAT_MS);
-    const recheck = setInterval(() => void this.stillValid(req).then((ok) => !ok && close()), RECHECK_MS);
+    const recheck = setInterval(
+      () =>
+        void this.stillValid(req).then((a) => {
+          if (a === null) close();
+          else if (a !== 'unknown') current = a;
+        }),
+      RECHECK_MS,
+    );
 
     const fromHeader = Number(req.get('last-event-id') ?? req.query.after);
     if (Number.isInteger(fromHeader) && fromHeader > 0) {
@@ -86,18 +95,20 @@ export class StreamController {
     res.write(`event: ready\ndata: ${JSON.stringify({ cursor: last })}\n\n`);
   }
 
-  private async stillValid(req: AuthedRequest): Promise<boolean> {
+  /** Aktualny aktor połączenia; null = klucz lub sesja już nieważne, 'unknown' = błąd sprawdzenia. */
+  private async stillValid(req: AuthedRequest): Promise<Actor | null | 'unknown'> {
     try {
       const key = bearer(req);
       if (key) {
         const r = await this.agents.validate(key, req.ip);
-        return !!r && !('ipDenied' in r);
+        return r && !('ipDenied' in r) ? r : null;
       }
       const token: unknown = req.cookies?.[SESSION_COOKIE];
-      return typeof token === 'string' && !!(await this.sessions.validate(token));
+      if (typeof token !== 'string') return null;
+      return (await this.sessions.validate(token))?.user ?? null;
     } catch (e) {
       this.log.warn(`Sprawdzenie połączenia: ${(e as Error).message}`);
-      return true;
+      return 'unknown';
     }
   }
 }

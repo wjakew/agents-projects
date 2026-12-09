@@ -1,0 +1,72 @@
+# Podręcznik administratora: Agents Project 1.0
+
+Dla administratorów aplikacji (rola Admin) i osoby, która ją utrzymuje. Procedury awaryjne, wdrożenie i alerty są w [runbooku](runbook.md).
+
+## Użytkownicy
+
+**Administracja → Użytkownicy:**
+
+- **Zaproś**: e-mail i rola. Link jest ważny 72 h; nowe zaproszenie unieważnia poprzednie; niewykorzystane można odwołać.
+- **Rola** (Viewer, Member, Admin) zmienia się od razu. Ostatniego aktywnego administratora nie da się zdegradować ani zablokować.
+- **Zablokuj** kończy wszystkie sesje osoby i blokuje logowanie. Dane i historia zostają.
+- Reset hasła robi sam użytkownik („Nie pamiętasz hasła?”). Reset kończy wszystkie jego sesje.
+
+## Agenci i klucze API
+
+**Administracja → Agenci i klucze API.** Szczegóły integracji: [docs/hermes.md](hermes.md), dokumentacja API: `/api/v1/docs`.
+
+- **Uprawnienia**: macierz zasób × akcja (projekty, zadania, notatki, pliki, użytkownicy × odczyt, tworzenie, zmiana, usuwanie). Nadawaj minimum potrzebne do pracy.
+- **Zakres**: wszystkie projekty, wybrane projekty albo projekty danego lidera; osobno obiekty bez projektu. Poza zakresem agent nie widzi obiektów (dostaje 404), nie dostaje o nich powiadomień, zdarzeń ani etykiet.
+- **Tryb**: „pełny” albo „draft” (każda zmiana jest propozycją do akceptacji człowieka; w trybie draft agent nie może też dodawać ani usuwać plików).
+- **Właściciel agenta** rozpatruje jego propozycje i może cofać jego zmiany.
+- **Klucze**: `ap_live_…`, widoczne tylko raz przy wydaniu. Ważność 30, 90 lub 365 dni albo bez terminu (przypomnienie e-mailem przed wygaśnięciem). Opcjonalna lista dozwolonych adresów IP/CIDR. **Rotacja** daje nowy klucz, a stary działa jeszcze przez okres przejściowy (0, 1, 24 h, 7 dni). **Odwołanie** działa natychmiast.
+- **Limity** na klucz: 120 żądań i 30 zapisów na minutę; łącznie 3000 żądań na minutę ze wszystkich kluczy z jednego adresu IP (zmienne `AGENT_*_RATE_LIMIT`).
+- **Statystyki**: liczba wywołań, błędy z treścią odpowiedzi, odmowy (403, 429).
+- **Webhooki**: adres `https://` w sieci publicznej, wybrane typy zdarzeń i projekty. Podpis `X-AP-Signature` (HMAC). Webhook wyłącza się sam po serii nieudanych dostarczeń; dostarczenia można przejrzeć i ponowić.
+
+## Konfiguracja
+
+Pełna lista zmiennych z opisami: [`.env.prod.example`](../.env.prod.example). Najważniejsze:
+
+| Zmienna | Domyślnie | Znaczenie |
+| --- | --- | --- |
+| `DOMAIN` | brak | Domena; Caddy pobiera dla niej certyfikat TLS |
+| `API_KEY_PEPPER` | brak (wymagana) | Sekret HMAC kluczy API i szyfrowania sekretów webhooków. **Zmiana unieważnia wszystkie klucze i webhooki.** |
+| `SESSION_TTL_DAYS` / `SESSION_MAX_DAYS` | 14 / 30 | Wygaśnięcie sesji po bezczynności / bezwzględnie od zalogowania |
+| `LOGIN_LOCKOUT_ATTEMPTS` | 10 | Nieudane logowania na konto w ciągu 15 minut przed blokadą |
+| `AUTH_RATE_LIMIT` | 10 | Próby logowania, resetu i zaproszeń na minutę z jednego IP |
+| `AGENT_RATE_LIMIT` / `AGENT_WRITE_RATE_LIMIT` / `AGENT_IP_RATE_LIMIT` | 120 / 30 / 3000 | Limity agentów na minutę |
+| `STORAGE_DRIVER` | `fs` | Pliki na wolumenie (`fs`) albo w S3/R2 (`s3` + `S3_*`) |
+| `SMTP_URL`, `MAIL_FROM` | brak | Poczta: zaproszenia, reset hasła, podsumowania, przypomnienia |
+| `BACKUP_*` | brak | Kopie zapasowe (runbook, sekcja Backup) |
+| `METRICS_PORT`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `SENTRY_DSN` | puste | Monitoring; puste = wyłączone |
+
+Pliki: przy `fs` wolumen `uploads` jest w backupie. Przy `s3` włącz w buckecie wersjonowanie i regułę usuwania starych wersji (np. po 30 dniach): to jest kopia zapasowa plików.
+
+## Bezpieczeństwo
+
+Podsumowanie mechanizmów i wyniki przeglądu OWASP ASVS L2: [docs/bezpieczenstwo.md](bezpieczenstwo.md). W skrócie dla administratora:
+
+- Każda zmiana danych (ludzi i agentów) jest w dzienniku zdarzeń (Aktywność, `GET /events`).
+- Logi API zawierają nieudane logowania i blokady kont (`auth.login_failed`, `auth.login_locked`) bez adresów e-mail.
+- Panele monitoringu nie są wystawione do internetu; dostęp tylko przez tunel SSH.
+
+<a id="lista-kontrolna-uruchomienia"></a>
+## Lista kontrolna uruchomienia 1.0
+
+- [ ] Sekrety w `.env.prod` wygenerowane losowo; `API_KEY_PEPPER` i `BACKUP_PASSPHRASE` w sejfie haseł poza serwerem.
+- [ ] `https://DOMAIN` ma ważny certyfikat; `http://` przekierowuje na `https://`.
+- [ ] `GET /api/v1/health/ready` zwraca `database: true, redis: true`.
+- [ ] Pierwszy administrator utworzony; zaproszenie testowe dociera e-mailem (sprawdź też folder spam).
+- [ ] Alertmanager wysyła e-mail: testowy alert `dc exec alertmanager amtool alert add test severity=warning --alertmanager.url=http://localhost:9093` (alias `dc` z runbooka).
+- [ ] GlitchTip odbiera błędy: projekt utworzony, `SENTRY_DSN` ustawiony.
+- [ ] Backup w cron, pierwszy backup udany, **test odtworzenia wykonany i wpisany do dziennika niżej**.
+- [ ] Rekord DNS z TTL 300 s (szybsze przełączenie przy odtworzeniu serwera).
+- [ ] Agent Hermes skonfigurowany z minimalnymi uprawnieniami i właściwym zakresem; klucz przekazany bezpiecznym kanałem.
+- [ ] Test obciążeniowy k6 na środowisku testowym zaliczony ([docs/testy-obciazeniowe.md](testy-obciazeniowe.md)).
+
+## Dziennik testów odtworzenia
+
+| Data | Kopia | Czas odtworzenia | Zadania / zdarzenia | Kto | Uwagi |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-09 | dev, baza 1,4 GB (syntetyczna) | 21 s | 12 / 2 000 056 | zespół | Test skryptu przed wydaniem; kopia szyfrowana, kontrola spójności OK |

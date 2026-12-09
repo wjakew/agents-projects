@@ -17,10 +17,12 @@ services:
     image: redis:7-alpine
     restart: unless-stopped
     # AOF: kolejka webhooków przetrwa restart Redisa.
-    command: ["redis-server", "--appendonly", "yes"]
+    command:
+      ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?ustaw REDIS_PASSWORD}"]
+    environment: { REDIS_PASSWORD: "${REDIS_PASSWORD}" }
     volumes: [redisdata:/data]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -q PONG"]
       interval: 5s
       retries: 20
 
@@ -36,7 +38,7 @@ services:
     build: { context: ., dockerfile: apps/api/Dockerfile }
     restart: unless-stopped
     environment: &api-env
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       # Worker (webhooki, kosz, przypomnienia) działa w osobnym kontenerze.
       RUN_WORKER: "false"
       DATABASE_URL: postgres://ap:${POSTGRES_PASSWORD}@postgres:5432/ap
@@ -46,6 +48,9 @@ services:
       API_KEY_PEPPER: ${API_KEY_PEPPER:?ustaw API_KEY_PEPPER}
       AGENT_RATE_LIMIT: ${AGENT_RATE_LIMIT:-120}
       AGENT_WRITE_RATE_LIMIT: ${AGENT_WRITE_RATE_LIMIT:-30}
+      AGENT_IP_RATE_LIMIT: ${AGENT_IP_RATE_LIMIT:-3000}
+      SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-14}
+      SESSION_MAX_DAYS: ${SESSION_MAX_DAYS:-30}
       SMTP_URL: ${SMTP_URL:?ustaw SMTP_URL}
       MAIL_FROM: ${MAIL_FROM:-Agents Project <no-reply@agents-project.local>}
       # Domyślnie pliki na wolumenie; dla S3/R2 ustaw STORAGE_DRIVER=s3 i zmienne S3_*.
@@ -55,6 +60,11 @@ services:
       S3_BUCKET: ${S3_BUCKET:-agents-project}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+      # Obserwowalność (docker-compose.observability.yml): puste = wyłączone.
+      APP_VERSION: ${APP_VERSION:-1.0.0}
+      METRICS_PORT: ${METRICS_PORT:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
     volumes: [uploads:/data/uploads]
     depends_on:
       migrate: { condition: service_completed_successfully }

@@ -1,4 +1,4 @@
-import { comments, type Db, events, principals } from '@ap/db';
+import { agents, comments, type Db, events, principals, projects } from '@ap/db';
 import type { RevertResultDto } from '@ap/shared';
 import {
   BadRequestException,
@@ -62,6 +62,46 @@ export class RevertService {
     private readonly projectsSvc: ProjectsService,
   ) {}
 
+  /** Administrator, właściciel agenta, który wykonał zmianę, albo lider projektu. */
+  private async supervises(user: AuthUser, ev: typeof events.$inferSelect): Promise<boolean> {
+    if (user.role === 'admin') return true;
+    if (ev.actorId) {
+      const [a] = await this.db
+        .select({ ownerId: agents.ownerId })
+        .from(agents)
+        .where(eq(agents.id, ev.actorId));
+      if (a?.ownerId === user.id) return true;
+    }
+    if (ev.projectId) {
+      const [p] = await this.db
+        .select({ leadId: projects.leadId })
+        .from(projects)
+        .where(eq(projects.id, ev.projectId));
+      if (p?.leadId === user.id) return true;
+    }
+    return false;
+  }
+
+  /** Czy po zdarzeniu ktoś inny niż agent zmieniał ten obiekt. */
+  private async humanTouched(objectId: string | null, seq: number): Promise<boolean> {
+    if (!objectId) return false;
+    const [r] = await this.db
+      .select({ seq: events.seq })
+      .from(events)
+      .innerJoin(principals, eq(principals.id, events.actorId))
+      .where(
+        and(
+          eq(events.objectId, objectId),
+          sql`${events.seq} > ${seq}`,
+          sql`${principals.kind} <> 'agent'`,
+          // Samo cofanie innych zmian agenta nie jest pracą ludzi na tym obiekcie.
+          sql`${events.data} ->> 'revertOf' is null`,
+        ),
+      )
+      .limit(1);
+    return !!r;
+  }
+
   async revert(user: AuthUser, seq: number): Promise<RevertResultDto> {
     if (user.role === 'viewer') throw new ForbiddenException('Rola Viewer ma dostęp tylko do podglądu');
     const [e] = await this.db
@@ -86,8 +126,18 @@ export class RevertService {
     if (!['task', 'note', 'project'].includes(type) || !key)
       throw new BadRequestException('Tej zmiany nie można cofnąć');
 
-    // Utworzony obiekt: do kosza.
+    // Utworzony obiekt: do kosza. Projekt albo obiekt zmieniony później przez ludzi może usunąć
+    // tylko nadzorca agenta (administrator, właściciel agenta, lider projektu), jak przy zwykłym usuwaniu.
     if (ev.type === `${type}.created`) {
+      if (
+        (type === 'project' || (await this.humanTouched(ev.objectId, seq))) &&
+        !(await this.supervises(user, ev))
+      )
+        throw new ForbiddenException(
+          type === 'project'
+            ? 'Projekt utworzony przez agenta usuwa właściciel agenta, lider projektu albo administrator'
+            : 'Po agencie zmieniali to ludzie: cofnąć może właściciel agenta, lider projektu albo administrator',
+        );
       const svc = type === 'task' ? this.tasks : type === 'note' ? this.notes : this.projectsSvc;
       await svc.remove(user, key, meta);
       return { objectType: type, objectKey: key, message: `Przeniesiono ${key} do kosza` };
@@ -96,6 +146,10 @@ export class RevertService {
     // Komentarz agenta: usunięcie.
     if (ev.type === 'comment.created' && typeof ev.data.commentId === 'string') {
       assertCan(user, type === 'task' ? 'tasks' : 'notes', 'update');
+      if (!(await this.supervises(user, ev)))
+        throw new ForbiddenException(
+          'Komentarz agenta usuwa właściciel agenta, lider projektu albo administrator',
+        );
       await this.db.transaction(async (tx) => {
         const [c] = await tx
           .update(comments)

@@ -100,6 +100,15 @@ export class DispatcherService {
     })();
   }
 
+  /** Liczba zdarzeń czekających na dispatcher (metryka ap_outbox_lag_events). */
+  async lag(): Promise<number> {
+    const r = await this.pool.query<{ lag: string }>(
+      `select coalesce((select max(seq) from events), 0) - coalesce((select last_seq from dispatch_state where name = $1), 0) as lag`,
+      [STATE],
+    );
+    return Number(r.rows[0]?.lag ?? 0);
+  }
+
   /** Jedna paczka zdarzeń. Zwraca liczbę przejrzanych zdarzeń (wszystkich typów). */
   async processBatch(): Promise<number> {
     const created: { id: string; round: number }[] = [];

@@ -23,7 +23,8 @@ export const perKey = (_: unknown, tracker: string, name: string) => `${name}:${
 const isMcp = (c: ExecutionContext) => req(c).path.endsWith('/mcp');
 
 /**
- * default: 600/min na IP dla wszystkich (logowanie ma własny, ostrzejszy limit).
+ * default: 600/min na IP i endpoint dla żądań bez klucza (logowanie ma własny, ostrzejszy limit).
+ * agentIp: łącznie dla żądań z kluczem API z jednego IP (domyślnie 3000/min = 25 agentów × 120).
  * agent / agentWrite: limity per klucz API (domyślnie 120 żądań i 30 zapisów na minutę).
  */
 export function throttlerOptions(cfg: AppConfig, redis: RedisService): ThrottlerModuleOptions {
@@ -31,7 +32,17 @@ export function throttlerOptions(cfg: AppConfig, redis: RedisService): Throttler
     storage: new RedisThrottlerStorage(redis),
     errorMessage: 'Za dużo żądań. Spróbuj ponownie za chwilę.',
     throttlers: [
-      { name: 'default', ttl: 60_000, limit: 600 },
+      // Ludzie i żądania bez klucza: per IP i endpoint.
+      { name: 'default', ttl: 60_000, limit: 600, skipIf: hasKey },
+      // Agenci: wielu agentów działa z jednego hosta (np. Hermes), więc wspólny limit per IP dla
+      // żądań z kluczem jest sumą limitów kluczy. Chroni też przed zalewem losowymi kluczami.
+      {
+        name: 'agentIp',
+        ttl: 60_000,
+        limit: cfg.AGENT_IP_RATE_LIMIT,
+        skipIf: (c) => !hasKey(c),
+        generateKey: perKey,
+      },
       {
         name: 'agent',
         ttl: 60_000,

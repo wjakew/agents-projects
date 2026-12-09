@@ -1,10 +1,18 @@
-import { agents, type Db, type DbOrTx, notifications, principals, users } from '@ap/db';
+import { agents, type Db, type DbOrTx, notifications, principals, projects, users } from '@ap/db';
 import type { NotificationDto, NotificationPageDto, NotificationType } from '@ap/shared';
 import { Injectable } from '@nestjs/common';
 import { and, count, desc, eq, inArray, isNull, or } from 'drizzle-orm';
+import { AgentAuthService } from '../agents/agent-auth.service';
 import type { Actor } from '../common/decorators';
 import { InjectDb } from '../db/db.module';
+import { inScope } from './access';
 import { asRef, iso, isoOrNull, pref } from './common';
+
+const RESOURCE: Record<string, 'tasks' | 'notes' | 'projects'> = {
+  task: 'tasks',
+  note: 'notes',
+  project: 'projects',
+};
 
 export interface NotifyItem {
   recipientId: string;
@@ -24,7 +32,29 @@ export interface NotifyItem {
  */
 @Injectable()
 export class NotificationsService {
-  constructor(@InjectDb() private readonly db: Db) {}
+  constructor(
+    @InjectDb() private readonly db: Db,
+    private readonly agentAuth: AgentAuthService,
+  ) {}
+
+  /** Agent dostaje powiadomienie tylko o obiekcie, który może przeczytać w swoim zakresie. */
+  private async agentCanSee(tx: DbOrTx, agentId: string, i: NotifyItem): Promise<boolean> {
+    // Decyzja o własnej propozycji agenta: zawsze do niego (to jego zmiana, nie cudzy obiekt).
+    if (i.type === 'proposal_decided') return true;
+    const a = await this.agentAuth.loadAgent(agentId);
+    const res = RESOURCE[i.objectType];
+    if (!a || !res || !a.permissions[res]?.includes('read')) return false;
+    const projectId = i.projectId ?? null;
+    let leadId: string | null = null;
+    if (projectId && a.scope.mode === 'lead') {
+      const [p] = await tx
+        .select({ leadId: projects.leadId })
+        .from(projects)
+        .where(eq(projects.id, projectId));
+      leadId = p?.leadId ?? null;
+    }
+    return inScope(a, { projectId, leadId });
+  }
 
   async notify(tx: DbOrTx, actorId: string | null, items: NotifyItem[]): Promise<void> {
     const seen = new Set<string>(actorId ? [actorId] : []);
@@ -32,7 +62,7 @@ export class NotificationsService {
     if (!unique.length) return;
     // Tylko aktywne osoby i agenci.
     const active = await tx
-      .select({ id: principals.id })
+      .select({ id: principals.id, kind: principals.kind })
       .from(principals)
       .leftJoin(users, eq(users.id, principals.id))
       .leftJoin(agents, eq(agents.id, principals.id))
@@ -45,7 +75,11 @@ export class NotificationsService {
           or(eq(users.status, 'active'), eq(agents.status, 'active')),
         ),
       );
-    const ok = new Set(active.map((a) => a.id));
+    const ok = new Set<string>();
+    for (const a of active) {
+      const item = unique.find((i) => i.recipientId === a.id)!;
+      if (a.kind !== 'agent' || (await this.agentCanSee(tx, a.id, item))) ok.add(a.id);
+    }
     const rows = unique
       .filter((i) => ok.has(i.recipientId))
       .map((i) => ({

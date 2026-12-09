@@ -70,7 +70,10 @@ export async function startApp(env: Record<string, string> = {}) {
       const worker = moduleRef.get(WorkerService);
       await worker.stop();
       const redis = moduleRef.get(RedisService);
-      const keys = await redis.client.keys(`${redis.prefix}:rl:*`);
+      const keys = [
+        ...(await redis.client.keys(`${redis.prefix}:rl:*`)),
+        ...(await redis.client.keys(`${redis.prefix}:login-fail:*`)),
+      ];
       if (keys.length) await redis.client.del(...keys);
       await db.execute(
         sql`TRUNCATE principals, users, sessions, invitations, password_resets, events, counters, projects, project_members, tasks, notes, attachments, agents, agent_projects, api_keys, idempotency_keys, dispatch_state, webhooks, webhook_deliveries, api_usage, api_errors, labels, task_labels, comments, notifications, saved_filters, revisions, change_requests RESTART IDENTITY CASCADE`,

@@ -174,5 +174,6 @@ Do tego testy w `apps/api/test/realtime.test.ts` sprawdzają webhooki (podpis, f
 - **403 „Ten klucz API nie jest dozwolony z adresu …”**: sprawdź listę IP klucza.
 - **403 / brak narzędzia**: brakuje uprawnienia w macierzy agenta.
 - **404**: obiekt jest poza zakresem agenta albo leży w koszu.
-- **429**: przekroczony limit na minutę; ponów po czasie z nagłówka `Retry-After` (z przyrostkiem limitu: `Retry-After-agent` albo `Retry-After-agentWrite`).
+- **429**: przekroczony limit na minutę; ponów po czasie z nagłówka `Retry-After` (z przyrostkiem limitu: `Retry-After-agent`, `Retry-After-agentWrite` albo `Retry-After-agentIp`, gdy wszystkie klucze z jednego adresu IP przekroczyły łącznie `AGENT_IP_RATE_LIMIT`, domyślnie 3000/min).
+- **403 „Agent w trybie draft nie dodaje plików”**: w trybie draft pliki dodaje człowiek.
 - Panel agenta pokazuje wywołania i błędy (24 h / 7 dni / 30 dni), ostatnie błędy z komunikatem oraz dziennik webhooków.

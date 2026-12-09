@@ -1,0 +1,99 @@
+# Alerty produkcyjne. Progi wynikają z DoD fazy 6 (p95 < 200 ms) i z runbooka (docs/runbook.md).
+groups:
+  - name: dostepnosc
+    rules:
+      - alert: ApiNiedostepne
+        expr: up{job="api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: API nie odpowiada od 2 minut
+          runbook: docs/runbook.md#api-nie-odpowiada
+      - alert: WorkerNiedostepny
+        expr: up{job="worker"} == 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: Worker (webhooki, kosz, powiadomienia) nie działa od 5 minut
+          runbook: docs/runbook.md#worker-nie-dziala
+      - alert: PostgresNiedostepny
+        expr: pg_up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: Postgres nie odpowiada
+          runbook: docs/runbook.md#baza-danych
+      - alert: RedisNiedostepny
+        expr: redis_up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: Redis nie odpowiada (SSE, kolejki, limity)
+          runbook: docs/runbook.md#redis
+
+  - name: wydajnosc
+    rules:
+      - alert: WysokaLatencjaP95
+        # Bez SSE i MCP: to długie połączenia, a nie pojedyncze żądania.
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_bucket{job="api", http_route!~"/api/v1/(stream|mcp)"}[5m]))) > 0.2
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "p95 API powyżej 200 ms od 10 minut ({{ $value | humanizeDuration }})"
+          runbook: docs/runbook.md#wolne-api
+      - alert: DuzoBledow5xx
+        expr: |
+          sum(rate(http_server_request_duration_count{job="api", http_response_status_code=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_server_request_duration_count{job="api"}[5m])), 1e-9) > 0.02
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Ponad 2% odpowiedzi API to błędy 5xx ({{ $value | humanizePercentage }})"
+          runbook: docs/runbook.md#bledy-5xx
+      - alert: OutboxOpozniony
+        expr: ap_outbox_lag_events > 500
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Dispatcher zdarzeń nie nadąża ({{ $value }} zdarzeń w kolejce)"
+          runbook: docs/runbook.md#outbox
+
+  - name: zadania
+    rules:
+      - alert: WebhookiNieudane
+        expr: sum(increase(ap_webhook_deliveries_total{result="failed"}[1h])) > 20
+        labels: { severity: warning }
+        annotations:
+          summary: Ponad 20 webhooków wyczerpało ponowienia w ciągu godziny
+          runbook: docs/runbook.md#webhooki
+      - alert: ZadanieCykliczneNieudane
+        expr: sum by (task) (increase(ap_job_failures_total[1h])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Zadanie workera {{ $labels.task }} zakończyło się błędem"
+          runbook: docs/runbook.md#worker-nie-dziala
+
+  - name: host-i-backup
+    rules:
+      - alert: MaloMiejscaNaDysku
+        expr: node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"} < 0.15
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Na {{ $labels.mountpoint }} zostało mniej niż 15% miejsca"
+          runbook: docs/runbook.md#dysk
+      - alert: BrakSwiezegoBackupu
+        # scripts/backup.sh zapisuje ap_backup_last_success_timestamp_seconds w katalogu textfile node-exportera.
+        expr: time() - ap_backup_last_success_timestamp_seconds > 26 * 3600 or absent(ap_backup_last_success_timestamp_seconds)
+        for: 30m
+        labels: { severity: critical }
+        annotations:
+          summary: Brak udanego backupu od ponad 26 godzin
+          runbook: docs/runbook.md#backup
+      - alert: BackupNieudany
+        expr: ap_backup_last_status != 0
+        labels: { severity: critical }
+        annotations:
+          summary: Ostatni backup zakończył się błędem
+          runbook: docs/runbook.md#backup

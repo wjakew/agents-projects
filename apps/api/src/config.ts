@@ -8,6 +8,10 @@ const envSchema = z.object({
   API_PORT: z.coerce.number().int().default(4000),
   WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
   SESSION_TTL_DAYS: z.coerce.number().int().positive().default(14),
+  /** Bezwzględny czas życia sesji: po nim trzeba zalogować się ponownie, mimo aktywności (ADR-012). */
+  SESSION_MAX_DAYS: z.coerce.number().int().positive().default(30),
+  /** Nieudane logowania na jedno konto w ciągu 15 minut, po których konto jest chwilowo blokowane. */
+  LOGIN_LOCKOUT_ATTEMPTS: z.coerce.number().int().positive().default(10),
   COOKIE_SECURE: bool.default(false),
   SMTP_URL: z.string().default('smtp://localhost:1025'),
   MAIL_FROM: z.string().default('Agents Project <no-reply@agents-project.local>'),
@@ -25,6 +29,8 @@ const envSchema = z.object({
   /** Limity per klucz API na minutę: wszystkie żądania / żądania zmieniające dane. */
   AGENT_RATE_LIMIT: z.coerce.number().int().positive().default(120),
   AGENT_WRITE_RATE_LIMIT: z.coerce.number().int().positive().default(30),
+  /** Wszystkie żądania z kluczami API z jednego adresu IP na minutę (wielu agentów na jednym hoście). */
+  AGENT_IP_RATE_LIMIT: z.coerce.number().int().positive().default(3000),
   REDIS_URL: z.string().default('redis://localhost:6380'),
   /** Prefiks kluczy w Redisie (osobne środowiska i testy na jednym serwerze). */
   REDIS_PREFIX: z.string().default('ap'),

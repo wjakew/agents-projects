@@ -1,5 +1,6 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, Logger } from '@nestjs/common';
 import type { Response } from 'express';
+import { reportError } from '../telemetry';
 import { ProposedResponse } from './proposed.interceptor';
 
 const TITLES: Record<number, string> = {
@@ -44,6 +45,7 @@ export class ProblemFilter implements ExceptionFilter {
       }
     } else {
       this.log.error(err instanceof Error ? (err.stack ?? err.message) : String(err));
+      reportError(err);
     }
     // Dla statystyk agenta (UsageMiddleware): komunikat błędu bez ponownego parsowania odpowiedzi.
     res.locals.problemDetail = typeof body.detail === 'string' ? body.detail : (TITLES[status] ?? 'Błąd');

@@ -1,4 +1,6 @@
 import {
+  type ChangePasswordInput,
+  changePasswordSchema,
   type LoginInput,
   loginSchema,
   type MeDto,
@@ -46,6 +48,14 @@ export class AuthController {
     res.clearCookie(SESSION_COOKIE, { path: '/' });
   }
 
+  /** Wylogowanie ze wszystkich urządzeń, także bieżącego. */
+  @Post('logout-all')
+  @HttpCode(204)
+  async logoutAll(@CurrentUser() user: AuthUser, @Res({ passthrough: true }) res: Response) {
+    await this.auth.logoutAll(user);
+    res.clearCookie(SESSION_COOKIE, { path: '/' });
+  }
+
   @Get('me')
   me(@CurrentUser() user: AuthUser): Promise<MeDto> {
     return this.auth.me(user);
@@ -57,6 +67,16 @@ export class AuthController {
     @Body(new ZodPipe(updatePreferencesSchema)) body: { notifyEmail?: boolean },
   ): Promise<MeDto> {
     return this.auth.updatePreferences(user, body);
+  }
+
+  @authLimit()
+  @Post('password')
+  @HttpCode(204)
+  async changePassword(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodPipe(changePasswordSchema)) body: ChangePasswordInput,
+  ) {
+    await this.auth.changePassword(user, body.currentPassword, body.newPassword);
   }
 
   @Public()

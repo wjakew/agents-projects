@@ -35,6 +35,14 @@ export async function api<T = unknown>(
   return data as T;
 }
 
+/** Cel przekierowania po logowaniu: tylko ścieżka w tej samej aplikacji (bez /\\evil.com, //evil.com). */
 export function safeNext(next: string | null): string {
-  return next?.startsWith('/') && !next.startsWith('//') ? next : '/';
+  if (!next?.startsWith('/') || /[\\\s]/.test(next) || next.startsWith('//')) return '/';
+  try {
+    const base = 'https://app.invalid';
+    const u = new URL(next, base);
+    return u.origin === base ? u.pathname + u.search + u.hash : '/';
+  } catch {
+    return '/';
+  }
 }

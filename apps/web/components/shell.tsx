@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import { useProposalCount } from '@/lib/collab';
 import { useLiveUpdates } from '@/lib/live';
 import { useProjects } from '@/lib/queries';
+import { AccountSecurityModal } from './account-security';
 import { CommandProvider, usePalette } from './command-palette';
 import { Icons } from './icons';
 import { NotificationBell } from './notifications';
@@ -136,6 +137,7 @@ function LiveStatus({ meId }: { meId: string }) {
 
 function UserMenu({ me }: { me: MeDto }) {
   const [open, setOpen] = useState(false);
+  const [security, setSecurity] = useState(false);
   const { openHelp } = usePalette();
   const ref = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -198,6 +200,17 @@ function UserMenu({ me }: { me: MeDto }) {
             <button
               type="button"
               role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                setSecurity(true);
+              }}
+              className="w-full cursor-pointer px-4 py-2 text-left hover:bg-hover"
+            >
+              Hasło i sesje
+            </button>
+            <button
+              type="button"
+              role="menuitem"
               onClick={logout}
               className="w-full cursor-pointer px-4 py-2 text-left hover:bg-hover"
             >
@@ -206,6 +219,7 @@ function UserMenu({ me }: { me: MeDto }) {
           </div>
         </div>
       ) : null}
+      <AccountSecurityModal open={security} onClose={() => setSecurity(false)} />
     </div>
   );
 }

@@ -1,5 +1,8 @@
+import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { lookup } from 'node:dns/promises';
-import { BlockList, isIP } from 'node:net';
+import http from 'node:http';
+import https from 'node:https';
+import { BlockList, isIP, type LookupFunction } from 'node:net';
 
 /** Sieci, do których webhook nie może wysyłać na produkcji (ochrona przed SSRF). */
 const BLOCKED = new BlockList();
@@ -20,6 +23,12 @@ for (const [net, bits] of [
 for (const [net, bits] of [
   ['::', 128],
   ['::1', 128],
+  ['::ffff:0:0', 96],
+  ['64:ff9b::', 96],
+  ['64:ff9b:1::', 48],
+  ['100::', 64],
+  ['2001:db8::', 32],
+  ['2002::', 16],
   ['fc00::', 7],
   ['fe80::', 10],
   ['ff00::', 8],
@@ -54,4 +63,62 @@ export async function assertPublicUrl(raw: string, allowPrivate: boolean): Promi
   if (!addrs.length) throw new BlockedUrlError(`Nie można rozwiązać nazwy ${host}`);
   if (addrs.some((a) => isBlocked(a.address)))
     throw new BlockedUrlError('Adres wskazuje na sieć prywatną lub lokalną');
+}
+
+/**
+ * Rozwiązywanie nazw z kontrolą w chwili połączenia: ten sam adres IP jest sprawdzany i użyty
+ * do połączenia, więc zmiana rekordu DNS między sprawdzeniem a wysłaniem (DNS rebinding) nic nie da.
+ */
+export const guardedLookup: LookupFunction = (hostname, options, callback) => {
+  dnsLookup(hostname, { ...options, all: true }, (err, addrs) => {
+    if (err) return callback(err, '', 0);
+    const list = addrs as unknown as LookupAddress[];
+    const bad = list.find((a) => isBlocked(a.address));
+    if (bad || !list.length)
+      return callback(new BlockedUrlError('Adres wskazuje na sieć prywatną lub lokalną'), '', 0);
+    if (options.all) return (callback as unknown as (e: null, a: LookupAddress[]) => void)(null, list);
+    const first = list[0]!;
+    callback(null, first.address, first.family);
+  });
+};
+
+export class WebhookTimeoutError extends Error {
+  override name = 'TimeoutError';
+}
+
+/**
+ * POST webhooka: bez przekierowań, z limitem czasu i (poza dev) blokadą adresów prywatnych
+ * sprawdzaną przy łączeniu. Zwraca kod odpowiedzi; treść odpowiedzi jest odrzucana.
+ */
+export async function postWebhook(
+  raw: string,
+  body: string,
+  headers: Record<string, string>,
+  opts: { timeoutMs: number; allowPrivate: boolean },
+): Promise<number> {
+  await assertPublicUrl(raw, opts.allowPrivate);
+  const url = new URL(raw);
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (!opts.allowPrivate && isIP(host) && isBlocked(host))
+    throw new BlockedUrlError('Adres wskazuje na sieć prywatną lub lokalną');
+  const mod = url.protocol === 'https:' ? https : http;
+  return new Promise<number>((resolve, reject) => {
+    const req = mod.request(
+      url,
+      {
+        method: 'POST',
+        headers: { ...headers, 'Content-Length': String(Buffer.byteLength(body)) },
+        lookup: opts.allowPrivate ? undefined : guardedLookup,
+        // Nowe połączenie przy każdej próbie: bez puli, w której mógłby zostać stary adres.
+        agent: false,
+      },
+      (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      },
+    );
+    req.setTimeout(opts.timeoutMs, () => req.destroy(new WebhookTimeoutError('timeout')));
+    req.on('error', reject);
+    req.end(body);
+  });
 }

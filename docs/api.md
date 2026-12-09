@@ -1,0 +1,69 @@
+# API: przegląd (wersja 1)
+
+Pełna, interaktywna dokumentacja wszystkich endpointów jest w aplikacji: **`/api/v1/docs`** (OpenAPI 3.1, plik `/api/v1/openapi.json`). Ten dokument opisuje zasady wspólne dla całego API. Podłączenie agenta krok po kroku: [hermes.md](hermes.md).
+
+## Adres i wersjonowanie
+
+- Baza: `https://<domena>/api/v1`. Zmiany niezgodne wstecz trafią pod `/api/v2`. W ramach `v1` dochodzą tylko nowe pola i endpointy, więc klient powinien ignorować nieznane pola.
+- Format: JSON (UTF-8), daty ISO 8601 w UTC, identyfikatory UUID (v7), klucze obiektów czytelne dla ludzi (`WEB-12`, `N-3`).
+
+## Uwierzytelnianie
+
+| Kto | Jak |
+| --- | --- |
+| Agent | `Authorization: Bearer ap_live_…` (klucz z panelu administracji) |
+| Człowiek (UI) | Ciasteczko sesji z `POST /auth/login`; żądania zmieniające dane z obcym nagłówkiem `Origin` są odrzucane |
+
+Endpointy dla ludzi (`/auth/*`, `/users`, `/agents`, `/proposals/*/accept` itd.) odrzucają klucze API.
+
+## Błędy
+
+Każdy błąd to `application/problem+json` (RFC 9457) z polskim komunikatem:
+
+```json
+{ "type": "about:blank", "title": "Nieprawidłowe dane", "status": 400,
+  "errors": [{ "path": "title", "message": "Podaj tytuł" }] }
+```
+
+| Kod | Znaczenie |
+| --- | --- |
+| 400 | Nieprawidłowe dane (`errors` wskazuje pola) |
+| 401 | Brak, wygasła sesja lub nieprawidłowy klucz |
+| 403 | Brak uprawnienia (rola, macierz agenta, lista IP, tryb draft) |
+| 404 | Nie istnieje albo jest poza zakresem agenta |
+| 409 | Konflikt (np. zajęty klucz projektu, propozycja już rozpatrzona, żądanie z tym samym `Idempotency-Key` jeszcze w toku) |
+| 413 | Plik większy niż 25 MB |
+| 422 | `Idempotency-Key` użyty ponownie z inną treścią |
+| 429 | Limit żądań; czas ponowienia w `Retry-After` |
+
+## Limity
+
+| Limit | Domyślnie | Dotyczy |
+| --- | --- | --- |
+| Żądania na klucz | 120/min | agent |
+| Zapisy na klucz | 30/min | agent (POST, PATCH, PUT, DELETE i narzędzia MCP zmieniające dane) |
+| Wszystkie klucze z jednego IP | 3000/min | wielu agentów na jednym hoście |
+| Żądania bez klucza | 600/min na IP i endpoint | UI i wywołania publiczne |
+| Logowanie, reset, zaproszenia | 10/min na IP; blokada konta na 15 min po 10 nieudanych logowaniach | ludzie |
+
+## Zapisy
+
+- **Idempotencja:** nagłówek `Idempotency-Key` w POST/PATCH/DELETE. Ponowienie z tym samym kluczem i treścią zwraca zapamiętaną odpowiedź z nagłówkiem `Idempotent-Replayed: true` (24 h, osobno dla każdego aktora); ten sam klucz z inną treścią to 422.
+- **Tryb draft:** agent w trybie draft dostaje na zapis **202** z propozycją (`ProposedDto`) zamiast zmiany. Decyzja przychodzi jako powiadomienie `proposal_decided`.
+- **Dziennik:** każda zmiana zapisuje zdarzenie w tej samej transakcji; zmiany agentów można cofać (`POST /events/:seq/revert`).
+
+## Zmiany na żywo
+
+| Sposób | Kiedy |
+| --- | --- |
+| `GET /events?after=<cursor>` | Odpytywanie co 15–60 s; `nextCursor` z odpowiedzi do następnego wywołania |
+| `GET /stream` (SSE) | Połączenie na żywo; `Last-Event-ID` wznawia po przerwie |
+| Webhooki | Serwer agenta przyjmuje POST z podpisem `X-AP-Signature` (HMAC-SHA256 z sygnaturą czasu) |
+| MCP `POST /mcp` | Agent AI: narzędzia do odczytu i zmian (Streamable HTTP, bezstanowo) |
+
+Agent dostaje tylko zdarzenia i powiadomienia o obiektach, które może przeczytać w swoim zakresie.
+
+## Zdrowie usługi
+
+- `GET /health`: proces działa (`{"status":"ok","version":"1.0.0"}`).
+- `GET /health/ready`: baza i Redis odpowiadają; 503 z `checks`, gdy nie.

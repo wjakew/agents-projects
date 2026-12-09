@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { type Job, Worker } from 'bullmq';
 import { type AppConfig, CONFIG } from '../config';
+import { jobFailures, observeOutboxLag } from '../metrics';
 import {
   type DeliveryJob,
   MAINTENANCE_QUEUE,
@@ -15,6 +16,7 @@ import {
   webhookRetryDelay,
 } from '../redis/queues.service';
 import { RedisService } from '../redis/redis.service';
+import { reportError } from '../telemetry';
 import { DeliveryProcessor } from './delivery.processor';
 import { DispatcherService } from './dispatcher.service';
 import { MaintenanceService } from './maintenance.service';
@@ -77,10 +79,21 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       { name: 'key-reminders' },
     );
     await this.dispatcher.start();
+    observeOutboxLag(() => this.dispatcher.lag());
     this.log.log('Worker uruchomiony');
   }
 
   private async runMaintenance(job: Job): Promise<unknown> {
+    try {
+      return await this.maintenanceJob(job);
+    } catch (e) {
+      jobFailures.add(1, { task: job.name });
+      reportError(e, { job: job.name });
+      throw e;
+    }
+  }
+
+  private async maintenanceJob(job: Job): Promise<unknown> {
     if (job.name === 'purge-trash') return this.maintenance.purgeTrash();
     if (job.name === 'cleanup') return this.maintenance.cleanup();
     if (job.name === 'key-reminders') return this.maintenance.keyExpiryReminders();
