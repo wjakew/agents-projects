@@ -4,7 +4,7 @@ import { type AppConfig, CONFIG, loadConfig } from '../config';
 
 export const DB = Symbol('DB');
 export const InjectDb = () => Inject(DB);
-const POOL = Symbol('POOL');
+export const POOL = Symbol('POOL');
 type Pool = ReturnType<typeof createDb>['pool'];
 
 @Injectable()
@@ -28,6 +28,6 @@ class PoolCloser implements OnApplicationShutdown {
     { provide: POOL, inject: ['DB_HANDLE'], useFactory: (h: { pool: Pool }) => h.pool },
     PoolCloser,
   ],
-  exports: [CONFIG, DB],
+  exports: [CONFIG, DB, POOL],
 })
 export class DbModule {}

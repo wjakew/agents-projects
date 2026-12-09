@@ -2,6 +2,7 @@ import { Controller, Get, Global, type MiddlewareConsumer, Module, type NestModu
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AgentsModule } from './agents/agents.module';
+import { UsageMiddleware } from './agents/usage.service';
 import { AuditService } from './audit/audit.service';
 import { AuthModule } from './auth/auth.module';
 import { AuthGuard, RolesGuard } from './auth/guards';
@@ -10,12 +11,18 @@ import { IdempotencyInterceptor } from './common/idempotency.interceptor';
 import { OriginMiddleware } from './common/origin.middleware';
 import { ProblemFilter } from './common/problem.filter';
 import { throttlerOptions } from './common/throttle';
+import { type AppConfig, CONFIG } from './config';
 import { DbModule } from './db/db.module';
 import { DocsController } from './docs/docs.controller';
 import { InvitationsModule } from './invitations/invitations.module';
 import { MailService } from './mail/mail.service';
+import { McpModule } from './mcp/mcp.module';
+import { RealtimeModule } from './realtime/realtime.module';
+import { RedisModule } from './redis/redis.module';
+import { RedisService } from './redis/redis.service';
 import { UsersModule } from './users/users.module';
 import { WorkModule } from './work/work.module';
+import { WorkerModule } from './worker/worker.module';
 
 @Controller('health')
 class HealthController {
@@ -34,12 +41,19 @@ class CommonModule {}
   imports: [
     DbModule,
     CommonModule,
-    ThrottlerModule.forRootAsync({ useFactory: throttlerOptions }),
+    RedisModule,
+    RealtimeModule,
+    ThrottlerModule.forRootAsync({
+      inject: [CONFIG, RedisService],
+      useFactory: (cfg: AppConfig, redis: RedisService) => throttlerOptions(cfg, redis),
+    }),
     AuthModule,
     AgentsModule,
     UsersModule,
     InvitationsModule,
     WorkModule,
+    McpModule,
+    WorkerModule,
   ],
   controllers: [HealthController, DocsController],
   providers: [
@@ -52,6 +66,6 @@ class CommonModule {}
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(OriginMiddleware).forRoutes('*path');
+    consumer.apply(OriginMiddleware, UsageMiddleware).forRoutes('*path');
   }
 }

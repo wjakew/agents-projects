@@ -1,5 +1,16 @@
 {$DOMAIN} {
-	encode zstd gzip
 	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
-	reverse_proxy web:3000
+
+	# Strumień zdarzeń (SSE) i serwer MCP prosto do API: bez buforowania i kompresji po drodze.
+	@live path /api/v1/stream /api/v1/mcp
+	handle @live {
+		reverse_proxy api:4000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		encode zstd gzip
+		reverse_proxy web:3000
+	}
 }

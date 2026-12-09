@@ -1,10 +1,21 @@
 'use client';
 
-import type { AgentDto, AgentPermissions, CreatedKeyDto, UpdateAgentInput } from '@ap/shared';
+import type { AgentDto, AgentPermissions, ApiKeyDto, CreatedKeyDto, UpdateAgentInput } from '@ap/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { type FormEvent, useEffect, useState } from 'react';
-import { Alert, Avatar, Button, Field, Input, Modal, PageHeader, Select, Spinner } from '@/components/ui';
+import {
+  Alert,
+  Avatar,
+  Button,
+  Field,
+  Input,
+  Lozenge,
+  Modal,
+  PageHeader,
+  Select,
+  Spinner,
+} from '@/components/ui';
 import { ago } from '@/components/work';
 import { ApiError, api } from '@/lib/api';
 import { usePrincipals } from '@/lib/queries';
@@ -20,6 +31,8 @@ import {
   SecretReveal,
   sectionTitle,
 } from '../agent-forms';
+import { AgentUsage } from './agent-usage';
+import { AgentWebhooks } from './agent-webhooks';
 
 const th = 'border-b-2 border-line px-2 py-2 text-left text-xs font-semibold whitespace-nowrap text-sub';
 const td = 'border-b border-line px-2 py-2 align-middle';
@@ -110,6 +123,173 @@ function NewKeyDialog({
   );
 }
 
+const GRACE: { h: 0 | 1 | 24 | 168; label: string }[] = [
+  { h: 24, label: '24 godziny' },
+  { h: 1, label: '1 godzina' },
+  { h: 168, label: '7 dni' },
+  { h: 0, label: 'Bez okresu przejściowego (odwołaj od razu)' },
+];
+
+/** Rotacja: nowy klucz z tą samą nazwą i listą IP; stary działa jeszcze przez okres przejściowy. */
+function RotateKeyDialog({
+  agent,
+  k,
+  onClose,
+}: {
+  agent: AgentDto;
+  k: ApiKeyDto | null;
+  onClose: () => void;
+}) {
+  const qc = useQueryClient();
+  const [grace, setGrace] = useState<0 | 1 | 24 | 168>(24);
+  const [expiry, setExpiry] = useState<Expiry>(90);
+  const m = useMutation({
+    mutationFn: () =>
+      api<CreatedKeyDto>(`/agents/${agent.id}/keys/${k!.id}/rotate`, {
+        body: { graceHours: grace, expiresInDays: expiry },
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['agent', agent.id] }),
+  });
+  const close = () => {
+    onClose();
+    window.setTimeout(() => {
+      m.reset();
+      setGrace(24);
+      setExpiry(90);
+    }, 200);
+  };
+  return (
+    <Modal
+      open={!!k}
+      onOpenChange={(o) => !o && close()}
+      title={m.data ? 'Nowy klucz API' : `Rotacja klucza ${k?.prefix ?? ''}…`}
+      footer={
+        m.data ? (
+          <Button variant="primary" onClick={close}>
+            Gotowe
+          </Button>
+        ) : (
+          <>
+            <Button variant="subtle" onClick={close}>
+              Anuluj
+            </Button>
+            <Button variant="primary" busy={m.isPending} onClick={() => m.mutate()}>
+              Wygeneruj nowy klucz
+            </Button>
+          </>
+        )
+      }
+    >
+      {m.data ? (
+        <>
+          <SecretReveal secret={m.data.secret} />
+          {grace ? (
+            <p className="mt-3 text-[13px] text-sub">
+              Stary klucz {k?.prefix}… działa jeszcze przez {GRACE.find((g) => g.h === grace)?.label}. Podmień
+              klucz w konfiguracji agenta przed tym terminem.
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {m.error ? <Alert>{m.error.message}</Alert> : null}
+          <p className="mb-3 text-[13px]">
+            Nowy klucz dostanie nazwę „{k?.name || 'bez nazwy'}” i tę samą listę adresów IP.
+          </p>
+          <Field label="Stary klucz działa jeszcze przez">
+            {(id) => (
+              <Select
+                id={id}
+                value={grace}
+                onChange={(e) => setGrace(Number(e.target.value) as typeof grace)}
+              >
+                {GRACE.map((g) => (
+                  <option key={g.h} value={g.h}>
+                    {g.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Ważność nowego klucza">
+            {(id) => <ExpirySelect id={id} value={expiry} onChange={setExpiry} />}
+          </Field>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+/** Lista dozwolonych adresów: po jednym IP albo zakresie CIDR w wierszu, pusta = dowolny adres. */
+function IpDialog({ agent, k, onClose }: { agent: AgentDto; k: ApiKeyDto | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [text, setText] = useState('');
+  useEffect(() => {
+    if (k) setText(k.allowedIps.join('\n'));
+  }, [k]);
+  const m = useMutation({
+    mutationFn: () =>
+      api<AgentDto>(`/agents/${agent.id}/keys/${k!.id}`, {
+        method: 'PATCH',
+        body: { allowedIps: text.split(/[\s,]+/).filter(Boolean) },
+      }),
+    onSuccess: (next) => {
+      qc.setQueryData(['agent', agent.id], next);
+      onClose();
+      m.reset();
+    },
+  });
+  const err = m.error instanceof ApiError ? m.error : null;
+  const fieldErr = err
+    ? Object.entries(err.fieldErrors).find(([p]) => p.startsWith('allowedIps'))?.[1]
+    : undefined;
+  return (
+    <Modal
+      open={!!k}
+      onOpenChange={(o) => {
+        if (!o) {
+          onClose();
+          m.reset();
+        }
+      }}
+      title={`Dozwolone adresy IP: ${k?.prefix ?? ''}…`}
+      footer={
+        <>
+          <Button variant="subtle" onClick={onClose}>
+            Anuluj
+          </Button>
+          <Button variant="primary" busy={m.isPending} onClick={() => m.mutate()}>
+            Zapisz
+          </Button>
+        </>
+      }
+    >
+      {err && !fieldErr ? <Alert>{err.message}</Alert> : null}
+      <Field
+        label="Adresy i zakresy"
+        error={fieldErr}
+        hint="Po jednym w wierszu, np. 203.0.113.7 albo 10.20.0.0/16. Pusta lista: klucz działa z każdego adresu."
+      >
+        {(id, d) => (
+          <textarea
+            id={id}
+            rows={5}
+            aria-describedby={d}
+            aria-invalid={!!fieldErr}
+            className="w-full rounded-[3px] border-2 border-line bg-bg px-2 py-1.5 font-mono text-[13px] outline-none focus:border-blue"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        )}
+      </Field>
+    </Modal>
+  );
+}
+
+const WEEK = 7 * 86_400_000;
+const expiringSoon = (k: ApiKeyDto) =>
+  k.status === 'active' && !!k.expiresAt && new Date(k.expiresAt).getTime() - Date.now() < WEEK;
+
 export function AgentDetail({ id }: { id: string }) {
   const qc = useQueryClient();
   const q = useQuery({
@@ -125,6 +305,8 @@ export function AgentDetail({ id }: { id: string }) {
   const [permissions, setPermissions] = useState<AgentPermissions | null>(null);
   const [scope, setScope] = useState<ScopeState | null>(null);
   const [keyOpen, setKeyOpen] = useState(false);
+  const [rotating, setRotating] = useState<ApiKeyDto | null>(null);
+  const [ipKey, setIpKey] = useState<ApiKeyDto | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   // Formularz startuje z danych serwera i wraca do nich po zapisie.
@@ -197,8 +379,8 @@ export function AgentDetail({ id }: { id: string }) {
           ← Wszyscy agenci
         </Link>
         <span className="text-sub">
-          {' · '}ostatnio aktywny {a.lastSeenAt ? ago(a.lastSeenAt) : 'nigdy'} · zmiany w ostatnich 24 h:{' '}
-          {a.changes24h}
+          {' · '}ostatnio aktywny {a.lastSeenAt ? ago(a.lastSeenAt) : 'nigdy'} · w ostatnich 24 h:{' '}
+          {a.calls24h} wywołań, {a.changes24h} zmian
         </span>
       </p>
       {suspended ? (
@@ -206,6 +388,14 @@ export function AgentDetail({ id }: { id: string }) {
       ) : null}
       {toast ? <Alert tone="green">{toast}</Alert> : null}
       {revoke.error ? <Alert>{revoke.error.message}</Alert> : null}
+      {a.keys.some(expiringSoon) ? (
+        <Alert tone="amber">
+          Klucz tego agenta wygasa w ciągu 7 dni. Zrób rotację, żeby agent nie stracił dostępu.
+        </Alert>
+      ) : null}
+
+      <AgentUsage agentId={a.id} />
+      <h2 className={sectionTitle}>Ustawienia</h2>
 
       <form onSubmit={submit} noValidate className="max-w-2xl">
         {err && !Object.keys(err.fieldErrors).length ? <Alert>{err.message}</Alert> : null}
@@ -281,6 +471,7 @@ export function AgentDetail({ id }: { id: string }) {
               <th className={th}>Utworzony</th>
               <th className={th}>Wygasa</th>
               <th className={th}>Ostatnie użycie</th>
+              <th className={th}>Adresy IP</th>
               <th className={th}>
                 <span className="sr-only">Akcje</span>
               </th>
@@ -295,9 +486,34 @@ export function AgentDetail({ id }: { id: string }) {
                   <KeyStatus status={k.status} />
                 </td>
                 <td className={`${td} whitespace-nowrap`}>{fmtDay(k.createdAt)}</td>
-                <td className={`${td} whitespace-nowrap`}>{k.revokedAt ? '—' : fmtDay(k.expiresAt)}</td>
+                <td className={`${td} whitespace-nowrap`}>
+                  {k.revokedAt ? '—' : fmtDay(k.expiresAt)}
+                  {expiringSoon(k) ? (
+                    <span className="ml-1.5">
+                      <Lozenge tone="amber">Wkrótce</Lozenge>
+                    </span>
+                  ) : null}
+                  {k.rotatedFromId ? <span className="block text-xs text-sub">po rotacji</span> : null}
+                </td>
                 <td className={`${td} whitespace-nowrap`}>{k.lastUsedAt ? ago(k.lastUsedAt) : 'nigdy'}</td>
-                <td className={`${td} text-right`}>
+                <td className={`${td} font-mono text-xs`}>
+                  {k.allowedIps.length ? (
+                    k.allowedIps.join(', ')
+                  ) : (
+                    <span className="font-sans text-sub">dowolne</span>
+                  )}
+                </td>
+                <td className={`${td} text-right whitespace-nowrap`}>
+                  {k.status === 'active' ? (
+                    <>
+                      <Button variant="subtle" onClick={() => setIpKey(k)}>
+                        Adresy IP
+                      </Button>
+                      <Button variant="subtle" onClick={() => setRotating(k)}>
+                        Rotacja
+                      </Button>
+                    </>
+                  ) : null}
                   {k.status === 'active' ? (
                     <Button
                       variant="subtle"
@@ -316,7 +532,10 @@ export function AgentDetail({ id }: { id: string }) {
           </tbody>
         </table>
       </div>
+      <AgentWebhooks agentId={a.id} />
       <NewKeyDialog agent={a} open={keyOpen} onOpenChange={setKeyOpen} />
+      <RotateKeyDialog agent={a} k={rotating} onClose={() => setRotating(null)} />
+      <IpDialog agent={a} k={ipKey} onClose={() => setIpKey(null)} />
     </>
   );
 }

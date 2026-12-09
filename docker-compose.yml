@@ -1,4 +1,4 @@
-# Środowisko deweloperskie. Redis dojdzie w fazie 4.
+# Środowisko deweloperskie.
 services:
   postgres:
     image: postgres:17-alpine
@@ -18,6 +18,10 @@ services:
     command: server -s3 -dir=/data -ip=s3 -ip.bind=0.0.0.0
     ports: ["8333:8333"]
     volumes: [s3data:/data]
+  # Kolejki (BullMQ), pub/sub dla SSE, limity per klucz.
+  redis:
+    image: redis:7-alpine
+    ports: ["6380:6379"]
   mailpit:
     image: axllent/mailpit:latest
     ports: ["1025:1025", "8025:8025"]

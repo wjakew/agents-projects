@@ -12,7 +12,9 @@ import { inject } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { hashPassword } from '../src/auth/password';
 import { type MailMessage, MailService } from '../src/mail/mail.service';
+import { RedisService } from '../src/redis/redis.service';
 import { configureApp } from '../src/setup';
+import { WorkerService } from '../src/worker/worker.service';
 
 export const WEB = 'http://localhost:3000';
 
@@ -38,9 +40,17 @@ export async function startApp(env: Record<string, string> = {}) {
   process.env.AUTH_RATE_LIMIT = '1000';
   process.env.STORAGE_DRIVER = 'fs';
   process.env.STORAGE_DIR = mkdtempSync(path.join(tmpdir(), 'ap-files-'));
+  process.env.REDIS_URL = inject('redisUrl');
+  // Osobny prefiks: kolejki, liczniki i pub/sub każdej aplikacji testowej są niezależne.
+  process.env.REDIS_PREFIX = `t${Math.random().toString(36).slice(2, 10)}`;
+  process.env.RUN_WORKER = 'true';
+  process.env.WEBHOOK_ALLOW_PRIVATE = 'true';
+  process.env.WEBHOOK_RETRY_BASE_MS = '50';
+  process.env.WEBHOOK_TIMEOUT_MS = '2000';
   process.env.AGENT_RATE_LIMIT = '1000';
   process.env.AGENT_WRITE_RATE_LIMIT = '1000';
   Object.assign(process.env, env);
+  const workerOn = process.env.RUN_WORKER === 'true';
   const mail = new FakeMail();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const real = moduleRef.get(MailService);
@@ -50,14 +60,22 @@ export async function startApp(env: Record<string, string> = {}) {
   const { db, pool } = createDb(inject('dbUrl'), 2);
   return {
     app,
+    moduleRef,
     mail,
     db,
     http: () => request(app.getHttpServer()),
     async reset() {
       mail.sent = [];
+      // Worker w tle czyta dziennik zdarzeń: zatrzymujemy go na czas TRUNCATE (inaczej deadlock).
+      const worker = moduleRef.get(WorkerService);
+      await worker.stop();
+      const redis = moduleRef.get(RedisService);
+      const keys = await redis.client.keys(`${redis.prefix}:rl:*`);
+      if (keys.length) await redis.client.del(...keys);
       await db.execute(
-        sql`TRUNCATE principals, users, sessions, invitations, password_resets, events, counters, projects, project_members, tasks, notes, attachments, agents, agent_projects, api_keys, idempotency_keys RESTART IDENTITY CASCADE`,
+        sql`TRUNCATE principals, users, sessions, invitations, password_resets, events, counters, projects, project_members, tasks, notes, attachments, agents, agent_projects, api_keys, idempotency_keys, dispatch_state, webhooks, webhook_deliveries, api_usage, api_errors RESTART IDENTITY CASCADE`,
       );
+      if (workerOn) await worker.start();
     },
     async createUser(email: string, password: string, role: Role = 'admin', name = 'Anna Nowak') {
       const [p] = await db

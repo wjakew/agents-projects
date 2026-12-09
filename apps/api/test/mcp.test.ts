@@ -1,0 +1,293 @@
+import type { AddressInfo } from 'node:net';
+import { AGENT_ALLOWED_ACTIONS, AGENT_RESOURCES, type AgentPermissions } from '@ap/shared';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { startApp, type TestApp } from './helpers';
+
+/**
+ * Dziesięć scenariuszy Hermesa (docs/hermes.md) przez prawdziwego klienta MCP
+ * po Streamable HTTP, tak jak łączy się agent.
+ */
+const PW = 'bardzo-tajne-haslo-1';
+let t: TestApp;
+let base: string;
+let admin: string;
+let adminId: string;
+const clients: Client[] = [];
+
+const FULL: AgentPermissions = Object.fromEntries(
+  AGENT_RESOURCES.map((r) => [r, [...AGENT_ALLOWED_ACTIONS[r]]]),
+) as AgentPermissions;
+
+beforeAll(async () => {
+  t = await startApp();
+  await t.app.listen(0, '127.0.0.1');
+  base = `http://127.0.0.1:${(t.app.getHttpServer().address() as AddressInfo).port}/api/v1`;
+});
+afterAll(() => t.close());
+beforeEach(async () => {
+  await t.reset();
+  adminId = await t.createUser('anna@firma.pl', PW, 'admin', 'Anna Nowak');
+  admin = await t.login('anna@firma.pl', PW);
+});
+afterEach(async () => {
+  await Promise.all(clients.splice(0).map((c) => c.close()));
+});
+
+const http = (auth: string) => ({
+  post: (p: string, b?: object) => t.http().post(`/api/v1${p}`).set('Cookie', auth).send(b),
+  patch: (p: string, b: object) => t.http().patch(`/api/v1${p}`).set('Cookie', auth).send(b),
+});
+
+async function agent(body: object = {}) {
+  const res = await http(admin)
+    .post('/agents', {
+      name: 'Hermes',
+      description: 'Asystent zespołu',
+      permissions: FULL,
+      scope: { mode: 'all', standalone: true },
+      ...body,
+    })
+    .expect(201);
+  return res.body as { agent: { id: string }; secret: string };
+}
+
+async function connect(key: string) {
+  const c = new Client({ name: 'hermes-test', version: '1.0.0' });
+  await c.connect(
+    new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${key}` } },
+    }),
+  );
+  clients.push(c);
+  return c;
+}
+
+async function call<T = Record<string, unknown>>(
+  c: Client,
+  name: string,
+  args: Record<string, unknown> = {},
+) {
+  const r = (await c.callTool({ name, arguments: args })) as CallToolResult;
+  if (r.isError) throw new Error((r.content[0] as { text: string }).text);
+  return r.structuredContent as T;
+}
+
+async function callError(c: Client, name: string, args: Record<string, unknown> = {}) {
+  const r = (await c.callTool({ name, arguments: args })) as CallToolResult;
+  expect(r.isError, `${name} powinno zwrócić błąd`).toBe(true);
+  return (r.content[0] as { text: string }).text;
+}
+
+async function seed() {
+  await http(admin)
+    .post('/projects', { key: 'WEB', name: 'Strona', description: 'Nowa strona firmy' })
+    .expect(201);
+  await http(admin).post('/projects', { key: 'OPS', name: 'Operacje' }).expect(201);
+  await http(admin).post('/tasks', { title: 'Projekt nagłówka', projectKey: 'WEB' }).expect(201);
+  await http(admin).post('/tasks', { title: 'Backup bazy', projectKey: 'OPS' }).expect(201);
+}
+
+describe('Hermes przez MCP', () => {
+  it('1. przedstawia się: whoami i lista narzędzi zgodna z uprawnieniami', async () => {
+    const { secret } = await agent({ permissions: { tasks: ['read', 'update'], projects: ['read'] } });
+    const c = await connect(secret);
+    expect(c.getInstructions()).toContain('whoami');
+    const me = await call(c, 'whoami');
+    expect(me).toMatchObject({ kind: 'agent', name: 'Hermes', permissions: { tasks: ['read', 'update'] } });
+    const tools = (await c.listTools()).tools.map((x) => x.name).sort();
+    expect(tools).toEqual(
+      [
+        'get_changes_since',
+        'get_project',
+        'get_task',
+        'list_projects',
+        'search_tasks',
+        'update_task',
+        'whoami',
+      ].sort(),
+    );
+    const upd = (await c.listTools()).tools.find((x) => x.name === 'update_task')!;
+    expect(upd.inputSchema.properties).toHaveProperty('status');
+  });
+
+  it('2. poznaje projekt: list_projects, get_project i zasób ap://project/WEB', async () => {
+    await seed();
+    const c = await connect((await agent()).secret);
+    const list = await call<{ items: { key: string }[] }>(c, 'list_projects');
+    expect(list.items.map((p) => p.key).sort()).toEqual(['OPS', 'WEB']);
+    const p = await call<{ project: { key: string }; tasks: { key: string }[] }>(c, 'get_project', {
+      key: 'web',
+    });
+    expect(p.project.key).toBe('WEB');
+    expect(p.tasks.map((x) => x.key)).toEqual(['WEB-1']);
+    const res = await c.listResources();
+    expect(res.resources.map((r) => r.uri)).toContain('ap://project/WEB');
+    const r = await c.readResource({ uri: 'ap://project/WEB' });
+    const text = (r.contents[0] as { text: string }).text;
+    expect(text).toContain('# WEB: Strona');
+    expect(text).toContain('Nowa strona firmy');
+    expect(text).toContain('- WEB-1 Projekt nagłówka');
+  });
+
+  it('3. tworzy zadanie i przypisuje osobę z list_people', async () => {
+    await seed();
+    const c = await connect((await agent()).secret);
+    const people = await call<{ items: { id: string; name: string }[] }>(c, 'list_people');
+    const anna = people.items.find((x) => x.name === 'Anna Nowak')!;
+    expect(anna.id).toBe(adminId);
+    const task = await call(c, 'create_task', {
+      title: 'Przygotować copy na stronę główną',
+      projectKey: 'WEB',
+      priority: 'high',
+      assigneeId: anna.id,
+      dueDate: '2027-01-15',
+    });
+    expect(task).toMatchObject({
+      key: 'WEB-2',
+      status: 'todo',
+      priority: 'high',
+      assignee: { name: 'Anna Nowak' },
+      createdBy: { name: 'Hermes', kind: 'agent' },
+    });
+  });
+
+  it('4. dowiaduje się o zmianie statusu zrobionej przez człowieka (get_changes_since)', async () => {
+    await seed();
+    const c = await connect((await agent()).secret);
+    const first = await call<{ items: unknown[]; next_cursor: number }>(c, 'get_changes_since');
+    await http(admin).patch('/tasks/WEB-1', { status: 'in_review' }).expect(200);
+    const next = await call<{
+      items: { type: string; objectKey: string; actor: { name: string } }[];
+      next_cursor: number;
+    }>(c, 'get_changes_since', { cursor: first.next_cursor });
+    expect(next.items).toEqual([
+      expect.objectContaining({
+        type: 'task.status_changed',
+        objectKey: 'WEB-1',
+        actor: expect.objectContaining({ name: 'Anna Nowak' }),
+      }),
+    ]);
+    expect(next.next_cursor).toBeGreaterThan(first.next_cursor);
+    const empty = await call<{ items: unknown[] }>(c, 'get_changes_since', { cursor: next.next_cursor });
+    expect(empty.items).toEqual([]);
+  });
+
+  it('5. przesuwa zadanie dalej (update_task) i widać to w historii', async () => {
+    await seed();
+    const c = await connect((await agent()).secret);
+    const t1 = await call(c, 'update_task', { key: 'WEB-1', status: 'in_progress', priority: 'high' });
+    expect(t1).toMatchObject({ key: 'WEB-1', status: 'in_progress', priority: 'high' });
+    const t2 = await call(c, 'update_task', { key: 'WEB-1', status: 'done' });
+    expect(t2).toMatchObject({ status: 'done' });
+    expect(await callError(c, 'update_task', { key: 'WEB-1' })).toContain('Brak zmian do zapisania');
+    expect(await callError(c, 'update_task', { key: 'WEB-1', status: 'zrobione' })).toContain('status');
+  });
+
+  it('6. szuka zadań filtrami (moje, status, tekst)', async () => {
+    await seed();
+    const { secret, agent: a } = await agent();
+    const c = await connect(secret);
+    await call(c, 'create_task', { title: 'Moje zadanie', assigneeId: a.id, status: 'in_progress' });
+    const mine = await call<{ items: { key: string }[] }>(c, 'search_tasks', { assignee: 'me' });
+    expect(mine.items.map((x) => x.key)).toEqual(['T-1']);
+    const byStatus = await call<{ items: { key: string }[] }>(c, 'search_tasks', { status: 'todo' });
+    expect(byStatus.items.map((x) => x.key).sort()).toEqual(['OPS-1', 'WEB-1']);
+    const byText = await call<{ items: { key: string }[] }>(c, 'search_tasks', { q: 'backup' });
+    expect(byText.items.map((x) => x.key)).toEqual(['OPS-1']);
+  });
+
+  it('7. prowadzi notatki: add_note, update_note, search_notes, get_note', async () => {
+    await seed();
+    const c = await connect((await agent()).secret);
+    const n = await call<{ key: string }>(c, 'add_note', {
+      title: 'Ustalenia ze spotkania',
+      body: '## Decyzje\n- termin: styczeń',
+      projectKey: 'WEB',
+    });
+    await call(c, 'update_note', { key: n.key, body: '## Decyzje\n- termin: luty', pinned: true });
+    const found = await call<{ items: { key: string; pinned: boolean }[] }>(c, 'search_notes', { q: 'luty' });
+    expect(found.items).toEqual([expect.objectContaining({ key: n.key, pinned: true })]);
+    const full = await call<{ body: string }>(c, 'get_note', { key: n.key });
+    expect(full.body).toContain('termin: luty');
+  });
+
+  it('8. dołącza plik do zadania (attach_file)', async () => {
+    await seed();
+    const c = await connect((await agent()).secret);
+    const content = '# Raport\nWszystko działa.';
+    const a = await call(c, 'attach_file', {
+      ownerType: 'task',
+      ownerKey: 'WEB-1',
+      fileName: 'raport.md',
+      mimeType: 'text/markdown',
+      contentBase64: Buffer.from(content).toString('base64'),
+    });
+    expect(a).toMatchObject({
+      fileName: 'raport.md',
+      mime: 'text/markdown',
+      size: Buffer.byteLength(content),
+    });
+    const task = await call<{ attachments: { fileName: string }[] }>(c, 'get_task', { key: 'WEB-1' });
+    expect(task.attachments.map((x) => x.fileName)).toEqual(['raport.md']);
+  });
+
+  it('9. granice: obiekty spoza zakresu nie istnieją, brak uprawnienia = brak narzędzia', async () => {
+    await seed();
+    const c = await connect(
+      (
+        await agent({
+          permissions: { tasks: ['read', 'create', 'update'], projects: ['read'] },
+          scope: { mode: 'projects', projectKeys: ['WEB'], standalone: false },
+        })
+      ).secret,
+    );
+    expect(await callError(c, 'get_task', { key: 'OPS-1' })).toContain('Błąd 404');
+    expect(await callError(c, 'get_project', { key: 'OPS' })).toContain('Błąd 404');
+    expect(await callError(c, 'create_task', { title: 'Poza', projectKey: 'OPS' })).toMatch(/Błąd 40[34]/);
+    const unknown = (await c.callTool({
+      name: 'delete_task',
+      arguments: { key: 'WEB-1' },
+    })) as CallToolResult;
+    expect(unknown.isError).toBe(true);
+    const list = await call<{ items: { key: string }[] }>(c, 'search_tasks', {});
+    expect(list.items.map((x) => x.key)).toEqual(['WEB-1']);
+    const usage = await t
+      .http()
+      .get(
+        `/api/v1/agents/${(await t.http().get('/api/v1/agents').set('Cookie', admin)).body[0].id}/usage?days=1`,
+      )
+      .set('Cookie', admin);
+    expect(usage.body.recentErrors.some((e: { path: string }) => e.path === 'tools/get_task')).toBe(true);
+  });
+
+  it('10. sprząta: przenosi zadanie do kosza, a człowiek może je przywrócić', async () => {
+    await seed();
+    const c = await connect((await agent()).secret);
+    expect(await call(c, 'delete_task', { key: 'WEB-1' })).toEqual({ deleted: 'WEB-1' });
+    expect(await callError(c, 'get_task', { key: 'WEB-1' })).toContain('Błąd 404');
+    const trash = await t.http().get('/api/v1/trash').set('Cookie', admin).expect(200);
+    expect(JSON.stringify(trash.body)).toContain('WEB-1');
+  });
+});
+
+describe('endpoint MCP', () => {
+  it('wymaga klucza agenta, przyjmuje tylko POST', async () => {
+    const body = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+    const accept = 'application/json, text/event-stream';
+    await t.http().post('/api/v1/mcp').set('Accept', accept).send(body).expect(401);
+    await t.http().post('/api/v1/mcp').set('Cookie', admin).set('Accept', accept).send(body).expect(403);
+    const { secret } = await agent();
+    const r = await t.http().get('/api/v1/mcp').set('Authorization', `Bearer ${secret}`).expect(405);
+    expect(r.headers['content-type']).toContain('application/problem+json');
+    await t
+      .http()
+      .post('/api/v1/mcp')
+      .set('Authorization', 'Bearer ap_live_zly')
+      .set('Accept', accept)
+      .send(body)
+      .expect(401);
+  });
+});

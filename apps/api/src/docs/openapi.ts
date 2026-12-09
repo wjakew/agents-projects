@@ -4,12 +4,15 @@ import {
   createNoteSchema,
   createProjectSchema,
   createTaskSchema,
+  createWebhookSchema,
+  FEED_EVENT_TYPES,
   MAX_ATTACHMENT_BYTES,
   TASK_PRIORITIES,
   TASK_STATUSES,
   updateNoteSchema,
   updateProjectSchema,
   updateTaskSchema,
+  updateWebhookSchema,
 } from '@ap/shared';
 import { z } from 'zod';
 
@@ -175,6 +178,46 @@ const schemas: Record<string, Json> = {
   UpdateTask: input(updateTaskSchema),
   CreateNote: input(createNoteSchema),
   UpdateNote: input(updateNoteSchema),
+  CreateWebhook: input(createWebhookSchema.omit({ agentId: true })),
+  UpdateWebhook: input(updateWebhookSchema),
+  Webhook: obj({
+    id: str(undefined, { format: 'uuid' }),
+    agentId: str(undefined, { format: 'uuid' }),
+    url: str(undefined, { format: 'uri' }),
+    description: str(),
+    eventTypes: arr(str(undefined, { enum: [...FEED_EVENT_TYPES] })),
+    projects: arr(ref('ProjectRef')),
+    includeOwn: { type: 'boolean', description: 'Czy wysyłać też zmiany zrobione przez tego agenta' },
+    active: { type: 'boolean' },
+    disabledReason: nullable(str()),
+    createdAt: dateTime,
+    lastDelivery: nullable(
+      obj({
+        status: str(undefined, { enum: ['pending', 'succeeded', 'failed'] }),
+        at: dateTime,
+        responseStatus: nullable({ type: 'integer' }),
+      }),
+    ),
+  }),
+  CreatedWebhook: obj({
+    webhook: ref('Webhook'),
+    secret: str('Sekret podpisu whsec_…, pokazywany tylko teraz'),
+  }),
+  WebhookDelivery: obj({
+    id: str('Także nagłówek X-AP-Delivery', { format: 'uuid' }),
+    eventSeq: nullable({ type: 'integer' }),
+    eventType: str(),
+    objectKey: nullable(str()),
+    status: str(undefined, { enum: ['pending', 'succeeded', 'failed'] }),
+    attempts: { type: 'integer' },
+    responseStatus: nullable({ type: 'integer' }),
+    error: nullable(str()),
+    durationMs: nullable({ type: 'integer' }),
+    createdAt: dateTime,
+    lastAttemptAt: nullable(dateTime),
+    nextAttemptAt: nullable(dateTime),
+    deliveredAt: nullable(dateTime),
+  }),
 };
 
 const problem = (description: string) => ({
@@ -225,7 +268,9 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
         '- Zakres: wszystkie projekty, wybrane projekty albo projekty danego lidera, opcjonalnie obiekty',
         '  bez projektu. Obiekty spoza zakresu nie istnieją dla agenta: **404**.',
         '- Zacznij od `GET /me`, żeby sprawdzić tożsamość, uprawnienia i zakres.',
-        '- Zmiany zrobione przez ludzi: odpytuj `GET /events?after=<kursor>`.',
+        '- Zmiany zrobione przez ludzi: webhooki (`POST /webhooks`), strumień `GET /stream` (SSE)',
+        '  albo odpytywanie `GET /events?after=<kursor>`.',
+        '- Serwer MCP (Streamable HTTP): `POST /api/v1/mcp` z tym samym kluczem; narzędzia odpowiadają uprawnieniom.',
         '- Ponowienia: nagłówek `Idempotency-Key` przy POST/PATCH/DELETE (24 h, per agent).',
         `- Limity per klucz: ${limits.read} żądań i ${limits.write} zapisów na minutę (429 po przekroczeniu).`,
         '- Błędy: `application/problem+json` (RFC 9457), komunikaty po polsku.',
@@ -241,6 +286,7 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
       { name: 'Pliki' },
       { name: 'Zdarzenia' },
       { name: 'Osoby' },
+      { name: 'Webhooki' },
     ],
     components: {
       securitySchemes: {
@@ -447,6 +493,85 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
             q('types', 'Lista typów po przecinku, np. task.status_changed,task.assigned'),
           ],
           responses: { ...ok(ref('EventPage')), ...errors },
+        }),
+      },
+      '/stream': {
+        get: op('Strumień zmian (Server-Sent Events)', {
+          tags: ['Zdarzenia'],
+          description:
+            'Te same zdarzenia co `GET /events`, na żywo. Każde zdarzenie: `event: change`, `id: <seq>`, `data: <Event>`. Po zerwaniu połączenia wyślij `Last-Event-ID` (albo `?after=`), żeby dostać pominięte. `event: ready` kończy odtwarzanie, `event: reset` oznacza zbyt wiele pominiętych zmian (pobierz stan od nowa). Komentarz `: ping` co 20 s.',
+          parameters: [
+            q('after', 'Kursor jak w GET /events (alternatywa dla Last-Event-ID)', {
+              type: 'integer',
+              minimum: 0,
+            }),
+          ],
+          responses: { '200': { description: 'Strumień', content: { 'text/event-stream': {} } }, ...errors },
+        }),
+      },
+      '/webhooks': {
+        get: op('Moje webhooki', {
+          tags: ['Webhooki'],
+          responses: { ...ok(arr(ref('Webhook'))), ...errors },
+        }),
+        post: op('Dodaj webhook', {
+          tags: ['Webhooki'],
+          description:
+            'POST z JSON na podany adres przy każdej zmianie w zakresie agenta (domyślnie bez jego własnych). Podpis: `X-AP-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, t + "." + body)>`. Odpowiedź 2xx w 10 s = dostarczono; inaczej do 8 prób przez ok. 24 h. Najwyżej 10 webhooków na agenta.',
+          requestBody: body('CreateWebhook'),
+          responses: {
+            ...ok(ref('CreatedWebhook'), 'Utworzono', '201'),
+            ...errors,
+            '409': problem('Limit webhooków'),
+          },
+        }),
+      },
+      '/webhooks/{id}': {
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        get: op('Webhook', { tags: ['Webhooki'], responses: { ...ok(ref('Webhook')), ...errors } }),
+        patch: op('Zmień webhook (także włącz / wyłącz)', {
+          tags: ['Webhooki'],
+          requestBody: body('UpdateWebhook'),
+          responses: { ...ok(ref('Webhook')), ...errors },
+        }),
+        delete: op('Usuń webhook', {
+          tags: ['Webhooki'],
+          responses: { '204': { description: 'Usunięto' }, ...errors },
+        }),
+      },
+      '/webhooks/{id}/rotate-secret': {
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        post: op('Nowy sekret podpisu', {
+          tags: ['Webhooki'],
+          description: 'Stary sekret przestaje działać od razu.',
+          responses: { ...ok(ref('CreatedWebhook'), 'Nowy sekret', '201'), ...errors },
+        }),
+      },
+      '/webhooks/{id}/test': {
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        post: op('Wyślij ping', {
+          tags: ['Webhooki'],
+          description:
+            'Dostarczenie typu `ping` z `event: null`, do sprawdzenia adresu i weryfikacji podpisu.',
+          responses: { ...ok(ref('WebhookDelivery'), 'Zakolejkowano', '201'), ...errors },
+        }),
+      },
+      '/webhooks/{id}/deliveries': {
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        get: op('Dziennik dostarczeń', {
+          tags: ['Webhooki'],
+          parameters: [q('limit', '1–200, domyślnie 50', { type: 'integer', minimum: 1, maximum: 200 })],
+          responses: { ...ok(arr(ref('WebhookDelivery'))), ...errors },
+        }),
+      },
+      '/webhooks/{id}/deliveries/{deliveryId}/retry': {
+        parameters: [
+          ...[{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          { name: 'deliveryId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        post: op('Ponów dostarczenie', {
+          tags: ['Webhooki'],
+          responses: { ...ok(ref('WebhookDelivery'), 'Zakolejkowano', '201'), ...errors },
         }),
       },
       '/principals': {

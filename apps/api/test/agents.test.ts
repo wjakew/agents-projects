@@ -100,7 +100,7 @@ describe('agenci i klucze', () => {
   });
 
   it('odrzuca nieznany, odwołany i wygasły klucz oraz zawieszonego agenta', async () => {
-    await as('ap_live_' + 'x'.repeat(40))
+    await as(`ap_live_${'x'.repeat(40)}`)
       .get('/me')
       .expect(401);
     await t.http().get('/api/v1/me').set('Authorization', 'Bearer').expect(401);
@@ -425,6 +425,16 @@ describe('dokumentacja OpenAPI', () => {
         'DELETE /attachments/{id}',
         'GET /events',
         'GET /principals',
+        'GET /stream',
+        'GET /webhooks',
+        'POST /webhooks',
+        'GET /webhooks/{id}',
+        'PATCH /webhooks/{id}',
+        'DELETE /webhooks/{id}',
+        'POST /webhooks/{id}/rotate-secret',
+        'POST /webhooks/{id}/test',
+        'GET /webhooks/{id}/deliveries',
+        'POST /webhooks/{id}/deliveries/{deliveryId}/retry',
       ].sort(),
     );
     // Schematy wejścia pochodzą z walidacji Zod.
@@ -455,7 +465,8 @@ describe('dokumentacja OpenAPI', () => {
         '{key}',
         p.startsWith('/projects') ? 'WEB' : p.startsWith('/notes') ? 'N-1' : 'WEB-1',
       );
-      if (path.includes('{id}')) continue;
+      // /stream to strumień bez końca: sprawdza go test SSE.
+      if (path.includes('{id}') || path === '/stream') continue;
       const res = await as(secret).get(path);
       expect(res.body.detail, p).not.toBe('Ten endpoint nie jest dostępny dla agentów');
     }

@@ -285,6 +285,12 @@ export const apiKeys = pgTable(
     expiresAt: ts('expires_at'),
     revokedAt: ts('revoked_at'),
     lastUsedAt: ts('last_used_at'),
+    /** Dozwolone adresy IP / sieci CIDR; pusta lista = bez ograniczeń. */
+    allowedIps: text('allowed_ips').array().notNull().default(sql`'{}'::text[]`),
+    /** Klucz, który ten zastąpił przy rotacji. */
+    rotatedFromId: uuid('rotated_from_id'),
+    /** Kiedy wysłano przypomnienie o wygasaniu (raz na klucz). */
+    expiryNotifiedAt: ts('expiry_notified_at'),
     createdBy: uuid('created_by').references(() => principals.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
@@ -306,4 +312,112 @@ export const idempotencyKeys = pgTable(
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.principalId, t.key] })],
+);
+
+// ---------- Faza 4: outbox, webhooki, użycie API ----------
+
+/** Pozycja dispatchera w dzienniku zdarzeń (outbox): ostatnie rozesłane zdarzenie. */
+export const dispatchState = pgTable('dispatch_state', {
+  name: text('name').primaryKey(),
+  lastSeq: bigint('last_seq', { mode: 'number' }).notNull().default(0),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/** Webhook agenta: zdarzenia z jego zakresu wysyłane POST-em z podpisem HMAC. */
+export const webhooks = pgTable(
+  'webhooks',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    url: text('url').notNull(),
+    description: text('description').notNull().default(''),
+    /** Sekret podpisu zaszyfrowany AES-256-GCM (potrzebny w jawnej postaci do HMAC). */
+    secretEnc: text('secret_enc').notNull(),
+    /** Typy zdarzeń; pusta lista = wszystkie. */
+    eventTypes: text('event_types').array().notNull().default(sql`'{}'::text[]`),
+    /** Projekty; pusta lista = cały zakres agenta (także obiekty bez projektu). */
+    projectIds: uuid('project_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    /** Czy wysyłać zmiany zrobione przez samego agenta. */
+    includeOwn: boolean('include_own').notNull().default(false),
+    active: boolean('active').notNull().default(true),
+    disabledReason: text('disabled_reason'),
+    /** Kolejne dostarczenia, które wyczerpały ponowienia; po progu webhook się wyłącza. */
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    createdBy: uuid('created_by').references(() => principals.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('webhooks_agent_idx').on(t.agentId)],
+);
+
+export const deliveryStatus = pgEnum('delivery_status', ['pending', 'succeeded', 'failed']);
+
+/** Log dostarczeń: jedno dostarczenie na (webhook, zdarzenie), z historią prób. */
+export const webhookDeliveries = pgTable(
+  'webhook_deliveries',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    webhookId: uuid('webhook_id')
+      .notNull()
+      .references(() => webhooks.id, { onDelete: 'cascade' }),
+    /** null dla pingu testowego. */
+    eventSeq: bigint('event_seq', { mode: 'number' }),
+    eventType: text('event_type').notNull(),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+    status: deliveryStatus('status').notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    /** Numer serii prób (ręczne ponowienie zaczyna nową serię i nowe zadanie w kolejce). */
+    round: integer('round').notNull().default(0),
+    responseStatus: integer('response_status'),
+    error: text('error'),
+    durationMs: integer('duration_ms'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    lastAttemptAt: ts('last_attempt_at'),
+    nextAttemptAt: ts('next_attempt_at'),
+    deliveredAt: ts('delivered_at'),
+  },
+  (t) => [
+    uniqueIndex('webhook_deliveries_event_uq')
+      .on(t.webhookId, t.eventSeq)
+      .where(sql`${t.eventSeq} is not null`),
+    index('webhook_deliveries_webhook_idx').on(t.webhookId, t.createdAt),
+    index('webhook_deliveries_pending_idx').on(t.status).where(sql`${t.status} = 'pending'`),
+  ],
+);
+
+/** Wywołania API agenta w podziale na klucz i godzinę (dashboard agenta). */
+export const apiUsage = pgTable(
+  'api_usage',
+  {
+    keyId: uuid('key_id')
+      .notNull()
+      .references(() => apiKeys.id, { onDelete: 'cascade' }),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    hour: ts('hour').notNull(),
+    calls: integer('calls').notNull().default(0),
+    errors: integer('errors').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.keyId, t.hour] }), index('api_usage_agent_idx').on(t.agentId, t.hour)],
+);
+
+/** Ostatnie błędy wywołań agenta (status >= 400), przechowywane 14 dni. */
+export const apiErrors = pgTable(
+  'api_errors',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    keyId: uuid('key_id').references(() => apiKeys.id, { onDelete: 'set null' }),
+    method: text('method').notNull(),
+    path: text('path').notNull(),
+    status: integer('status').notNull(),
+    detail: text('detail').notNull().default(''),
+    at: ts('at').notNull().defaultNow(),
+  },
+  (t) => [index('api_errors_agent_idx').on(t.agentId, t.at)],
 );

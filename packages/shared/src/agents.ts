@@ -134,11 +134,44 @@ export const updateAgentSchema = z
   .refine((v) => Object.values(v).some((x) => x !== undefined), 'Brak zmian do zapisania');
 export type UpdateAgentInput = z.infer<typeof updateAgentSchema>;
 
+/** Adres IP albo sieć CIDR (IPv4 lub IPv6). */
+export const ipRuleSchema = z
+  .string()
+  .trim()
+  .pipe(
+    z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()], {
+      error: 'Podaj adres IP lub sieć CIDR, np. 203.0.113.7 albo 10.0.0.0/24',
+    }),
+  );
+const allowedIpsSchema = z.array(ipRuleSchema).max(50, 'Najwyżej 50 adresów').default([]);
+const keyNameSchema = z.string().trim().max(60, 'Nazwa klucza może mieć najwyżej 60 znaków');
+
 export const createKeySchema = z.object({
-  name: z.string().trim().max(60, 'Nazwa klucza może mieć najwyżej 60 znaków').default(''),
+  name: keyNameSchema.default(''),
   expiresInDays: expirySchema,
+  allowedIps: allowedIpsSchema,
 });
 export type CreateKeyInput = z.infer<typeof createKeySchema>;
+
+export const updateKeySchema = z
+  .object({
+    name: keyNameSchema.optional(),
+    allowedIps: z.array(ipRuleSchema).max(50, 'Najwyżej 50 adresów').optional(),
+  })
+  .refine((v) => v.name !== undefined || v.allowedIps !== undefined, 'Brak zmian do zapisania');
+export type UpdateKeyInput = z.infer<typeof updateKeySchema>;
+
+/** Rotacja: nowy klucz z tymi samymi ustawieniami, stary działa jeszcze przez okres przejściowy. */
+export const KEY_ROTATION_GRACE_HOURS = [0, 1, 24, 168] as const;
+export const rotateKeySchema = z.object({
+  graceHours: z
+    .union([z.literal(0), z.literal(1), z.literal(24), z.literal(168)], {
+      error: 'Wybierz okres przejściowy',
+    })
+    .default(24),
+  expiresInDays: expirySchema,
+});
+export type RotateKeyInput = z.infer<typeof rotateKeySchema>;
 
 export type ApiKeyStatus = 'active' | 'expired' | 'revoked';
 export interface ApiKeyDto {
@@ -151,6 +184,9 @@ export interface ApiKeyDto {
   expiresAt: string | null;
   lastUsedAt: string | null;
   revokedAt: string | null;
+  /** Dozwolone adresy IP / sieci; pusta lista = bez ograniczeń. */
+  allowedIps: string[];
+  rotatedFromId: string | null;
 }
 export interface CreatedKeyDto {
   key: ApiKeyDto;
@@ -177,6 +213,10 @@ export interface AgentDto {
   lastSeenAt: string | null;
   /** Liczba zmian danych wykonanych przez agenta w ostatnich 24 h. */
   changes24h: number;
+  /** Wywołania API (REST i MCP) i błędy (status >= 400) w ostatnich 24 h. */
+  calls24h: number;
+  errors24h: number;
+  webhooks: number;
   createdAt: string;
 }
 export interface CreatedAgentDto {

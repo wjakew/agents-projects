@@ -225,8 +225,8 @@ export function ExpirySelect({
   );
 }
 
-/** Klucz pokazany jeden raz, z kopiowaniem i przykładem wywołania. */
-export function SecretReveal({ secret }: { secret: string }) {
+/** Klucz (albo sekret webhooka) pokazany jeden raz, z kopiowaniem i przykładem użycia. */
+export function SecretReveal({ secret, kind = 'key' }: { secret: string; kind?: 'key' | 'webhook' }) {
   const [copied, setCopied] = useState(false);
   const [origin, setOrigin] = useState('');
   useEffect(() => setOrigin(window.location.origin), []);
@@ -238,7 +238,9 @@ export function SecretReveal({ secret }: { secret: string }) {
   return (
     <div>
       <div className="mb-3 rounded bg-amberbg px-3 py-2 text-sm">
-        Skopiuj klucz teraz. Po zamknięciu okna nie da się go odczytać, w bazie zostaje tylko jego skrót.
+        {kind === 'key'
+          ? 'Skopiuj klucz teraz. Po zamknięciu okna nie da się go odczytać, w bazie zostaje tylko jego skrót.'
+          : 'Skopiuj sekret teraz i zapisz go w konfiguracji agenta. Po zamknięciu okna nie da się go odczytać.'}
       </div>
       <div className="flex items-center gap-2">
         <code className="min-w-0 flex-1 rounded-[3px] bg-soft px-2 py-2 font-mono text-[13px] break-all select-all">
@@ -248,17 +250,29 @@ export function SecretReveal({ secret }: { secret: string }) {
           {copied ? 'Skopiowano' : 'Kopiuj'}
         </Button>
       </div>
-      <p className="mt-3 mb-1 text-xs font-semibold text-sub">Sprawdzenie klucza</p>
-      <pre className="overflow-x-auto rounded-[3px] bg-soft px-2 py-2 font-mono text-xs">
-        {`curl -H "Authorization: Bearer ${secret.slice(0, 12)}…" \\\n  ${origin}/api/v1/me`}
-      </pre>
-      <p className="mt-2 text-[13px] text-sub">
-        Pełny opis endpointów:{' '}
-        <a className="text-blue hover:underline" href="/api/v1/docs" target="_blank" rel="noreferrer">
-          dokumentacja API
-        </a>
-        .
-      </p>
+      {kind === 'webhook' ? (
+        <>
+          <p className="mt-3 mb-1 text-xs font-semibold text-sub">Weryfikacja podpisu u odbiorcy</p>
+          <pre className="overflow-x-auto rounded-[3px] bg-soft px-2 py-2 font-mono text-xs">
+            {`X-AP-Signature: t=<unix>,v1=<hex>\nv1 == HMAC-SHA256(sekret, t + "." + surowe_body)\nodrzuć, gdy |teraz − t| > 5 min`}
+          </pre>
+        </>
+      ) : null}
+      {kind === 'key' ? (
+        <>
+          <p className="mt-3 mb-1 text-xs font-semibold text-sub">Sprawdzenie klucza</p>
+          <pre className="overflow-x-auto rounded-[3px] bg-soft px-2 py-2 font-mono text-xs">
+            {`curl -H "Authorization: Bearer ${secret.slice(0, 12)}…" \\\n  ${origin}/api/v1/me`}
+          </pre>
+          <p className="mt-2 text-[13px] text-sub">
+            Pełny opis endpointów:{' '}
+            <a className="text-blue hover:underline" href="/api/v1/docs" target="_blank" rel="noreferrer">
+              dokumentacja API
+            </a>
+            .
+          </p>
+        </>
+      ) : null}
     </div>
   );
 }

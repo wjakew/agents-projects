@@ -1,16 +1,34 @@
 import {
   type AgentDto,
+  type AgentUsageDto,
   type CreateAgentInput,
   type CreatedAgentDto,
   type CreatedKeyDto,
   type CreateKeyInput,
   createAgentSchema,
   createKeySchema,
+  type RotateKeyInput,
+  rotateKeySchema,
   type UpdateAgentInput,
+  type UpdateKeyInput,
+  type UsageQuery,
   updateAgentSchema,
+  updateKeySchema,
+  usageQuerySchema,
   type WhoAmIDto,
 } from '@ap/shared';
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   type Actor,
   AgentAllowed,
@@ -62,6 +80,34 @@ export class AgentsController {
     @Body(new ZodPipe(createKeySchema)) b: CreateKeyInput,
   ): Promise<CreatedKeyDto> {
     return this.svc.createKey(u, id, b);
+  }
+
+  @Patch(':id/keys/:keyId')
+  updateKey(
+    @CurrentUser() u: AuthUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('keyId', new ParseUUIDPipe()) keyId: string,
+    @Body(new ZodPipe(updateKeySchema)) b: UpdateKeyInput,
+  ): Promise<AgentDto> {
+    return this.svc.updateKey(u, id, keyId, b);
+  }
+
+  @Post(':id/keys/:keyId/rotate')
+  rotateKey(
+    @CurrentUser() u: AuthUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('keyId', new ParseUUIDPipe()) keyId: string,
+    @Body(new ZodPipe(rotateKeySchema)) b: RotateKeyInput,
+  ): Promise<CreatedKeyDto> {
+    return this.svc.rotateKey(u, id, keyId, b);
+  }
+
+  @Get(':id/usage')
+  usage(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query(new ZodPipe(usageQuerySchema)) q: UsageQuery,
+  ): Promise<AgentUsageDto> {
+    return this.svc.usage(id, q.days);
   }
 
   @Delete(':id/keys/:keyId')

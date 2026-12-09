@@ -20,6 +20,9 @@
   --amberbg: #fff7d6;
   --red: #ae2e24;
   --redbg: #ffeceb;
+  /* Wykresy: kategorie zwalidowane pod kątem daltonizmu (jasny i ciemny motyw osobno). */
+  --viz-1: #257de0;
+  --viz-err: #ec4647;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -40,6 +43,8 @@
     --amberbg: #332e1b;
     --red: #f87168;
     --redbg: #42221f;
+    --viz-1: #338ced;
+    --viz-err: #eb6263;
   }
 }
 
@@ -60,6 +65,8 @@
   --color-amber: var(--amber);
   --color-amberbg: var(--amberbg);
   --color-red: var(--red);
+  --color-viz-1: var(--viz-1);
+  --color-viz-err: var(--viz-err);
   --color-redbg: var(--redbg);
   --font-sans: var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
 }

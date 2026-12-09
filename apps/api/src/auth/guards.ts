@@ -38,11 +38,16 @@ export class AuthGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
     const key = bearer(req);
     if (key !== null) {
-      const agent = key ? await this.agents.validate(key) : null;
-      if (!agent) throw new UnauthorizedException('Nieprawidłowy, wygasły lub odwołany klucz API');
+      const r = key ? await this.agents.validate(key, req.ip) : null;
+      if (!r) throw new UnauthorizedException('Nieprawidłowy, wygasły lub odwołany klucz API');
+      // Aktor ustawiony także przy odmowie: błąd trafia do statystyk agenta.
+      if ('ipDenied' in r) {
+        req.actor = r.actor;
+        throw new ForbiddenException(`Ten klucz API nie jest dozwolony z adresu ${req.ip}`);
+      }
+      req.actor = r;
       if (!this.reflector.getAllAndOverride<boolean>(AGENT_ALLOWED, targets))
         throw new ForbiddenException('Ten endpoint nie jest dostępny dla agentów');
-      req.actor = agent;
       return true;
     }
     const token: unknown = req.cookies?.[SESSION_COOKIE];

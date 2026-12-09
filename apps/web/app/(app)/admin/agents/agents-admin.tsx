@@ -177,6 +177,7 @@ export function AgentsAdmin() {
               <th className={th}>Zakres</th>
               <th className={th}>Klucze</th>
               <th className={th}>Ostatnio aktywny</th>
+              <th className={`${th} text-right`}>Wywołania 24 h</th>
               <th className={`${th} text-right`}>Zmiany 24 h</th>
               <th className={th}>Status</th>
             </tr>
@@ -184,14 +185,14 @@ export function AgentsAdmin() {
           <tbody>
             {agents.isPending ? (
               <tr>
-                <td className={`${td} py-8 text-center text-sub`} colSpan={7}>
+                <td className={`${td} py-8 text-center text-sub`} colSpan={8}>
                   <Spinner /> Ładowanie…
                 </td>
               </tr>
             ) : null}
             {agents.data?.length === 0 ? (
               <tr>
-                <td className={`${td} py-8 text-center text-sub`} colSpan={7}>
+                <td className={`${td} py-8 text-center text-sub`} colSpan={8}>
                   Nie ma jeszcze agentów. Utwórz pierwszego, np. Hermesa.
                 </td>
               </tr>
@@ -217,6 +218,14 @@ export function AgentsAdmin() {
                     {active} {active === 1 ? 'aktywny' : 'aktywne'}
                   </td>
                   <td className={`${td} whitespace-nowrap`}>{a.lastSeenAt ? ago(a.lastSeenAt) : 'nigdy'}</td>
+                  <td className={`${td} text-right whitespace-nowrap tabular-nums`}>
+                    {a.calls24h}
+                    {a.errors24h ? (
+                      <span className="ml-1.5 text-xs text-red">
+                        {a.errors24h} {a.errors24h === 1 ? 'błąd' : 'błędy'}
+                      </span>
+                    ) : null}
+                  </td>
                   <td className={`${td} text-right tabular-nums`}>{a.changes24h}</td>
                   <td className={td}>
                     <AgentStatus status={a.status} />

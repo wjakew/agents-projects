@@ -148,6 +148,29 @@ curl -H "Authorization: Bearer ap_live_…" "http://localhost:3000/api/v1/events
 | GET        | `/events`                 | agent i zalogowany                      |
 | GET        | `/openapi.json`, `/docs`  | publiczny                               |
 
+## Czas rzeczywisty, webhooki i MCP (faza 4)
+
+Konfiguracja Hermesa i 10 scenariuszy testowych: [docs/hermes.md](docs/hermes.md).
+
+- **MCP**: `POST /api/v1/mcp` (Streamable HTTP, bezstanowy) z kluczem `ap_live_…`. Narzędzia (`search_tasks`, `update_task`, `add_note`, `get_changes_since`…) odpowiadają uprawnieniom agenta i wołają te same serwisy co REST.
+- **Webhooki** (`/webhooks`): podpis `X-AP-Signature: t=…,v1=HMAC-SHA256`, 8 prób przez ok. 24 h, dziennik dostarczeń, ping, rotacja sekretu. Dziennik `events` jest outboxem: dispatcher (LISTEN/NOTIFY + kursor w `dispatch_state`) tworzy dostarczenia, BullMQ je wysyła. Restart workera nie gubi zdarzeń.
+- **SSE** `GET /api/v1/stream`: tablica, szuflada zadania i listy odświeżają się same; po zerwaniu połączenia `Last-Event-ID` odtwarza pominięte zmiany.
+- **Panel agenta**: wywołania i błędy (24 h / 7 / 30 dni), ostatnie błędy, webhooki, rotacja kluczy z okresem przejściowym, lista dozwolonych adresów IP, przypomnienie e-mail 7 dni przed wygaśnięciem klucza.
+- **Zadania cykliczne** (co godzinę): czyszczenie kosza po 30 dniach, sprzątanie kluczy idempotencji, sesji i starych dostarczeń, przypomnienia o kluczach.
+- Wymaga Redisa (`REDIS_URL`, lokalnie `docker compose up -d redis` na porcie 6380). W dev worker działa w procesie API (`RUN_WORKER=true`), na produkcji jako osobny kontener `worker` (`node dist/worker.js`).
+
+| Metoda             | Ścieżka                                    | Dostęp                                |
+| ------------------ | ------------------------------------------ | ------------------------------------- |
+| POST               | `/mcp`                                     | agent                                 |
+| GET                | `/stream`                                  | agent i zalogowany                    |
+| GET, POST          | `/webhooks`                                | agent (swoje), admin (`?agentId=`)    |
+| GET, PATCH, DELETE | `/webhooks/:id`                            | agent (swoje), admin                  |
+| POST               | `/webhooks/:id/rotate-secret`, `/:id/test` | agent (swoje), admin                  |
+| GET, POST          | `/webhooks/:id/deliveries`, `…/:dId/retry` | agent (swoje), admin                  |
+| PATCH              | `/agents/:id/keys/:keyId`                  | admin: nazwa, adresy IP               |
+| POST               | `/agents/:id/keys/:keyId/rotate`           | admin: rotacja z okresem przejściowym |
+| GET                | `/agents/:id/usage?days=1\|7\|30`          | admin: statystyki użycia              |
+
 ## Bezpieczeństwo
 
 - Hasła: Argon2id (19 MiB, t=2), minimum 12 znaków. Logowanie liczy hash także dla nieistniejącego konta, żeby czas odpowiedzi nie zdradzał, czy konto istnieje.
@@ -158,11 +181,13 @@ curl -H "Authorization: Bearer ap_live_…" "http://localhost:3000/api/v1/events
 - Ochrona ostatniego aktywnego administratora. Zablokowanie konta kończy jego sesje.
 - Pliki: pobieranie tylko przez API po sprawdzeniu sesji; inline wyłącznie PNG/JPEG/GIF/WebP, pozostałe jako załącznik z `CSP: sandbox` i `nosniff`; nazwy plików oczyszczane ze ścieżek.
 - Klucze API: `ap_live_` + 240 bitów losowości; w bazie tylko HMAC-SHA256 z `API_KEY_PEPPER`. Domyślna ważność 90 dni, odwołanie działa natychmiast.
-- Każda zmiana trafia do tabeli `events` w tej samej transakcji: audyt i feed `GET /events` dla agentów.
+- Każda zmiana trafia do tabeli `events` w tej samej transakcji: audyt, feed `GET /events`, SSE i webhooki.
+- Webhooki: sekret szyfrowany AES-256-GCM (klucz z `API_KEY_PEPPER`), podpis z sygnaturą czasu, bez przekierowań, na produkcji tylko `https://` w sieci publicznej (blokada adresów prywatnych, loopback i link-local; `WEBHOOK_ALLOW_PRIVATE`).
+- Klucze API: opcjonalna lista dozwolonych adresów IP/CIDR; odrzucone żądania i błędy trafiają do statystyk agenta.
 
 ## Wdrożenie
 
-`docker-compose.prod.yml` uruchamia Postgres, jednorazowe migracje, API, web i Caddy (automatyczny TLS).
+`docker-compose.prod.yml` uruchamia Postgres, Redis, jednorazowe migracje, API, worker, web i Caddy (automatyczny TLS; `/api/v1/stream` i `/api/v1/mcp` idą prosto do API bez buforowania).
 Skopiuj `.env.prod.example` do `.env.prod`, uzupełnij wartości, a potem:
 
 ```bash

@@ -1,3 +1,4 @@
+import { BlockList, isIP } from 'node:net';
 import { agentProjects, agents, apiKeys, type Db, principals } from '@ap/db';
 import type { AgentPermissions } from '@ap/shared';
 import { Inject, Injectable } from '@nestjs/common';
@@ -17,8 +18,14 @@ export class AgentAuthService {
     @Inject(CONFIG) private readonly cfg: AppConfig,
   ) {}
 
-  /** Klucz → agent z uprawnieniami. null dla nieznanego, odwołanego, wygasłego klucza i zawieszonego agenta. */
-  async validate(secret: string): Promise<AgentActor | null> {
+  /**
+   * Klucz → agent z uprawnieniami. null dla nieznanego, odwołanego, wygasłego klucza i zawieszonego agenta.
+   * Klucz z listą IP z innego adresu: { ipDenied, actor } (agent jest znany, żeby zapisać błąd w jego statystykach).
+   */
+  async validate(
+    secret: string,
+    ip?: string,
+  ): Promise<AgentActor | { ipDenied: true; actor: AgentActor } | null> {
     if (!looksLikeApiKey(secret)) return null;
     const now = new Date();
     const [row] = await this.db
@@ -27,6 +34,7 @@ export class AgentAuthService {
         keyPrefix: apiKeys.prefix,
         keyExpiresAt: apiKeys.expiresAt,
         keyLastUsedAt: apiKeys.lastUsedAt,
+        allowedIps: apiKeys.allowedIps,
         id: agents.id,
         permissions: agents.permissions,
         scopeMode: agents.scopeMode,
@@ -48,24 +56,8 @@ export class AgentAuthService {
       )
       .limit(1);
     if (!row) return null;
-    const projectIds =
-      row.scopeMode === 'projects'
-        ? (
-            await this.db
-              .select({ id: agentProjects.projectId })
-              .from(agentProjects)
-              .where(eq(agentProjects.agentId, row.id))
-          ).map((r) => r.id)
-        : [];
-    if (!row.keyLastUsedAt || now.getTime() - row.keyLastUsedAt.getTime() > TOUCH_AFTER_MS) {
-      const stale = new Date(now.getTime() - TOUCH_AFTER_MS);
-      await this.db.update(apiKeys).set({ lastUsedAt: now }).where(eq(apiKeys.id, row.keyId));
-      await this.db
-        .update(agents)
-        .set({ lastSeenAt: now })
-        .where(and(eq(agents.id, row.id), or(isNull(agents.lastSeenAt), lt(agents.lastSeenAt, stale))));
-    }
-    return {
+    const projectIds = await this.scopeProjects(row.id, row.scopeMode);
+    const actor: AgentActor = {
       kind: 'agent',
       id: row.id,
       name: row.name,
@@ -76,5 +68,76 @@ export class AgentAuthService {
       permissions: row.permissions as AgentPermissions,
       scope: { mode: row.scopeMode, projectIds, leadId: row.scopeLeadId, standalone: row.standalone },
     };
+    if (row.allowedIps.length && !ipAllowed(row.allowedIps, ip)) return { ipDenied: true, actor };
+    if (!row.keyLastUsedAt || now.getTime() - row.keyLastUsedAt.getTime() > TOUCH_AFTER_MS) {
+      const stale = new Date(now.getTime() - TOUCH_AFTER_MS);
+      await this.db.update(apiKeys).set({ lastUsedAt: now }).where(eq(apiKeys.id, row.keyId));
+      await this.db
+        .update(agents)
+        .set({ lastSeenAt: now })
+        .where(and(eq(agents.id, row.id), or(isNull(agents.lastSeenAt), lt(agents.lastSeenAt, stale))));
+    }
+    return actor;
   }
+
+  /** Uprawnienia i zakres aktywnego agenta bez klucza (webhooki, dispatcher). */
+  async loadAgent(agentId: string): Promise<AgentActor | null> {
+    const [row] = await this.db
+      .select({
+        id: agents.id,
+        permissions: agents.permissions,
+        scopeMode: agents.scopeMode,
+        scopeLeadId: agents.scopeLeadId,
+        standalone: agents.includeStandalone,
+        name: principals.displayName,
+        avatarColor: principals.avatarColor,
+      })
+      .from(agents)
+      .innerJoin(principals, eq(principals.id, agents.id))
+      .where(and(eq(agents.id, agentId), eq(agents.status, 'active')));
+    if (!row) return null;
+    return {
+      kind: 'agent',
+      id: row.id,
+      name: row.name,
+      avatarColor: row.avatarColor,
+      keyId: '',
+      keyPrefix: '',
+      keyExpiresAt: null,
+      permissions: row.permissions as AgentPermissions,
+      scope: {
+        mode: row.scopeMode,
+        projectIds: await this.scopeProjects(row.id, row.scopeMode),
+        leadId: row.scopeLeadId,
+        standalone: row.standalone,
+      },
+    };
+  }
+
+  private async scopeProjects(agentId: string, mode: string): Promise<string[]> {
+    if (mode !== 'projects') return [];
+    const rows = await this.db
+      .select({ id: agentProjects.projectId })
+      .from(agentProjects)
+      .where(eq(agentProjects.agentId, agentId));
+    return rows.map((r) => r.id);
+  }
+}
+
+/** Adres klienta na liście IP/CIDR klucza. IPv4 zapisany jako IPv6 (::ffff:1.2.3.4) traktujemy jak IPv4. */
+/** Pusta lista = dowolny adres. */
+export function ipAllowed(rules: string[], ip: string | undefined): boolean {
+  if (!rules.length) return true;
+  if (!ip) return false;
+  const addr = ip.startsWith('::ffff:') && isIP(ip.slice(7)) === 4 ? ip.slice(7) : ip;
+  const family = isIP(addr);
+  if (!family) return false;
+  const list = new BlockList();
+  for (const r of rules) {
+    const [base, bits] = r.split('/');
+    const fam = isIP(base!) === 6 ? 'ipv6' : 'ipv4';
+    if (bits !== undefined) list.addSubnet(base!, Number(bits), fam);
+    else list.addAddress(base!, fam);
+  }
+  return list.check(addr, family === 6 ? 'ipv6' : 'ipv4');
 }

@@ -44,6 +44,27 @@ export class MailService {
     });
   }
 
+  /** Przypomnienie o kluczach API agenta, które wygasną w ciągu 7 dni. */
+  async sendKeyExpiry(to: string, agent: string, keys: { prefix: string; expiresAt: Date }[], link: string) {
+    const fmt = new Intl.DateTimeFormat('pl-PL', {
+      dateStyle: 'long',
+      timeStyle: 'short',
+      timeZone: 'Europe/Warsaw',
+    });
+    const list = keys.map((k) => `${k.prefix}… wygasa ${fmt.format(k.expiresAt)}`);
+    await this.send({
+      to,
+      subject: `Klucze API agenta ${agent} wkrótce wygasną`,
+      text: `Klucze API agenta ${agent} wkrótce wygasną:\n${list.join('\n')}\n\nWygeneruj nowy klucz albo zrób rotację: ${link}`,
+      html: layout(
+        `Klucze agenta ${esc(agent)} wkrótce wygasną`,
+        `${list.map(esc).join('<br>')}<br><br>Po wygaśnięciu agent dostanie odpowiedź 401. Wygeneruj nowy klucz albo zrób rotację.`,
+        'Otwórz agenta',
+        link,
+      ),
+    });
+  }
+
   async sendPasswordReset(to: string, link: string) {
     if (this.cfg.NODE_ENV === 'development') this.log.log(`Reset hasła dla ${to}: ${link}`);
     await this.send({

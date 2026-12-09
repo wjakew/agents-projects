@@ -6,6 +6,7 @@ const TITLES: Record<number, string> = {
   401: 'Wymagane uwierzytelnienie',
   403: 'Brak uprawnień',
   404: 'Nie znaleziono',
+  405: 'Metoda niedozwolona',
   409: 'Konflikt',
   413: 'Plik jest za duży (limit 25 MB)',
   422: 'Nie można przetworzyć żądania',
@@ -38,6 +39,8 @@ export class ProblemFilter implements ExceptionFilter {
     } else {
       this.log.error(err instanceof Error ? (err.stack ?? err.message) : String(err));
     }
+    // Dla statystyk agenta (UsageMiddleware): komunikat błędu bez ponownego parsowania odpowiedzi.
+    res.locals.problemDetail = typeof body.detail === 'string' ? body.detail : (TITLES[status] ?? 'Błąd');
     res
       .status(status)
       .type('application/problem+json')

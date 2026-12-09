@@ -25,9 +25,22 @@ const envSchema = z.object({
   /** Limity per klucz API na minutę: wszystkie żądania / żądania zmieniające dane. */
   AGENT_RATE_LIMIT: z.coerce.number().int().positive().default(120),
   AGENT_WRITE_RATE_LIMIT: z.coerce.number().int().positive().default(30),
+  REDIS_URL: z.string().default('redis://localhost:6380'),
+  /** Prefiks kluczy w Redisie (osobne środowiska i testy na jednym serwerze). */
+  REDIS_PREFIX: z.string().default('ap'),
+  /** Worker (outbox, webhooki, kosz, przypomnienia) w procesie API. Na produkcji osobny kontener. */
+  RUN_WORKER: bool.default(true),
+  /** Webhooki na adresy prywatne i localhost: tylko dev i testy (ochrona przed SSRF). */
+  WEBHOOK_ALLOW_PRIVATE: bool.optional(),
+  /** Podstawa opóźnień ponowień webhooków (domyślnie 10 s → ~24 h przy ostatniej próbie). */
+  WEBHOOK_RETRY_BASE_MS: z.coerce.number().int().positive().default(10_000),
+  WEBHOOK_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 });
 
-export type AppConfig = z.infer<typeof envSchema> & { API_KEY_PEPPER: string };
+export type AppConfig = z.infer<typeof envSchema> & {
+  API_KEY_PEPPER: string;
+  WEBHOOK_ALLOW_PRIVATE: boolean;
+};
 export const CONFIG = Symbol('CONFIG');
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -42,5 +55,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       throw new Error('Nieprawidłowa konfiguracja środowiska:\nAPI_KEY_PEPPER: wymagany na produkcji');
     cfg.API_KEY_PEPPER = 'dev-only-pepper-do-not-use-in-production-0000';
   }
-  return cfg as AppConfig & { API_KEY_PEPPER: string };
+  cfg.WEBHOOK_ALLOW_PRIVATE ??= cfg.NODE_ENV !== 'production';
+  return cfg as AppConfig;
 }

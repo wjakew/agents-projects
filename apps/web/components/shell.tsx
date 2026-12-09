@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { useLiveUpdates } from '@/lib/live';
 import { useProjects } from '@/lib/queries';
 import { Icons } from './icons';
 import { TaskUiProvider, useTaskUi } from './task-ui';
@@ -77,6 +78,26 @@ function CreateButton() {
     <Button variant="primary" onClick={() => openCreate({ projectKey })}>
       + Utwórz
     </Button>
+  );
+}
+
+/** Subskrypcja zmian na żywo i mały wskaźnik stanu połączenia. */
+function LiveStatus({ meId }: { meId: string }) {
+  const state = useLiveUpdates(meId);
+  const label =
+    state === 'live' ? 'Na żywo' : state === 'connecting' ? 'Łączenie…' : 'Brak połączenia na żywo';
+  return (
+    <span className="hidden items-center gap-1.5 text-xs text-sub sm:flex" title={label} role="status">
+      <span
+        aria-hidden
+        className={cx(
+          'size-2 rounded-full',
+          state === 'live' ? 'bg-green' : state === 'connecting' ? 'bg-amber' : 'bg-red',
+        )}
+      />
+      {state === 'live' ? null : label}
+      <span className="sr-only">{state === 'live' ? label : null}</span>
+    </span>
   );
 }
 
@@ -173,6 +194,7 @@ export function Shell({ me, children }: { me: MeDto; children: ReactNode }) {
                 </Link>
                 <CreateButton />
                 <span className="flex-1" />
+                <LiveStatus meId={me.id} />
                 <UserMenu me={me} />
               </header>
               <aside

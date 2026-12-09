@@ -1,0 +1,162 @@
+# Hermes: podłączenie agenta do Agents Project
+
+Instrukcja dla zespołu, który konfiguruje Hermesa (albo innego agenta AI) do pracy z Agents Project.
+Agent łączy się na dwa sposoby, które się uzupełniają:
+
+- **MCP** (Model Context Protocol): agent sam czyta i zmienia projekty, zadania i notatki;
+- **webhooki**: Agents Project powiadamia agenta o zmianach zrobionych przez ludzi w ciągu kilku sekund.
+
+Jeśli agent nie może przyjmować połączeń przychodzących, zamiast webhooków odpytuje zmiany (`get_changes_since` w MCP albo `GET /api/v1/events`).
+
+## 1. Agent i klucz API
+
+1. Administrator otwiera **Administracja → Agenci i klucze API → + Nowy agent**.
+2. Ustawia uprawnienia (macierz typ obiektu × akcja) i zakres: wszystkie projekty, wybrane projekty albo projekty lidera, opcjonalnie zadania i notatki bez projektu.
+3. Kopiuje klucz `ap_live_…`, bo pokazuje się tylko raz. Klucz trzymaj w sekretach agenta, nigdy w repozytorium.
+
+Opcjonalnie w tabeli kluczy:
+
+- **Adresy IP**: klucz działa tylko z podanych adresów albo zakresów CIDR, np. `203.0.113.7` lub `10.20.0.0/16`. Z innego adresu agent dostaje 403.
+- **Rotacja**: nowy klucz z tą samą nazwą i listą IP. Stary działa jeszcze przez okres przejściowy (1 h, 24 h, 7 dni albo zero). Na 7 dni przed wygaśnięciem klucza właściciel agenta (albo administratorzy) dostaje e-mail.
+
+## 2. MCP
+
+Adres: `https://<twoja-domena>/api/v1/mcp`. Transport: Streamable HTTP w trybie bezstanowym, czyli tylko POST, bez sesji. Uwierzytelnianie: nagłówek `Authorization: Bearer ap_live_…`.
+
+Przykładowa konfiguracja klienta MCP (format `mcpServers`, używany przez większość klientów):
+
+```json
+{
+  "mcpServers": {
+    "agents-project": {
+      "type": "http",
+      "url": "https://projekty.example.com/api/v1/mcp",
+      "headers": { "Authorization": "Bearer ${AGENTS_PROJECT_KEY}" }
+    }
+  }
+}
+```
+
+Lokalnie użyj `http://localhost:3000/api/v1/mcp`.
+
+### Narzędzia
+
+Agent widzi tylko narzędzia, do których ma uprawnienia. Jeśli brakuje narzędzia, sprawdź macierz uprawnień agenta.
+
+| Narzędzie | Uprawnienie | Co robi |
+| --- | --- | --- |
+| `whoami` | zawsze | tożsamość, uprawnienia, zakres |
+| `list_projects`, `get_project` | `projects.read` | projekty; `get_project` dołącza zadania i notatki |
+| `create_project`, `update_project`, `delete_project` | `projects.create` / `update` / `delete` | |
+| `search_tasks`, `get_task` | `tasks.read` | filtry: `project`, `assignee` (`me`, `none`, UUID), `status`, `q` |
+| `create_task`, `update_task`, `delete_task` | `tasks.create` / `update` / `delete` | status, osoba, priorytet, termin |
+| `search_notes`, `get_note` | `notes.read` | |
+| `add_note`, `update_note`, `delete_note` | `notes.create` / `update` / `delete` | treść w markdown |
+| `attach_file` | `files.create` | plik w base64, do 10 MB |
+| `list_people` | `users.read` | identyfikatory osób do `assigneeId` |
+| `get_changes_since` | odczyt projektów, zadań lub notatek | zmiany od kursora, także ludzi |
+
+Zasób `ap://project/{key}` zwraca kontekst projektu w markdown: opis, zadania według statusu i notatki.
+
+Zasady, które agent powinien znać (serwer przekazuje je w `instructions`):
+
+- klucze obiektów: projekt `WEB`, zadanie `WEB-12` (albo `T-3` bez projektu), notatka `N-8`;
+- statusy: `todo`, `in_progress`, `in_review`, `done`;
+- obiekt spoza zakresu nie istnieje (błąd 404), brak uprawnienia daje 403;
+- błędy narzędzi wracają jako wynik z `isError` i polskim komunikatem, np. `Błąd 404: Nie znaleziono zadania`;
+- usunięcie przenosi obiekt do kosza na 30 dni.
+
+Limity są wspólne z REST: `AGENT_RATE_LIMIT` żądań i `AGENT_WRITE_RATE_LIMIT` zapisów na minutę na klucz.
+
+## 3. Webhooki
+
+Agent może sam zarządzać swoimi webhookami przez REST (`POST /api/v1/webhooks`), a administrator robi to w panelu agenta, w sekcji **Webhooki**.
+
+```bash
+curl -X POST https://projekty.example.com/api/v1/webhooks \
+  -H "Authorization: Bearer $AGENTS_PROJECT_KEY" -H "Content-Type: application/json" \
+  -d '{"url":"https://hermes.example.com/hooks/agents-project","eventTypes":["task.status_changed","task.assigned"]}'
+```
+
+Odpowiedź zawiera `secret` (`whsec_…`), pokazywany tylko raz.
+
+Opcje webhooka:
+
+- `eventTypes`: lista typów zdarzeń. Pusta lista oznacza wszystkie typy. Dostępne typy: `project.created|updated|deleted|restored`, `task.created|updated|status_changed|assigned|deleted|restored`, `note.created|updated|deleted|restored`, `attachment.added|deleted`.
+- `projectKeys`: zawężenie do wybranych projektów. Pusta lista oznacza cały zakres agenta.
+- `includeOwn`: czy wysyłać też zmiany zrobione przez samego agenta (domyślnie `false`).
+
+### Żądanie
+
+```http
+POST /hooks/agents-project
+Content-Type: application/json
+X-AP-Event: task.status_changed
+X-AP-Delivery: 0193f1c2-…          (ten sam przy każdej próbie: deduplikuj po nim)
+X-AP-Signature: t=1796769103,v1=215c…
+
+{"id":"0193f1c2-…","type":"task.status_changed","createdAt":"…","webhookId":"…",
+ "event":{"seq":812,"type":"task.status_changed","objectKey":"WEB-12","actor":{"name":"Anna Nowak","kind":"user"},"data":{"key":"WEB-12","status":["in_progress","in_review"],"statusLabel":"Do przeglądu"},…}}
+```
+
+### Weryfikacja podpisu
+
+`v1` to HMAC-SHA256 z sekretem webhooka, liczony z tekstu `"<t>.<surowe body>"`. Odrzucaj żądania starsze niż 5 minut.
+
+```ts
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+export function verify(secret: string, header: string, rawBody: string): boolean {
+  const p = Object.fromEntries(header.split(',').map((x) => x.split('=')));
+  const t = Number(p.t);
+  if (!t || Math.abs(Date.now() / 1000 - t) > 300) return false;
+  const expected = createHmac('sha256', secret).update(`${t}.${rawBody}`).digest();
+  const got = Buffer.from(p.v1 ?? '', 'hex');
+  return got.length === expected.length && timingSafeEqual(got, expected);
+}
+```
+
+### Dostarczanie
+
+- Odpowiedź 2xx w ciągu 10 s oznacza, że żądanie dotarło. Odbiorca nie musi czekać z odpowiedzią na zakończenie przetwarzania.
+- Nieudane dostarczenie jest ponawiane do 8 razy, z odstępami od 10 s do 15 h (łącznie ok. 24 h). Przekierowania nie są obsługiwane.
+- Po 20 dostarczeniach z rzędu, które wyczerpały ponowienia, webhook wyłącza się sam, a powód widać w panelu.
+- Panel pokazuje dziennik dostarczeń (status, kod HTTP, czas, błąd) i pozwala ponowić dostarczenie albo wysłać `ping`.
+- Na produkcji dozwolone są tylko adresy `https://` w sieci publicznej (ochrona SSRF).
+- Kolejność dostarczeń nie jest gwarantowana (wysyłka równoległa, ponowienia). Gdy kolejność ma znaczenie, porządkuj po `event.seq`.
+
+## 4. Odpytywanie (gdy webhooki nie wchodzą w grę)
+
+```bash
+curl -H "Authorization: Bearer $AGENTS_PROJECT_KEY" "https://projekty.example.com/api/v1/events?after=812"
+```
+
+Zapamiętaj `nextCursor` i podaj go w następnym wywołaniu. Ten sam mechanizm daje narzędzie MCP `get_changes_since` (pole `next_cursor`). Rozsądny interwał to 15–60 s.
+
+## 5. Dziesięć scenariuszy testowych
+
+Każdy scenariusz jest automatycznym testem w `apps/api/test/mcp.test.ts`, który łączy się prawdziwym klientem MCP. Przy wdrożeniu Hermesa przejdź je ręcznie na środowisku testowym.
+
+| # | Scenariusz | Oczekiwany wynik |
+| --- | --- | --- |
+| 1 | Hermes się przedstawia: `whoami`, `tools/list` | nazwa, uprawnienia i zakres; lista narzędzi zgodna z macierzą uprawnień |
+| 2 | Poznaje projekt: `list_projects`, `get_project WEB`, zasób `ap://project/WEB` | projekty z zakresu; zadania i notatki projektu; kontekst w markdown |
+| 3 | Tworzy zadanie i przypisuje osobę (`list_people` → `create_task`) | zadanie `WEB-n` z autorem „Hermes (agent)”, priorytetem i terminem |
+| 4 | Człowiek zmienia status zadania, Hermes to zauważa (`get_changes_since` z kursorem albo webhook) | jedno zdarzenie `task.status_changed` z nazwiskiem osoby; webhook w < 5 s |
+| 5 | Przesuwa zadanie: `update_task` (status, priorytet) | nowy status na tablicy u ludzi bez odświeżania (SSE); pusta zmiana daje „Brak zmian do zapisania” |
+| 6 | Szuka zadań: „moje”, po statusie, po tekście | poprawnie zawężone wyniki |
+| 7 | Prowadzi notatki: `add_note`, `update_note`, `search_notes`, `get_note` | notatka w projekcie, przypięta, znajdowana po treści |
+| 8 | Dołącza raport: `attach_file` do zadania | plik widoczny w zadaniu i w zakładce Pliki projektu |
+| 9 | Granice: zadanie z projektu spoza zakresu, narzędzie bez uprawnienia | błąd 404; narzędzia nie ma na liście; błąd widoczny w panelu agenta |
+| 10 | Sprząta: `delete_task` | zadanie w koszu, człowiek może je przywrócić przez 30 dni |
+
+Do tego testy w `apps/api/test/realtime.test.ts` sprawdzają webhooki (podpis, filtry, ponowienia, ping, rotację sekretu), restart workera bez utraty zdarzeń, SSE, rotację kluczy, listę IP, statystyki użycia i zadania konserwacyjne.
+
+## 6. Diagnostyka
+
+- **401**: nieznany, wygasły lub odwołany klucz, albo agent jest wstrzymany.
+- **403 „Ten klucz API nie jest dozwolony z adresu …”**: sprawdź listę IP klucza.
+- **403 / brak narzędzia**: brakuje uprawnienia w macierzy agenta.
+- **404**: obiekt jest poza zakresem agenta albo leży w koszu.
+- **429**: przekroczony limit na minutę; ponów po czasie z nagłówka `Retry-After` (z przyrostkiem limitu: `Retry-After-agent` albo `Retry-After-agentWrite`).
+- Panel agenta pokazuje wywołania i błędy (24 h / 7 dni / 30 dni), ostatnie błędy z komunikatem oraz dziennik webhooków.
