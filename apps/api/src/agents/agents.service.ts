@@ -4,6 +4,7 @@ import {
   apiErrors,
   apiKeys,
   apiUsage,
+  changeRequests,
   type Db,
   type DbOrTx,
   events,
@@ -64,6 +65,7 @@ export class AgentsService {
         permissions: agents.permissions,
         scopeMode: agents.scopeMode,
         standalone: agents.includeStandalone,
+        mode: agents.mode,
         lastSeenAt: agents.lastSeenAt,
         createdAt: agents.createdAt,
         owner: pref(owner),
@@ -78,7 +80,7 @@ export class AgentsService {
     const ids = rows.map((r) => r.id);
     if (!ids.length) return [];
     const day = new Date(Date.now() - 86_400_000);
-    const [projs, keys, changes, usage, hooks] = await Promise.all([
+    const [projs, keys, changes, usage, hooks, proposals] = await Promise.all([
       this.db
         .select({ agentId: agentProjects.agentId, key: projects.key, name: projects.name })
         .from(agentProjects)
@@ -110,6 +112,11 @@ export class AgentsService {
         .from(webhooks)
         .where(inArray(webhooks.agentId, ids))
         .groupBy(webhooks.agentId),
+      this.db
+        .select({ agentId: changeRequests.agentId, n: sql<number>`count(*)::int` })
+        .from(changeRequests)
+        .where(and(inArray(changeRequests.agentId, ids), eq(changeRequests.status, 'pending')))
+        .groupBy(changeRequests.agentId),
     ]);
     return rows.map((r) => ({
       id: r.id,
@@ -125,6 +132,8 @@ export class AgentsService {
         lead: asRef(r.lead),
         standalone: r.standalone,
       },
+      mode: r.mode,
+      pendingProposals: proposals.find((p) => p.agentId === r.id)?.n ?? 0,
       keys: keys.filter((k) => k.agentId === r.id).map((k) => this.keyDto(k)),
       lastSeenAt: isoOrNull(r.lastSeenAt),
       changes24h: changes.find((c) => c.actorId === r.id)?.n ?? 0,
@@ -249,6 +258,7 @@ export class AgentsService {
         description: input.description,
         ownerId,
         permissions: input.permissions,
+        mode: input.mode,
         createdBy: admin.id,
       });
       const scope = await this.applyScope(tx, agentId, input.scope);
@@ -258,7 +268,7 @@ export class AgentsService {
         actorId: admin.id,
         objectType: 'agent',
         objectId: agentId,
-        data: { name: input.name, permissions: input.permissions, scope: input.scope },
+        data: { name: input.name, permissions: input.permissions, scope: input.scope, mode: input.mode },
       });
       const k = await this.insertKey(tx, agentId, admin.id, 'Pierwszy klucz', input.keyExpiresInDays);
       return { id: agentId, secret: k.secret };
@@ -282,6 +292,7 @@ export class AgentsService {
           ownerId: input.ownerId,
           status: input.status,
           permissions: input.permissions,
+          mode: input.mode,
           ...scope,
           updatedAt: new Date(),
         })
@@ -466,6 +477,7 @@ export class AgentsService {
       description: a.description,
       permissions: a.permissions,
       scope,
+      mode: a.mode,
       key: { prefix: actor.keyPrefix, expiresAt: isoOrNull(actor.keyExpiresAt) },
     };
   }

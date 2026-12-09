@@ -59,8 +59,27 @@ export class AuthService {
     });
   }
 
-  me(u: AuthUser): MeDto {
-    return { id: u.id, email: u.email, name: u.name, role: u.role, avatarColor: u.avatarColor };
+  async me(u: AuthUser): Promise<MeDto> {
+    const [r] = await this.db
+      .select({ notifyEmail: users.notifyEmail })
+      .from(users)
+      .where(eq(users.id, u.id));
+    return {
+      id: u.id,
+      email: u.email,
+      name: u.name,
+      role: u.role,
+      avatarColor: u.avatarColor,
+      notifyEmail: r?.notifyEmail ?? true,
+    };
+  }
+
+  async updatePreferences(u: AuthUser, input: { notifyEmail?: boolean }): Promise<MeDto> {
+    await this.db
+      .update(users)
+      .set({ notifyEmail: input.notifyEmail, updatedAt: new Date() })
+      .where(eq(users.id, u.id));
+    return this.me(u);
   }
 
   /** Zawsze kończy się sukcesem, żeby nie zdradzać, czy konto istnieje. */

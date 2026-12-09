@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AGENT_MODES, type AgentMode } from './collab';
 import { type PrincipalRef, type ProjectRef, projectKeySchema } from './domain';
 
 // ---------- Macierz uprawnień agenta ----------
@@ -118,6 +119,8 @@ export const createAgentSchema = z.object({
   ownerId: z.uuid('Nieprawidłowy właściciel').nullable().optional(),
   permissions: agentPermissionsSchema,
   scope: agentScopeSchema,
+  /** draft: zmiany agenta czekają na akceptację człowieka. */
+  mode: z.enum(AGENT_MODES, { error: 'Wybierz tryb zapisu' }).default('full'),
   keyExpiresInDays: expirySchema,
 });
 export type CreateAgentInput = z.infer<typeof createAgentSchema>;
@@ -130,6 +133,7 @@ export const updateAgentSchema = z
     status: z.enum(['active', 'suspended']).optional(),
     permissions: agentPermissionsSchema.optional(),
     scope: agentScopeSchema.optional(),
+    mode: z.enum(AGENT_MODES, { error: 'Wybierz tryb zapisu' }).optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), 'Brak zmian do zapisania');
 export type UpdateAgentInput = z.infer<typeof updateAgentSchema>;
@@ -209,6 +213,9 @@ export interface AgentDto {
   owner: PrincipalRef | null;
   permissions: AgentPermissions;
   scope: AgentScopeDto;
+  mode: AgentMode;
+  /** Propozycje czekające na akceptację. */
+  pendingProposals: number;
   keys: ApiKeyDto[];
   lastSeenAt: string | null;
   /** Liczba zmian danych wykonanych przez agenta w ostatnich 24 h. */
@@ -234,6 +241,7 @@ export type WhoAmIDto =
       description: string;
       permissions: AgentPermissions;
       scope: AgentScopeDto;
+      mode: AgentMode;
       key: { prefix: string; expiresAt: string | null };
     };
 

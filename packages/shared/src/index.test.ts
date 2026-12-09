@@ -53,3 +53,29 @@ describe('domena', () => {
     expect(positionBetween(1024, 2048)).toBe(1536);
   });
 });
+
+describe('wzmianki', () => {
+  const people = [
+    { id: 'a', name: 'Anna' },
+    { id: 'an', name: 'Anna Nowak' },
+    { id: 'h', name: 'Hermes' },
+  ];
+  it('wybiera najdłuższe dopasowanie i ignoruje wielkość liter', async () => {
+    const { findMentions } = await import('./index');
+    expect(findMentions('Dzięki. @hermes pomiń, @Anna Nowak sprawdzi', people).sort()).toEqual(['an', 'h']);
+  });
+  it('pomija adresy e-mail i częściowe słowa', async () => {
+    const { findMentions } = await import('./index');
+    expect(findMentions('pisz na x@Hermes.pl albo @Hermesik', people)).toEqual([]);
+    expect(findMentions('@Anna, zobacz', people)).toEqual(['a']);
+  });
+});
+
+describe('zadania', () => {
+  it('normalizuje etykiety i klucz rodzica', async () => {
+    const { createTaskSchema } = await import('./index');
+    const t = createTaskSchema.parse({ title: 'X', labels: ['bug', 'Bug', ' release '], parentKey: 'web-1' });
+    expect(t.labels).toEqual(['Bug', 'release']);
+    expect(t.parentKey).toBe('WEB-1');
+  });
+});

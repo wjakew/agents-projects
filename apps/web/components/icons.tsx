@@ -56,4 +56,20 @@ export const Icons = {
       <path d="M2 4h12M2 8h12M2 12h12" {...s} strokeWidth={2} />
     </Svg>
   ),
+  bell: (
+    <Svg>
+      <path d="M4 11V7a4 4 0 018 0v4l1.5 1.5h-11zM6.5 14h3" {...s} />
+    </Svg>
+  ),
+  search: (
+    <Svg>
+      <circle cx="7" cy="7" r="4.5" {...s} />
+      <path d="M10.5 10.5L14 14" {...s} />
+    </Svg>
+  ),
+  inbox: (
+    <Svg>
+      <path d="M1.5 9l2-6.5h9l2 6.5v4.5h-13zM1.5 9h4l1 2h3l1-2h4" {...s} />
+    </Svg>
+  ),
 };

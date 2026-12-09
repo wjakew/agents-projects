@@ -4,19 +4,23 @@ import {
   apiKeys,
   apiUsage,
   attachments,
+  comments,
   type Db,
   idempotencyKeys,
   notes,
+  notifications,
   principals,
   projects,
+  revisions,
   sessions,
   tasks,
   users,
   webhookDeliveries,
 } from '@ap/db';
-import { TRASH_RETENTION_DAYS } from '@ap/shared';
+import { NOTIFICATION_LABELS, type NotificationType, objectHref, TRASH_RETENTION_DAYS } from '@ap/shared';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, type Column, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
+import { and, asc, type Column, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { AuditService } from '../audit/audit.service';
 import { type AppConfig, CONFIG } from '../config';
 import { InjectDb } from '../db/db.module';
@@ -24,6 +28,9 @@ import { MailService } from '../mail/mail.service';
 import { StorageService } from '../work/storage.service';
 
 const DAY = 24 * 3600_000;
+/** Powiadomienie trafia do e-maila, jeśli nie przeczytano go w aplikacji przez tyle czasu. */
+export const DIGEST_DELAY_MS = 5 * 60_000;
+const actorP = alias(principals, 'actor_p');
 
 /** Zadania okresowe workera: kosz, sprzątanie tabel technicznych, przypomnienia o kluczach. */
 @Injectable()
@@ -75,6 +82,14 @@ export class MaintenanceService {
         .where(or(old(attachments.deletedAt), ...ownerFilter))
         .returning({ key: attachments.storageKey });
       storageKeys.push(...files.map((f) => f.key));
+      // Komentarze i historia wersji nie mają klucza obcego (wskazują różne tabele): usuwamy je jawnie.
+      const commentTargets = [
+        t.length ? and(eq(comments.targetType, 'task'), inArray(comments.targetId, t)) : undefined,
+        n.length ? and(eq(comments.targetType, 'note'), inArray(comments.targetId, n)) : undefined,
+      ].filter(Boolean);
+      if (commentTargets.length) await tx.delete(comments).where(or(...commentTargets));
+      const all = [...p, ...t, ...n];
+      if (all.length) await tx.delete(revisions).where(inArray(revisions.objectId, all));
       if (t.length) await tx.delete(tasks).where(inArray(tasks.id, t));
       if (n.length) await tx.delete(notes).where(inArray(notes.id, n));
       if (p.length) await tx.delete(projects).where(inArray(projects.id, p));
@@ -110,6 +125,70 @@ export class MaintenanceService {
       .where(and(ne(webhookDeliveries.status, 'pending'), lt(webhookDeliveries.createdAt, ago(30))));
     await this.db.delete(apiErrors).where(lt(apiErrors.at, ago(14)));
     await this.db.delete(apiUsage).where(lt(apiUsage.hour, ago(90)));
+    // Przeczytane powiadomienia po 90 dniach.
+    await this.db
+      .delete(notifications)
+      .where(and(isNotNull(notifications.readAt), lt(notifications.createdAt, ago(90))));
+  }
+
+  /**
+   * E-mail zbiorczy: nieprzeczytane powiadomienia starsze niż kilka minut, jeden e-mail na osobę.
+   * Osoby z wyłączonymi e-mailami są pomijane; agenci czytają powiadomienia przez API.
+   */
+  async notificationDigest(now = new Date(), delayMs = DIGEST_DELAY_MS): Promise<number> {
+    const rows = await this.db
+      .select({
+        id: notifications.id,
+        recipientId: notifications.recipientId,
+        type: notifications.type,
+        objectType: notifications.objectType,
+        objectKey: notifications.objectKey,
+        title: notifications.title,
+        excerpt: notifications.excerpt,
+        email: users.email,
+        actorName: actorP.displayName,
+      })
+      .from(notifications)
+      .innerJoin(users, eq(users.id, notifications.recipientId))
+      .leftJoin(actorP, eq(actorP.id, notifications.actorId))
+      .where(
+        and(
+          isNull(notifications.readAt),
+          isNull(notifications.emailedAt),
+          lt(notifications.createdAt, new Date(now.getTime() - delayMs)),
+          eq(users.status, 'active'),
+          eq(users.notifyEmail, true),
+        ),
+      )
+      .orderBy(asc(notifications.createdAt))
+      .limit(500);
+    const byUser = new Map<string, typeof rows>();
+    for (const r of rows) byUser.set(r.recipientId, [...(byUser.get(r.recipientId) ?? []), r]);
+    let sent = 0;
+    for (const list of byUser.values()) {
+      const items = list.slice(0, 20).map((n) => ({
+        line: `${n.actorName ?? 'Ktoś'} ${NOTIFICATION_LABELS[n.type as NotificationType] ?? ''}: ${n.objectKey ? `${n.objectKey} ` : ''}${n.title}`,
+        excerpt: n.excerpt,
+        href: `${this.cfg.WEB_ORIGIN}${objectHref(n.objectType, n.objectKey)}`,
+      }));
+      try {
+        await this.mail.sendNotificationDigest(list[0]!.email, items, this.cfg.WEB_ORIGIN);
+      } catch (e) {
+        this.log.warn(`Nie wysłano e-maila z powiadomieniami: ${(e as Error).message}`);
+        continue;
+      }
+      await this.db
+        .update(notifications)
+        .set({ emailedAt: now })
+        .where(
+          inArray(
+            notifications.id,
+            list.map((n) => n.id),
+          ),
+        );
+      sent++;
+    }
+    return sent;
   }
 
   /**

@@ -14,15 +14,20 @@ import {
 } from 'react';
 import { ApiError } from '@/lib/api';
 import { useCreateTask, useDelete, useProjects, useTask, useUpdateTask } from '@/lib/queries';
+import { Comments } from './comments';
+import { HistoryButton } from './history';
+import { LabelsEditor } from './labels';
 import { Alert, Button, Field, Input, Modal, Select, Spinner } from './ui';
 import {
   Attachments,
   ago,
   MdField,
   Person,
+  PersonAvatar,
   PrincipalSelect,
   PrioritySelect,
   SectionLabel,
+  StatusLozenge,
   StatusSelect,
   useCanDelete,
   useCanWrite,
@@ -76,6 +81,7 @@ function CreateTaskDialog({ defaults, onClose }: { defaults: CreateDefaults | nu
   const [priority, setPriority] = useState<TaskPriority>('medium');
   const [dueDate, setDueDate] = useState('');
   const [description, setDescription] = useState('');
+  const [labels, setLabels] = useState('');
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset formularza przy każdym otwarciu
   useEffect(() => {
     if (!defaults) return;
@@ -86,6 +92,7 @@ function CreateTaskDialog({ defaults, onClose }: { defaults: CreateDefaults | nu
     setPriority('medium');
     setDueDate('');
     setDescription('');
+    setLabels('');
     create.reset();
   }, [defaults]);
   const err = create.error instanceof ApiError ? create.error : null;
@@ -100,6 +107,10 @@ function CreateTaskDialog({ defaults, onClose }: { defaults: CreateDefaults | nu
         priority,
         dueDate: dueDate || null,
         description,
+        labels: labels
+          .split(',')
+          .map((l) => l.trim())
+          .filter(Boolean),
       },
       {
         onSuccess: (t) => {
@@ -196,6 +207,15 @@ function CreateTaskDialog({ defaults, onClose }: { defaults: CreateDefaults | nu
             )}
           </Field>
         </div>
+        <Field
+          label="Etykiety"
+          hint="Oddziel przecinkami, np. frontend, pilne."
+          error={err?.fieldErrors.labels}
+        >
+          {(id, d) => (
+            <Input id={id} value={labels} onChange={(e) => setLabels(e.target.value)} aria-describedby={d} />
+          )}
+        </Field>
         <Field label="Opis" hint="Obsługuje markdown.">
           {(id, d) => (
             <textarea
@@ -239,6 +259,85 @@ function TitleField({ task, disabled }: { task: TaskDetailDto; disabled: boolean
       }}
       className="-mx-2 mb-2 field-sizing-content w-[calc(100%+16px)] resize-none rounded-[3px] bg-transparent px-2 py-1 text-[22px] leading-tight font-semibold outline-none hover:bg-soft focus:bg-bg focus:ring-2 focus:ring-blue disabled:hover:bg-transparent"
     />
+  );
+}
+
+function Subtasks({ task, disabled }: { task: TaskDetailDto; disabled: boolean }) {
+  const openTask = useOpenTask();
+  const create = useCreateTask();
+  const [title, setTitle] = useState('');
+  const add = () => {
+    const t = title.trim();
+    if (!t) return;
+    create.mutate(
+      { title: t, parentKey: task.key, projectKey: task.project?.key ?? null },
+      { onSuccess: () => setTitle('') },
+    );
+  };
+  const { total, done } = task.subtasks;
+  return (
+    <div>
+      {total ? (
+        <div className="mb-2 flex items-center gap-2 text-xs text-sub">
+          <span
+            role="progressbar"
+            aria-label="Postęp podzadań"
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={done}
+            className="h-1.5 flex-1 overflow-hidden rounded-full bg-soft"
+          >
+            <span className="block h-full bg-green" style={{ width: `${(done / total) * 100}%` }} />
+          </span>
+          {done}/{total} gotowe
+        </div>
+      ) : null}
+      {task.subtaskList.length ? (
+        <ul className="mb-2 rounded border border-line">
+          {task.subtaskList.map((st) => (
+            <li key={st.key} className="border-b border-line last:border-0">
+              <button
+                type="button"
+                onClick={() => openTask(st.key)}
+                className="flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-left hover:bg-soft"
+              >
+                <span className="text-xs font-medium whitespace-nowrap text-sub">{st.key}</span>
+                <span className={`min-w-0 flex-1 truncate ${st.status === 'done' ? 'line-through' : ''}`}>
+                  {st.title}
+                </span>
+                <StatusLozenge status={st.status} />
+                <PersonAvatar p={st.assignee} size={20} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {disabled ? (
+        task.subtaskList.length ? null : (
+          <p className="text-sm text-sub">Brak podzadań.</p>
+        )
+      ) : (
+        <div className="flex gap-2">
+          <Input
+            aria-label="Tytuł nowego podzadania"
+            placeholder="Dodaj podzadanie"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                add();
+              }
+            }}
+            className="h-8 text-sm"
+          />
+          <Button busy={create.isPending} disabled={!title.trim()} onClick={add}>
+            Dodaj
+          </Button>
+        </div>
+      )}
+      {create.error ? <p className="mt-1 text-xs text-red">{create.error.message}</p> : null}
+    </div>
   );
 }
 
@@ -291,6 +390,7 @@ function TaskDrawer() {
             / <span className="font-medium">{key}</span>
           </span>
           <span className="flex-1" />
+          {t ? <HistoryButton type="task" objectKey={t.key} className="h-8" /> : null}
           {t && canDelete ? (
             confirm ? (
               <>
@@ -327,6 +427,24 @@ function TaskDrawer() {
         ) : t ? (
           <div className="grid flex-1 grid-cols-1 gap-6 overflow-auto px-5 py-4 md:grid-cols-[minmax(0,1fr)_240px]">
             <div className="min-w-0">
+              {t.pendingProposals ? (
+                <Alert tone="amber">
+                  Agent zaproponował zmiany w tym zadaniu ({t.pendingProposals}).{' '}
+                  <Link href="/proposals" className="font-medium text-blue hover:underline">
+                    Przejrzyj propozycje
+                  </Link>
+                </Alert>
+              ) : null}
+              {t.parent ? (
+                <button
+                  type="button"
+                  onClick={() => openTask(t.parent!.key)}
+                  className="mb-1 flex max-w-full cursor-pointer items-center gap-1 text-[13px] text-sub hover:text-blue hover:underline"
+                >
+                  ↑ <span className="font-medium">{t.parent.key}</span>
+                  <span className="truncate">{t.parent.title}</span>
+                </button>
+              ) : null}
               <TitleField task={t} disabled={!canWrite} />
               <div className="md:hidden">
                 <StatusSelect
@@ -342,9 +460,17 @@ function TaskDrawer() {
                 disabled={!canWrite}
                 onSave={(description) => update.mutateAsync({ key: t.key, description })}
               />
+              {t.parent ? null : (
+                <>
+                  <SectionLabel>Podzadania ({t.subtasks.total})</SectionLabel>
+                  <Subtasks task={t} disabled={!canWrite} />
+                </>
+              )}
               <SectionLabel>Załączniki ({t.attachments.length})</SectionLabel>
               <Attachments ownerType="task" ownerKey={t.key} items={t.attachments} leadId={t.projectLeadId} />
               {update.error ? <p className="mt-3 text-sm text-red">{update.error.message}</p> : null}
+              <SectionLabel>Komentarze ({t.comments})</SectionLabel>
+              <Comments target={{ type: 'task', key: t.key }} />
             </div>
             <div className="text-[13px]">
               <StatusSelect
@@ -381,6 +507,31 @@ function TaskDrawer() {
                     className="h-8 w-full rounded-[3px] bg-transparent px-1.5 hover:bg-hover"
                   />
                 </dd>
+                <dt className="text-sub">Etykiety</dt>
+                <dd>
+                  <LabelsEditor
+                    value={t.labels}
+                    disabled={!canWrite}
+                    onChange={(labels) => set({ key: t.key, labels })}
+                  />
+                </dd>
+                {t.parent ? (
+                  <>
+                    <dt className="text-sub">Nadrzędne</dt>
+                    <dd className="flex items-center gap-1 px-1.5">
+                      <span className="truncate">{t.parent.key}</span>
+                      {canWrite ? (
+                        <Button
+                          variant="subtle"
+                          className="h-6 px-1.5 text-xs"
+                          onClick={() => set({ key: t.key, parentKey: null })}
+                        >
+                          Odłącz
+                        </Button>
+                      ) : null}
+                    </dd>
+                  </>
+                ) : null}
                 <dt className="text-sub">Projekt</dt>
                 <dd className="truncate px-1.5">
                   {t.project ? `${t.project.key} · ${t.project.name}` : 'Bez projektu'}

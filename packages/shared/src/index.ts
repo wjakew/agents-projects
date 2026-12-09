@@ -48,8 +48,9 @@ export interface MeDto {
   name: string;
   role: Role;
   avatarColor: string;
+  notifyEmail: boolean;
 }
-export interface UserDto extends MeDto {
+export interface UserDto extends Omit<MeDto, 'notifyEmail'> {
   status: UserStatus;
   lastLoginAt: string | null;
   createdAt: string;
@@ -97,5 +98,6 @@ export function initials(name: string): string {
   return ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? (parts.at(-1)?.[0] ?? '') : '')).toUpperCase();
 }
 export * from './agents';
+export * from './collab';
 export * from './domain';
 export * from './realtime';

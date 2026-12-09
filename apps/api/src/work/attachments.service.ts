@@ -5,13 +5,20 @@ import {
   INLINE_IMAGE_TYPES,
   MAX_ATTACHMENT_BYTES,
 } from '@ap/shared';
-import { BadRequestException, Injectable, NotFoundException, PayloadTooLargeException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  PayloadTooLargeException,
+} from '@nestjs/common';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service';
 import type { Actor } from '../common/decorators';
 import { InjectDb } from '../db/db.module';
 import { assertCan, assertCanDelete, assertInScope, type Scoped } from './access';
 import { asRef, iso, pref } from './common';
+import { isDraft } from './drafts.service';
 import { StorageService } from './storage.service';
 
 export interface UploadedFile {
@@ -187,6 +194,8 @@ export class AttachmentsService {
     const scope = await this.ownerScope(a.ownerType, a.ownerId);
     assertInScope(user, scope, 'Nie znaleziono pliku');
     assertCanDelete(user, 'files', { createdBy: a.uploadedBy, leadId: scope.leadId });
+    if (isDraft(user))
+      throw new ForbiddenException('Agent w trybie draft nie usuwa plików. Poproś człowieka o tę zmianę.');
     await this.db.transaction(async (tx) => {
       await tx
         .update(attachments)

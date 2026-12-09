@@ -171,6 +171,31 @@ Konfiguracja Hermesa i 10 scenariuszy testowych: [docs/hermes.md](docs/hermes.md
 | POST               | `/agents/:id/keys/:keyId/rotate`           | admin: rotacja z okresem przejściowym |
 | GET                | `/agents/:id/usage?days=1\|7\|30`          | admin: statystyki użycia              |
 
+## Współpraca i jakość UX (faza 5)
+
+- **Komentarze i @wzmianki** pod zadaniami i notatkami (markdown). `@Imię Nazwisko` albo `@Hermes` wysyła powiadomienie; agent dostaje je tylko dla obiektów w swoim zakresie.
+- **Powiadomienia**: dzwonek w nagłówku (wzmianki, przypisania, komentarze, propozycje) i e-mail z podsumowaniem nieprzeczytanych po 5 minutach (włączany w dzwonku, zadanie `notification-digest` co minutę).
+- **Wyszukiwanie** `GET /search` (tsvector + pg_trgm, tolerancja literówek) i paleta **⌘K / Ctrl+K** z poleceniami.
+- **Etykiety, terminy, podzadania** (jeden poziom), filtry `label`, `due`, `parent` i **zapisane filtry** listy zadań.
+- **Historia wersji** opisu zadania, notatki i opisu projektu z przywracaniem; **cofanie zmian agenta** z Aktywności.
+- **Tryb draft** agenta: zapisy jako propozycje (`change_requests`, HTTP 202) do akceptacji na stronie Propozycje agentów.
+- **Ciemny motyw** (jasny / ciemny / systemowy), **skróty klawiszowe** (`?` pomoc, `c`, `/`, `g` + litera), link „Przejdź do treści”. Audyt axe-core (WCAG 2.1 A/AA) wszystkich widoków w obu motywach: 0 naruszeń.
+- Migracje `0005_pg_trgm` (rozszerzenie) i `0006_collaboration`.
+
+| Metoda             | Ścieżka                                             | Dostęp                                       |
+| ------------------ | --------------------------------------------------- | -------------------------------------------- |
+| GET, POST          | `/tasks/:key/comments`, `/notes/:key/comments`      | odczyt / zmiana obiektu                      |
+| PATCH, DELETE      | `/comments/:id`                                     | autor (usuwa też admin)                      |
+| GET, POST          | `/notifications`, `/notifications/read`             | zalogowany i agent                           |
+| PATCH              | `/auth/me/preferences`                              | zalogowany: `notifyEmail`                    |
+| GET                | `/search?q=`                                        | zalogowany i agent (w zakresie)              |
+| GET / PATCH, DELETE| `/labels` / `/labels/:id`                           | odczyt zadań / zmiana: użytkownik, usuwanie: admin |
+| GET, POST, DELETE  | `/saved-filters`                                    | zalogowany (własne)                          |
+| GET, POST          | `/{tasks,notes,projects}/:key/revisions`, `…/:id/restore` | odczyt / zmiana obiektu                |
+| GET                | `/proposals`, `/proposals/:id`, `/proposals/count`  | agent (swoje), ludzie                        |
+| POST               | `/proposals/:id/accept`, `/proposals/:id/reject`    | admin, właściciel agenta, lider projektu     |
+| POST               | `/events/:seq/revert`                               | zalogowany z prawem zmiany obiektu           |
+
 ## Bezpieczeństwo
 
 - Hasła: Argon2id (19 MiB, t=2), minimum 12 znaków. Logowanie liczy hash także dla nieistniejącego konta, żeby czas odpowiedzi nie zdradzał, czy konto istnieje.

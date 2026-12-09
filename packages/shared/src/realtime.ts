@@ -21,6 +21,13 @@ export const FEED_EVENT_TYPES = [
   'note.restored',
   'attachment.added',
   'attachment.deleted',
+  'comment.created',
+  'comment.updated',
+  'comment.deleted',
+  'proposal.created',
+  'proposal.accepted',
+  'proposal.rejected',
+  'proposal.failed',
 ] as const;
 export type FeedEventType = (typeof FEED_EVENT_TYPES)[number];
 
@@ -41,6 +48,13 @@ export const EVENT_TYPE_LABELS: Record<FeedEventType, string> = {
   'note.restored': 'Notatka przywrócona',
   'attachment.added': 'Dodany plik',
   'attachment.deleted': 'Plik w koszu',
+  'comment.created': 'Nowy komentarz',
+  'comment.updated': 'Edycja komentarza',
+  'comment.deleted': 'Komentarz usunięty',
+  'proposal.created': 'Propozycja agenta',
+  'proposal.accepted': 'Propozycja zaakceptowana',
+  'proposal.rejected': 'Propozycja odrzucona',
+  'proposal.failed': 'Propozycja nieudana',
 };
 
 /** Zdarzenie na żywo (SSE): to samo co w GET /events. */

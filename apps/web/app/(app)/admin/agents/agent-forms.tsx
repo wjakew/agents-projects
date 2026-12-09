@@ -4,9 +4,11 @@ import {
   AGENT_ACTION_LABELS,
   AGENT_ACTIONS,
   AGENT_ALLOWED_ACTIONS,
+  AGENT_MODE_LABELS,
   AGENT_RESOURCE_LABELS,
   AGENT_RESOURCES,
   type AgentAction,
+  type AgentMode,
   type AgentPermissions,
   type AgentResource,
   type AgentScopeMode,
@@ -288,3 +290,32 @@ export function AgentStatus({ status }: { status: 'active' | 'suspended' }) {
 }
 
 export const sectionTitle = cx('mt-8 mb-2 text-base font-semibold');
+
+/** Tryb zapisu agenta: pełny albo draft (zmiany jako propozycje do akceptacji). */
+export function WriteModeEditor({ value, onChange }: { value: AgentMode; onChange: (m: AgentMode) => void }) {
+  return (
+    <fieldset className="mb-4">
+      <legend className="mb-1.5 text-xs font-semibold text-sub">Tryb zapisu</legend>
+      {(
+        [
+          ['full', 'Zmiany wprowadzane od razu, z możliwością cofnięcia w Aktywności.'],
+          ['draft', 'Każdą zmianę agent zgłasza jako propozycję; człowiek ją akceptuje albo odrzuca.'],
+        ] as const
+      ).map(([m, hint]) => (
+        <label key={m} className="mb-1 flex cursor-pointer items-start gap-2">
+          <input
+            type="radio"
+            name="write-mode"
+            className="mt-1 accent-[var(--blue)]"
+            checked={value === m}
+            onChange={() => onChange(m)}
+          />
+          <span>
+            <span className="font-medium">{AGENT_MODE_LABELS[m]}</span>
+            <span className="block text-[13px] text-sub">{hint}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}

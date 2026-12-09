@@ -4,8 +4,9 @@ import {
   type MeDto,
   requestPasswordResetSchema,
   resetPasswordSchema,
+  updatePreferencesSchema,
 } from '@ap/shared';
-import { Body, Controller, Get, HttpCode, Param, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { type AuthUser, CurrentUser, clientMeta, Public } from '../common/decorators';
@@ -46,8 +47,16 @@ export class AuthController {
   }
 
   @Get('me')
-  me(@CurrentUser() user: AuthUser): MeDto {
+  me(@CurrentUser() user: AuthUser): Promise<MeDto> {
     return this.auth.me(user);
+  }
+
+  @Patch('me/preferences')
+  preferences(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodPipe(updatePreferencesSchema)) body: { notifyEmail?: boolean },
+  ): Promise<MeDto> {
+    return this.auth.updatePreferences(user, body);
   }
 
   @Public()

@@ -1,8 +1,10 @@
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   bigint,
   bigserial,
   boolean,
+  customType,
   date,
   doublePrecision,
   index,
@@ -19,6 +21,8 @@ import {
 import { uuidv7 } from './uuid';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+/** Wektor wyszukiwania pełnotekstowego (ADR-005), kolumna generowana przez Postgresa. */
+const tsvector = customType<{ data: string }>({ dataType: () => 'tsvector' });
 
 export const principalKind = pgEnum('principal_kind', ['user', 'agent']);
 export const userRole = pgEnum('user_role', ['admin', 'member', 'viewer']);
@@ -44,6 +48,8 @@ export const users = pgTable(
     role: userRole('role').notNull().default('member'),
     status: userStatus('status').notNull().default('active'),
     lastLoginAt: ts('last_login_at'),
+    /** Powiadomienia e-mail (zbiorcze, o nieprzeczytanych w aplikacji). */
+    notifyEmail: boolean('notify_email').notNull().default(true),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
@@ -188,12 +194,21 @@ export const tasks = pgTable(
     dueDate: date('due_date', { mode: 'string' }),
     /** Kolejność w kolumnie tablicy (ułamkowa, wstawianie między sąsiadami bez przenumerowania). */
     position: doublePrecision('position').notNull().default(0),
+    /** Zadanie nadrzędne (podzadania mają jeden poziom, ten sam projekt co rodzic). */
+    parentId: uuid('parent_id').references((): AnyPgColumn => tasks.id, { onDelete: 'set null' }),
+    search: tsvector('search').generatedAlwaysAs(
+      sql`setweight(to_tsvector('simple', coalesce(key, '') || ' ' || coalesce(title, '')), 'A') || setweight(to_tsvector('simple', coalesce(description_md, '')), 'B')`,
+    ),
     ...actorCols(),
   },
   (t) => [
     uniqueIndex('tasks_key_uq').on(t.key),
     index('tasks_project_status_idx').on(t.projectId, t.status, t.position),
     index('tasks_assignee_idx').on(t.assigneeId),
+    index('tasks_parent_idx').on(t.parentId),
+    index('tasks_due_idx').on(t.dueDate),
+    index('tasks_search_idx').using('gin', t.search),
+    index('tasks_title_trgm_idx').using('gin', sql`${t.title} gin_trgm_ops`),
   ],
 );
 
@@ -206,9 +221,17 @@ export const notes = pgTable(
     title: text('title').notNull(),
     bodyMd: text('body_md').notNull().default(''),
     pinned: boolean('pinned').notNull().default(false),
+    search: tsvector('search').generatedAlwaysAs(
+      sql`setweight(to_tsvector('simple', coalesce(key, '') || ' ' || coalesce(title, '')), 'A') || setweight(to_tsvector('simple', coalesce(body_md, '')), 'B')`,
+    ),
     ...actorCols(),
   },
-  (t) => [uniqueIndex('notes_key_uq').on(t.key), index('notes_project_idx').on(t.projectId)],
+  (t) => [
+    uniqueIndex('notes_key_uq').on(t.key),
+    index('notes_project_idx').on(t.projectId),
+    index('notes_search_idx').using('gin', t.search),
+    index('notes_title_trgm_idx').using('gin', sql`${t.title} gin_trgm_ops`),
+  ],
 );
 
 export const attachments = pgTable(
@@ -233,6 +256,8 @@ export const attachments = pgTable(
 
 export const agentStatus = pgEnum('agent_status', ['active', 'suspended']);
 export const agentScopeMode = pgEnum('agent_scope_mode', ['all', 'projects', 'lead']);
+/** full: zapisuje bezpośrednio; draft: zmiany trafiają jako propozycje do akceptacji (faza 5). */
+export const agentMode = pgEnum('agent_mode', ['full', 'draft']);
 
 /** Macierz uprawnień: typ obiektu → dozwolone akcje (read/create/update/delete). */
 export type AgentPermissionsJson = Record<string, string[]>;
@@ -251,6 +276,7 @@ export const agents = pgTable('agents', {
   scopeLeadId: uuid('scope_lead_id').references(() => principals.id, { onDelete: 'set null' }),
   /** Dostęp do zadań i notatek bez projektu. */
   includeStandalone: boolean('include_standalone').notNull().default(true),
+  mode: agentMode('mode').notNull().default('full'),
   lastSeenAt: ts('last_seen_at'),
   createdBy: uuid('created_by').references(() => principals.id, { onDelete: 'set null' }),
   createdAt: ts('created_at').notNull().defaultNow(),
@@ -420,4 +446,159 @@ export const apiErrors = pgTable(
     at: ts('at').notNull().defaultNow(),
   },
   (t) => [index('api_errors_agent_idx').on(t.agentId, t.at)],
+);
+
+// ---------- Faza 5: współpraca ----------
+
+/** Etykiety zadań: wspólny słownik, tworzone przy pierwszym użyciu. */
+export const labels = pgTable(
+  'labels',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    name: text('name').notNull(),
+    color: text('color').notNull(),
+    createdBy: uuid('created_by').references(() => principals.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('labels_name_lower_uq').on(sql`lower(${t.name})`)],
+);
+
+export const taskLabels = pgTable(
+  'task_labels',
+  {
+    taskId: uuid('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    labelId: uuid('label_id')
+      .notNull()
+      .references(() => labels.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.labelId] }), index('task_labels_label_idx').on(t.labelId)],
+);
+
+export const commentTarget = pgEnum('comment_target', ['task', 'note']);
+
+/** Komentarz pod zadaniem albo notatką; autorem może być człowiek albo agent. */
+export const comments = pgTable(
+  'comments',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    targetType: commentTarget('target_type').notNull(),
+    targetId: uuid('target_id').notNull(),
+    bodyMd: text('body_md').notNull(),
+    /** Rozpoznane @wzmianki (principal id). */
+    mentions: uuid('mentions').array().notNull().default(sql`'{}'::uuid[]`),
+    authorId: uuid('author_id').references(() => principals.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    editedAt: ts('edited_at'),
+    deletedAt: ts('deleted_at'),
+  },
+  (t) => [index('comments_target_idx').on(t.targetType, t.targetId, t.createdAt)],
+);
+
+/** Powiadomienie dla osoby albo agenta (agent czyta je przez API / MCP). */
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    recipientId: uuid('recipient_id')
+      .notNull()
+      .references(() => principals.id, { onDelete: 'cascade' }),
+    /** mention | assigned | comment | proposal | proposal_decided */
+    type: text('type').notNull(),
+    actorId: uuid('actor_id').references(() => principals.id, { onDelete: 'set null' }),
+    objectType: text('object_type').notNull(),
+    objectId: text('object_id').notNull(),
+    objectKey: text('object_key'),
+    title: text('title').notNull(),
+    excerpt: text('excerpt').notNull().default(''),
+    projectId: uuid('project_id'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    readAt: ts('read_at'),
+    /** Kiedy ujęto w e-mailu zbiorczym (null = jeszcze nie). */
+    emailedAt: ts('emailed_at'),
+  },
+  (t) => [
+    index('notifications_recipient_idx').on(t.recipientId, t.createdAt),
+    index('notifications_unread_idx').on(t.recipientId).where(sql`${t.readAt} is null`),
+  ],
+);
+
+/** Zapisany filtr listy zadań, prywatny dla właściciela. */
+export const savedFilters = pgTable(
+  'saved_filters',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => principals.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    query: jsonb('query').$type<Record<string, string>>().notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('saved_filters_owner_name_uq').on(t.ownerId, sql`lower(${t.name})`)],
+);
+
+export const revisionObject = pgEnum('revision_object', ['project', 'task', 'note']);
+
+/** Wersja tytułu i treści (opis zadania / projektu, treść notatki) po zmianie. */
+export const revisions = pgTable(
+  'revisions',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    objectType: revisionObject('object_type').notNull(),
+    objectId: uuid('object_id').notNull(),
+    title: text('title').notNull(),
+    content: text('content').notNull(),
+    actorId: uuid('actor_id').references(() => principals.id, { onDelete: 'set null' }),
+    /** Zdarzenie, które utworzyło wersję (null: wersja bazowa sprzed historii). */
+    eventSeq: bigint('event_seq', { mode: 'number' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('revisions_object_idx').on(t.objectType, t.objectId, t.id),
+    index('revisions_event_idx').on(t.eventSeq),
+  ],
+);
+
+export const changeRequestStatus = pgEnum('change_request_status', [
+  'pending',
+  'accepted',
+  'rejected',
+  'failed',
+]);
+export const changeRequestAction = pgEnum('change_request_action', ['create', 'update', 'delete']);
+
+/** Propozycja zmiany agenta w trybie draft: czeka na akceptację człowieka (ADR-011). */
+export const changeRequests = pgTable(
+  'change_requests',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    action: changeRequestAction('action').notNull(),
+    objectType: revisionObject('object_type').notNull(),
+    /** Obiekt zmieniany/usuwany (null przy tworzeniu). */
+    objectId: uuid('object_id'),
+    objectKey: text('object_key'),
+    projectId: uuid('project_id'),
+    /** Wejście jak dla REST (po walidacji). */
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+    /** Wartości zmienianych pól w chwili propozycji (do porównania i wykrycia konfliktu). */
+    base: jsonb('base').$type<Record<string, unknown>>().notNull().default({}),
+    summary: text('summary').notNull(),
+    status: changeRequestStatus('status').notNull().default('pending'),
+    decidedBy: uuid('decided_by').references(() => principals.id, { onDelete: 'set null' }),
+    decidedAt: ts('decided_at'),
+    reason: text('reason'),
+    /** Klucz obiektu po akceptacji (np. utworzone zadanie). */
+    resultKey: text('result_key'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('change_requests_status_idx').on(t.status, t.createdAt),
+    index('change_requests_agent_idx').on(t.agentId, t.createdAt),
+    index('change_requests_object_idx').on(t.objectId),
+  ],
 );

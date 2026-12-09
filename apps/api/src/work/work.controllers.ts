@@ -57,6 +57,7 @@ import { InjectDb } from '../db/db.module';
 import { assertCan } from './access';
 import { AttachmentsService, type UploadedFile as File } from './attachments.service';
 import { KeyPipe, NOTE_KEY, PROJECT_KEY, pref, TASK_KEY } from './common';
+import type { Maybe } from './drafts.service';
 import { NotesService } from './notes.service';
 import { ProjectsService } from './projects.service';
 import { TasksService } from './tasks.service';
@@ -81,7 +82,7 @@ export class ProjectsController {
   create(
     @CurrentActor() u: Actor,
     @Body(new ZodPipe(createProjectSchema)) b: CreateProjectInput,
-  ): Promise<ProjectDto> {
+  ): Promise<Maybe<ProjectDto>> {
     return this.svc.create(u, b);
   }
 
@@ -100,13 +101,13 @@ export class ProjectsController {
     @CurrentActor() u: Actor,
     @Param('key', projectKey) key: string,
     @Body(new ZodPipe(updateProjectSchema)) b: UpdateProjectInput,
-  ): Promise<ProjectDto> {
+  ): Promise<Maybe<ProjectDto>> {
     return this.svc.update(u, key, b);
   }
 
   @Delete(':key')
   @HttpCode(204)
-  remove(@CurrentActor() u: Actor, @Param('key', projectKey) key: string): Promise<void> {
+  remove(@CurrentActor() u: Actor, @Param('key', projectKey) key: string): Promise<Maybe<void>> {
     return this.svc.remove(u, key);
   }
 }
@@ -128,7 +129,7 @@ export class TasksController {
   create(
     @CurrentActor() u: Actor,
     @Body(new ZodPipe(createTaskSchema)) b: CreateTaskInput,
-  ): Promise<TaskDetailDto> {
+  ): Promise<Maybe<TaskDetailDto>> {
     return this.svc.create(u, b);
   }
 
@@ -142,13 +143,13 @@ export class TasksController {
     @CurrentActor() u: Actor,
     @Param('key', taskKey) key: string,
     @Body(new ZodPipe(updateTaskSchema)) b: UpdateTaskInput,
-  ): Promise<TaskDetailDto> {
+  ): Promise<Maybe<TaskDetailDto>> {
     return this.svc.update(u, key, b);
   }
 
   @Delete(':key')
   @HttpCode(204)
-  remove(@CurrentActor() u: Actor, @Param('key', taskKey) key: string): Promise<void> {
+  remove(@CurrentActor() u: Actor, @Param('key', taskKey) key: string): Promise<Maybe<void>> {
     return this.svc.remove(u, key);
   }
 }
@@ -170,7 +171,7 @@ export class NotesController {
   create(
     @CurrentActor() u: Actor,
     @Body(new ZodPipe(createNoteSchema)) b: CreateNoteInput,
-  ): Promise<NoteDto> {
+  ): Promise<Maybe<NoteDto>> {
     return this.svc.create(u, b);
   }
 
@@ -184,13 +185,13 @@ export class NotesController {
     @CurrentActor() u: Actor,
     @Param('key', noteKey) key: string,
     @Body(new ZodPipe(updateNoteSchema)) b: UpdateNoteInput,
-  ): Promise<NoteDto> {
+  ): Promise<Maybe<NoteDto>> {
     return this.svc.update(u, key, b);
   }
 
   @Delete(':key')
   @HttpCode(204)
-  remove(@CurrentActor() u: Actor, @Param('key', noteKey) key: string): Promise<void> {
+  remove(@CurrentActor() u: Actor, @Param('key', noteKey) key: string): Promise<Maybe<void>> {
     return this.svc.remove(u, key);
   }
 }

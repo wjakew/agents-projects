@@ -1,7 +1,7 @@
-import { type Db, notes, principals, projects } from '@ap/db';
+import { changeRequests, comments, type Db, type DbOrTx, notes, principals, projects } from '@ap/db';
 import type { CreateNoteInput, NoteDto, NoteListItemDto, NoteListQuery, UpdateNoteInput } from '@ap/shared';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, ilike, isNull, or, type SQL } from 'drizzle-orm';
+import { and, desc, eq, ilike, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { AuditService } from '../audit/audit.service';
 import type { Actor } from '../common/decorators';
@@ -9,7 +9,10 @@ import { InjectDb } from '../db/db.module';
 import { assertCan, assertCanDelete, assertInScope, inScope, scopeWhere } from './access';
 import { AttachmentsService } from './attachments.service';
 import { asRef, iso, likeEscape, nextNumber, pref } from './common';
+import { DraftsService, isDraft, type Maybe } from './drafts.service';
 import { ProjectsService } from './projects.service';
+import { RevisionsService } from './revisions.service';
+import type { ChangeMeta } from './tasks.service';
 
 const creator = alias(principals, 'creator');
 const updater = alias(principals, 'updater');
@@ -37,10 +40,12 @@ export class NotesService {
     private readonly audit: AuditService,
     private readonly files: AttachmentsService,
     private readonly projectsSvc: ProjectsService,
+    private readonly revisions: RevisionsService,
+    private readonly drafts: DraftsService,
   ) {}
 
-  private select() {
-    return this.db
+  private select(db: DbOrTx = this.db) {
+    return db
       .select({
         id: notes.id,
         key: notes.key,
@@ -50,12 +55,14 @@ export class NotesService {
         createdAt: notes.createdAt,
         updatedAt: notes.updatedAt,
         createdById: notes.createdBy,
+        updatedById: notes.updatedBy,
         projectId: notes.projectId,
         projectKey: projects.key,
         projectName: projects.name,
         leadId: projects.leadId,
         createdBy: pref(creator),
         updatedBy: pref(updater),
+        commentCount: sql<number>`(select count(*) from ${comments} where ${comments.targetType} = 'note' and ${comments.targetId} = ${notes.id} and ${comments.deletedAt} is null)::int`,
       })
       .from(notes)
       .leftJoin(projects, eq(projects.id, notes.projectId))
@@ -96,8 +103,9 @@ export class NotesService {
     }));
   }
 
-  private async row(actor: Actor, key: string) {
-    const [r] = await this.select()
+  /** Notatka widoczna dla aktora (404 poza zakresem). */
+  async row(actor: Actor, key: string, db: DbOrTx = this.db) {
+    const [r] = await this.select(db)
       .where(and(eq(notes.key, key), this.visible()))
       .limit(1);
     if (!r) throw new NotFoundException(`Nie znaleziono notatki ${key}`);
@@ -108,7 +116,13 @@ export class NotesService {
   async get(actor: Actor, key: string): Promise<NoteDto> {
     assertCan(actor, 'notes', 'read');
     const r = await this.row(actor, key);
-    const files = await this.files.listFor('note', [r.id]);
+    const [files, [pending]] = await Promise.all([
+      this.files.listFor('note', [r.id]),
+      this.db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(changeRequests)
+        .where(and(eq(changeRequests.objectId, r.id), eq(changeRequests.status, 'pending'))),
+    ]);
     return {
       id: r.id,
       key: r.key,
@@ -121,21 +135,30 @@ export class NotesService {
       createdAt: iso(r.createdAt),
       updatedAt: iso(r.updatedAt),
       attachments: files.get(r.id) ?? [],
+      comments: r.commentCount,
+      pendingProposals: pending?.n ?? 0,
     };
   }
 
-  async create(user: Actor, input: CreateNoteInput): Promise<NoteDto> {
+  async create(user: Actor, input: CreateNoteInput, meta: ChangeMeta = {}): Promise<Maybe<NoteDto>> {
     assertCan(user, 'notes', 'create');
     if (!input.projectKey && !inScope(user, { projectId: null, leadId: null }))
       throw new ForbiddenException('Agent nie ma dostępu do notatek bez projektu');
+    const project = input.projectKey
+      ? await this.projectsSvc.findForActor(this.db, user, input.projectKey)
+      : null;
+    if (project?.status === 'archived')
+      throw new ConflictException('Projekt jest zarchiwizowany, nie można dodawać notatek');
+    if (isDraft(user))
+      return this.drafts.propose(user, {
+        action: 'create',
+        objectType: 'note',
+        projectId: project?.id ?? null,
+        payload: { ...input },
+        summary: `Nowa notatka „${input.title}”${input.projectKey ? ` w ${input.projectKey}` : ''}`,
+      });
     const key = await this.db.transaction(async (tx) => {
-      let projectId: string | null = null;
-      if (input.projectKey) {
-        const p = await this.projectsSvc.findForActor(tx, user, input.projectKey);
-        if (p.status === 'archived')
-          throw new ConflictException('Projekt jest zarchiwizowany, nie można dodawać notatek');
-        projectId = p.id;
-      }
+      const projectId = project?.id ?? null;
       const k = `N-${await nextNumber(tx, 'note')}`;
       const [n] = await tx
         .insert(notes)
@@ -149,22 +172,49 @@ export class NotesService {
           updatedBy: user.id,
         })
         .returning({ id: notes.id });
-      await this.audit.record(tx, {
+      const seq = await this.audit.record(tx, {
         type: 'note.created',
         actorId: user.id,
         objectType: 'note',
         objectId: n!.id,
         projectId,
-        data: { key: k, title: input.title, projectKey: input.projectKey ?? null },
+        data: { key: k, title: input.title, projectKey: input.projectKey ?? null, ...meta },
+      });
+      await this.revisions.record(tx, {
+        objectType: 'note',
+        objectId: n!.id,
+        title: input.title,
+        content: input.body,
+        actorId: user.id,
+        eventSeq: seq,
       });
       return k;
     });
     return this.get(user, key);
   }
 
-  async update(user: Actor, key: string, input: UpdateNoteInput): Promise<NoteDto> {
+  async update(
+    user: Actor,
+    key: string,
+    input: UpdateNoteInput,
+    meta: ChangeMeta = {},
+  ): Promise<Maybe<NoteDto>> {
     assertCan(user, 'notes', 'update');
     const cur = await this.row(user, key);
+    if (isDraft(user)) {
+      const before: Record<string, unknown> = { title: cur.title, body: cur.body, pinned: cur.pinned };
+      const fields = Object.keys(input).filter((k) => input[k as keyof UpdateNoteInput] !== undefined);
+      return this.drafts.propose(user, {
+        action: 'update',
+        objectType: 'note',
+        objectId: cur.id,
+        objectKey: key,
+        projectId: cur.projectId,
+        payload: Object.fromEntries(fields.map((f) => [f, input[f as keyof UpdateNoteInput]])),
+        base: Object.fromEntries(fields.map((f) => [f, before[f]])),
+        summary: `Zmiana ${key}: ${fields.map((f) => ({ title: 'tytuł', body: 'treść', pinned: 'przypięcie' })[f] ?? f).join(', ')}`,
+      });
+    }
     await this.db.transaction(async (tx) => {
       await tx
         .update(notes)
@@ -176,7 +226,9 @@ export class NotesService {
           updatedAt: new Date(),
         })
         .where(eq(notes.id, cur.id));
-      await this.audit.record(tx, {
+      const titleChanged = input.title !== undefined && input.title !== cur.title;
+      const bodyChanged = input.body !== undefined && input.body !== cur.body;
+      const seq = await this.audit.record(tx, {
         type: 'note.updated',
         actorId: user.id,
         objectType: 'note',
@@ -189,15 +241,37 @@ export class NotesService {
             : {}),
           ...(input.body !== undefined && input.body !== cur.body ? { body: true } : {}),
           ...(input.pinned !== undefined && input.pinned !== cur.pinned ? { pinned: input.pinned } : {}),
+          ...meta,
         },
       });
+      if (titleChanged || bodyChanged)
+        await this.revisions.record(tx, {
+          objectType: 'note',
+          objectId: cur.id,
+          title: input.title ?? cur.title,
+          content: input.body ?? cur.body,
+          actorId: user.id,
+          eventSeq: seq,
+          before: { title: cur.title, content: cur.body, actorId: cur.updatedById, at: cur.updatedAt },
+        });
     });
     return this.get(user, key);
   }
 
-  async remove(user: Actor, key: string): Promise<void> {
+  async remove(user: Actor, key: string, meta: ChangeMeta = {}): Promise<Maybe<void>> {
     const cur = await this.row(user, key);
-    assertCanDelete(user, 'notes', { createdBy: cur.createdById, leadId: cur.leadId });
+    if (meta.revertOf) assertCan(user, 'notes', 'update');
+    else assertCanDelete(user, 'notes', { createdBy: cur.createdById, leadId: cur.leadId });
+    if (isDraft(user))
+      return this.drafts.propose(user, {
+        action: 'delete',
+        objectType: 'note',
+        objectId: cur.id,
+        objectKey: key,
+        projectId: cur.projectId,
+        payload: {},
+        summary: `Usunięcie ${key} „${cur.title}”`,
+      });
     await this.db.transaction(async (tx) => {
       await tx.update(notes).set({ deletedAt: new Date(), deletedBy: user.id }).where(eq(notes.id, cur.id));
       await this.audit.record(tx, {
@@ -206,7 +280,7 @@ export class NotesService {
         objectType: 'note',
         objectId: cur.id,
         projectId: cur.projectId,
-        data: { key, title: cur.title },
+        data: { key, title: cur.title, ...meta },
       });
     });
   }

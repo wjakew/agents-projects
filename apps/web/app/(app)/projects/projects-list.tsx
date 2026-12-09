@@ -229,7 +229,7 @@ export function ProjectsList() {
                         className="flex items-center gap-2 font-semibold"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <span className="grid size-6 place-items-center rounded-[3px] bg-blue text-[11px] text-white">
+                        <span className="grid size-6 place-items-center rounded-[3px] bg-blue text-[11px] text-on-accent">
                           {p.key[0]}
                         </span>
                         {p.key}

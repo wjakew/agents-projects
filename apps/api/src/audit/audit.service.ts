@@ -25,9 +25,14 @@ export const EVENTS_CHANNEL = 'ap_events';
  */
 @Injectable()
 export class AuditService {
-  async record(tx: DbOrTx, e: AuditEvent): Promise<void> {
+  /** Zwraca numer zdarzenia (seq), np. do powiązania z wersją treści. */
+  async record(tx: DbOrTx, e: AuditEvent): Promise<number> {
     await tx.execute(sql`select pg_advisory_xact_lock(${EVENTS_LOCK})`);
-    await tx.insert(events).values({ ...e, projectId: e.projectId ?? null, data: e.data ?? {} });
+    const [r] = await tx
+      .insert(events)
+      .values({ ...e, projectId: e.projectId ?? null, data: e.data ?? {} })
+      .returning({ seq: events.seq });
     await tx.execute(sql`select pg_notify(${EVENTS_CHANNEL}, '')`);
+    return r!.seq;
   }
 }

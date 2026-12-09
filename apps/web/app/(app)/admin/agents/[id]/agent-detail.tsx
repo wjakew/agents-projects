@@ -1,6 +1,13 @@
 'use client';
 
-import type { AgentDto, AgentPermissions, ApiKeyDto, CreatedKeyDto, UpdateAgentInput } from '@ap/shared';
+import type {
+  AgentDto,
+  AgentMode,
+  AgentPermissions,
+  ApiKeyDto,
+  CreatedKeyDto,
+  UpdateAgentInput,
+} from '@ap/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { type FormEvent, useEffect, useState } from 'react';
@@ -30,6 +37,7 @@ import {
   type ScopeState,
   SecretReveal,
   sectionTitle,
+  WriteModeEditor,
 } from '../agent-forms';
 import { AgentUsage } from './agent-usage';
 import { AgentWebhooks } from './agent-webhooks';
@@ -304,6 +312,7 @@ export function AgentDetail({ id }: { id: string }) {
   const [ownerId, setOwnerId] = useState<string | null>(null);
   const [permissions, setPermissions] = useState<AgentPermissions | null>(null);
   const [scope, setScope] = useState<ScopeState | null>(null);
+  const [mode, setMode] = useState<AgentMode>('full');
   const [keyOpen, setKeyOpen] = useState(false);
   const [rotating, setRotating] = useState<ApiKeyDto | null>(null);
   const [ipKey, setIpKey] = useState<ApiKeyDto | null>(null);
@@ -317,6 +326,7 @@ export function AgentDetail({ id }: { id: string }) {
     setOwnerId(a.owner?.id ?? null);
     setPermissions(a.permissions);
     setScope(toScope(a));
+    setMode(a.mode);
   }, [a]);
 
   const done = (msg: string) => {
@@ -352,7 +362,7 @@ export function AgentDetail({ id }: { id: string }) {
   const err = save.error instanceof ApiError ? save.error : null;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.mutate({ name, description, ownerId, permissions, scope });
+    save.mutate({ name, description, ownerId, permissions, scope, mode });
   };
   const suspended = a.status === 'suspended';
 
@@ -449,6 +459,15 @@ export function AgentDetail({ id }: { id: string }) {
           <PermissionMatrix value={permissions} onChange={setPermissions} />
         </div>
         <ScopeEditor value={scope} onChange={setScope} error={err?.fieldErrors['scope.leadId']} />
+        <WriteModeEditor value={mode} onChange={setMode} />
+        {a.pendingProposals ? (
+          <Alert tone="amber">
+            Oczekujące propozycje tego agenta: {a.pendingProposals}.{' '}
+            <Link href="/proposals" className="font-medium text-blue hover:underline">
+              Przejrzyj
+            </Link>
+          </Alert>
+        ) : null}
         <Button variant="primary" type="submit" busy={save.isPending && !save.variables?.status}>
           Zapisz zmiany
         </Button>

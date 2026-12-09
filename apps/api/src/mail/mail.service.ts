@@ -65,6 +65,33 @@ export class MailService {
     });
   }
 
+  /** Zbiorczy e-mail o nieprzeczytanych powiadomieniach. */
+  async sendNotificationDigest(
+    to: string,
+    items: { line: string; excerpt: string; href: string }[],
+    link: string,
+  ) {
+    const subject =
+      items.length === 1 ? items[0]!.line : `${items.length} nowe powiadomienia w Agents Project`;
+    await this.send({
+      to,
+      subject: subject.slice(0, 150),
+      text: `${items.map((i) => `• ${i.line}${i.excerpt ? `\n  „${i.excerpt}”` : ''}\n  ${i.href}`).join('\n')}\n\nWyłącz e-maile w aplikacji: ${link}`,
+      html: layout(
+        items.length === 1 ? 'Nowe powiadomienie' : `Nowe powiadomienia (${items.length})`,
+        items
+          .map(
+            (i) =>
+              `<a href="${esc(i.href)}" style="color:#0c66e4;text-decoration:none">${esc(i.line)}</a>${i.excerpt ? `<br><span style="color:#626f86">„${esc(i.excerpt)}”</span>` : ''}`,
+          )
+          .join('<br><br>') +
+          '<br><br><span style="color:#626f86">E-maile wyłączysz w menu powiadomień.</span>',
+        'Otwórz aplikację',
+        link,
+      ),
+    });
+  }
+
   async sendPasswordReset(to: string, link: string) {
     if (this.cfg.NODE_ENV === 'development') this.log.log(`Reset hasła dla ${to}: ${link}`);
     await this.send({

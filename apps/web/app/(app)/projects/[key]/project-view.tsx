@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Board } from '@/components/board';
+import { HistoryButton } from '@/components/history';
 import { Alert, Button, EmptyState, FilterInput, Input, Lozenge, Spinner } from '@/components/ui';
 import {
   Attachments,
@@ -200,7 +201,10 @@ function SettingsTab({ p }: { p: ProjectDto }) {
             </Button>
           ) : null}
         </div>
-        <SectionLabel>Opis</SectionLabel>
+        <div className="flex items-end justify-between">
+          <SectionLabel>Opis</SectionLabel>
+          <HistoryButton type="project" objectKey={p.key} />
+        </div>
         <MdField
           key={p.updatedAt}
           value={p.description}

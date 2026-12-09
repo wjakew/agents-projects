@@ -51,6 +51,22 @@ export function fmtSize(b: number) {
   return `${(b / 1024 ** 2).toFixed(1)} MB`;
 }
 
+const today = () => new Date().toLocaleDateString('sv-SE');
+/** Termin z wyróżnieniem po terminie (kolor i tekst, nie tylko kolor). */
+export function DueDate({ date, done, short }: { date: string; done?: boolean; short?: boolean }) {
+  const overdue = !done && date < today();
+  const label = short ? date.slice(5).split('-').reverse().join('.') : fmtDate(date);
+  return (
+    <span
+      className={cx('whitespace-nowrap', overdue && 'rounded-[3px] bg-redbg px-1 font-medium text-red')}
+      title={overdue ? `Po terminie: ${fmtDate(date)}` : `Termin: ${fmtDate(date)}`}
+    >
+      {label}
+      {overdue ? <span className="sr-only"> (po terminie)</span> : null}
+    </span>
+  );
+}
+
 // ---------- Status, priorytet, osoby ----------
 
 const STATUS_TONE = { todo: 'grey', in_progress: 'blue', in_review: 'amber', done: 'green' } as const;

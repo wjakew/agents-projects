@@ -15,10 +15,10 @@ const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).jo
 
 type Variant = 'primary' | 'default' | 'subtle' | 'danger';
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-blue text-white hover:brightness-110',
+  primary: 'bg-blue text-on-accent hover:brightness-110',
   default: 'bg-soft hover:bg-hover',
   subtle: 'bg-transparent hover:bg-hover',
-  danger: 'bg-red text-white hover:brightness-110',
+  danger: 'bg-red text-on-accent hover:brightness-110',
 };
 
 export const Button = forwardRef<
@@ -143,8 +143,15 @@ export function Avatar({ name, color, size = 28 }: { name: string; color: string
   return (
     <span
       title={name}
-      className="inline-grid shrink-0 place-items-center rounded-full font-semibold text-white"
-      style={{ width: size, height: size, background: color, fontSize: size * 0.4 }}
+      className="inline-grid shrink-0 place-items-center rounded-full font-semibold"
+      style={{
+        width: size,
+        height: size,
+        background: color,
+        // Kolory z tokenów motywu (np. agent) mają własny kolor tekstu; kolory awatarów są ciemne.
+        color: color.startsWith('var(') ? 'var(--on-accent)' : '#fff',
+        fontSize: size * 0.4,
+      }}
     >
       {initials(name)}
     </span>
@@ -175,12 +182,14 @@ export function Modal({
   title,
   children,
   footer,
+  wide,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   title: string;
   children: ReactNode;
   footer: ReactNode;
+  wide?: boolean;
 }) {
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
@@ -188,7 +197,10 @@ export function Modal({
         <D.Overlay className="fixed inset-0 z-30 bg-[rgba(9,30,66,.45)]" />
         <D.Content
           aria-describedby={undefined}
-          className="fixed top-1/2 left-1/2 z-40 max-h-[90vh] w-[min(560px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-md bg-bg shadow-[0_8px_24px_rgba(9,30,66,.3)]"
+          className={cx(
+            'fixed top-1/2 left-1/2 z-40 max-h-[90vh] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-md bg-bg shadow-[0_8px_24px_rgba(9,30,66,.3)]',
+            wide ? 'w-[min(960px,calc(100%-32px))]' : 'w-[min(560px,calc(100%-32px))]',
+          )}
         >
           <D.Title className="px-5 pt-5 pb-1 text-xl font-semibold">{title}</D.Title>
           <div className="px-5 py-2">{children}</div>

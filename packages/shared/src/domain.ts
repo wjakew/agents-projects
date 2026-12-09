@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { type LabelDto, labelNameSchema } from './collab';
 
 // ---------- Słowniki ----------
 
@@ -16,6 +17,12 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
   low: 'Niski',
   medium: 'Średni',
   high: 'Wysoki',
+};
+export const DUE_FILTERS = ['overdue', 'week', 'none'] as const;
+export const DUE_FILTER_LABELS: Record<(typeof DUE_FILTERS)[number], string> = {
+  overdue: 'Po terminie',
+  week: 'W ciągu 7 dni',
+  none: 'Bez terminu',
 };
 export const PROJECT_STATUSES = ['active', 'archived'] as const;
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
@@ -48,6 +55,16 @@ export const projectKeySchema = z
   .toUpperCase()
   .regex(/^[A-Z][A-Z0-9]{1,9}$/, 'Klucz: 2–10 znaków, litery A–Z i cyfry, na początku litera');
 
+const taskKeySchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z][A-Z0-9]{0,9}-\d{1,9}$/, 'Nieprawidłowy klucz zadania');
+const labelsSchema = z
+  .array(labelNameSchema)
+  .max(10, 'Najwyżej 10 etykiet')
+  .transform((a) => [...new Map(a.map((x) => [x.toLowerCase(), x])).values()]);
+
 const nonEmpty = <T extends object>(v: T) => Object.values(v).some((x) => x !== undefined);
 
 export const createProjectSchema = z.object({
@@ -75,6 +92,10 @@ export const createTaskSchema = z.object({
   priority: z.enum(TASK_PRIORITIES).default('medium'),
   assigneeId: uuid.nullable().optional(),
   dueDate: isoDate.nullable().optional(),
+  /** Nazwy etykiet; brakujące etykiety powstają automatycznie. */
+  labels: labelsSchema.optional(),
+  /** Zadanie nadrzędne: podzadanie trafia do tego samego projektu. */
+  parentKey: taskKeySchema.nullable().optional(),
 });
 export const updateTaskSchema = z
   .object({
@@ -85,6 +106,8 @@ export const updateTaskSchema = z
     assigneeId: uuid.nullable().optional(),
     dueDate: isoDate.nullable().optional(),
     position: z.number().finite().optional(),
+    labels: labelsSchema.optional(),
+    parentKey: taskKeySchema.nullable().optional(),
   })
   .refine(nonEmpty, { error: 'Brak zmian do zapisania' });
 export const taskListQuerySchema = z.object({
@@ -94,6 +117,12 @@ export const taskListQuerySchema = z.object({
   assignee: z.string().trim().max(40).optional(),
   status: z.enum(TASK_STATUSES).optional(),
   q: z.string().trim().max(200).optional(),
+  /** Nazwa etykiety. */
+  label: z.string().trim().max(30).optional(),
+  /** Termin: po terminie, w ciągu 7 dni albo bez terminu. */
+  due: z.enum(DUE_FILTERS, { error: 'Nieprawidłowy filtr terminu' }).optional(),
+  /** Zadanie nadrzędne: tylko jego podzadania. */
+  parent: taskKeySchema.optional(),
 });
 
 export const createNoteSchema = z.object({
@@ -177,9 +206,17 @@ export interface TaskDto {
   createdAt: string;
   updatedAt: string;
   attachmentCount: number;
+  labels: LabelDto[];
+  parent: { key: string; title: string } | null;
+  /** Podzadania: wszystkie i ukończone. */
+  subtasks: { total: number; done: number };
+  comments: number;
 }
 export interface TaskDetailDto extends TaskDto {
   description: string;
+  subtaskList: TaskDto[];
+  /** Oczekujące propozycje agentów dotyczące tego zadania. */
+  pendingProposals: number;
   /** Lider projektu: może usuwać zadania w projekcie. */
   projectLeadId: string | null;
   updatedBy: PrincipalRef | null;
@@ -197,6 +234,8 @@ export interface NoteDto {
   createdAt: string;
   updatedAt: string;
   attachments: AttachmentDto[];
+  comments: number;
+  pendingProposals: number;
 }
 export interface NoteListItemDto {
   id: string;

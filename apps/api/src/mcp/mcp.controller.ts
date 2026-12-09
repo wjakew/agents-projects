@@ -12,6 +12,9 @@ import {
 import type { Response } from 'express';
 import { AgentsService } from '../agents/agents.service';
 import { UsageService } from '../agents/usage.service';
+import { CommentsService } from '../collab/comments.service';
+import { ProposalsService } from '../collab/proposals.service';
+import { SearchService } from '../collab/search.service';
 import { type Actor, AgentAllowed, type AuthedRequest, CurrentActor } from '../common/decorators';
 import { keyTracker, perKey } from '../common/throttle';
 import { type AppConfig, CONFIG } from '../config';
@@ -19,7 +22,9 @@ import { EventsService } from '../events/events.service';
 import { RedisService } from '../redis/redis.service';
 import { RedisThrottlerStorage } from '../redis/throttler-storage';
 import { AttachmentsService } from '../work/attachments.service';
+import { LabelsService } from '../work/labels.service';
 import { NotesService } from '../work/notes.service';
+import { NotificationsService } from '../work/notifications.service';
 import { ProjectsService } from '../work/projects.service';
 import { TasksService } from '../work/tasks.service';
 import { buildMcpServer } from './mcp-server';
@@ -46,6 +51,11 @@ export class McpController {
     private readonly events: EventsService,
     private readonly principals: PrincipalsService,
     private readonly usage: UsageService,
+    private readonly comments: CommentsService,
+    private readonly search: SearchService,
+    private readonly notifications: NotificationsService,
+    private readonly labels: LabelsService,
+    private readonly proposals: ProposalsService,
   ) {
     this.limiter = new RedisThrottlerStorage(redis);
   }
@@ -58,6 +68,11 @@ export class McpController {
       agents: this.agents,
       projects: this.projects,
       tasks: this.tasks,
+      comments: this.comments,
+      search: this.search,
+      notifications: this.notifications,
+      labels: this.labels,
+      proposals: this.proposals,
       notes: this.notes,
       attachments: this.attachments,
       events: this.events,

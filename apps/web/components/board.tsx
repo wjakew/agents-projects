@@ -30,9 +30,10 @@ import { CSS } from '@dnd-kit/utilities';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { keys, type TaskFilters, useUpdateTask } from '@/lib/queries';
+import { LabelList } from './labels';
 import { useOpenTask, useTaskUi } from './task-ui';
 import { cx, Lozenge } from './ui';
-import { PersonAvatar, PriorityIcon, useCanWrite } from './work';
+import { DueDate, PersonAvatar, PriorityIcon, useCanWrite } from './work';
 
 type Cols = Record<TaskStatus, TaskDto[]>;
 const group = (list: TaskDto[]): Cols => {
@@ -49,17 +50,30 @@ function Card({ t, overlay }: { t: TaskDto; overlay?: boolean }) {
         overlay ? 'rotate-2 cursor-grabbing shadow-lg' : 'cursor-pointer hover:bg-soft',
       )}
     >
-      <p className="mb-2.5 break-words">{t.title}</p>
-      <div className="flex items-center gap-1.5 text-xs text-sub">
+      <p className="mb-2 break-words">{t.title}</p>
+      {t.labels.length ? (
+        <div className="mb-2">
+          <LabelList labels={t.labels} />
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-1.5 text-xs text-sub">
         <PriorityIcon p={t.priority} />
         <span className={cx('font-medium whitespace-nowrap', t.status === 'done' && 'line-through')}>
           {t.key}
         </span>
         {t.createdBy?.kind === 'agent' ? <Lozenge tone="agent">Agent</Lozenge> : null}
         {t.attachmentCount ? <span title="Załączniki">📎{t.attachmentCount}</span> : null}
-        {t.dueDate ? (
-          <span className="whitespace-nowrap">{t.dueDate.slice(5).split('-').reverse().join('.')}</span>
+        {t.subtasks.total ? (
+          <span title="Podzadania gotowe / wszystkie" className="whitespace-nowrap">
+            ☑ {t.subtasks.done}/{t.subtasks.total}
+          </span>
         ) : null}
+        {t.comments ? (
+          <span title="Komentarze" className="whitespace-nowrap">
+            💬 {t.comments}
+          </span>
+        ) : null}
+        {t.dueDate ? <DueDate date={t.dueDate} done={t.status === 'done'} short /> : null}
         <span className="flex-1" />
         <PersonAvatar p={t.assignee} size={24} />
       </div>
@@ -77,17 +91,25 @@ function SortableCard({ t, onOpen, disabled }: { t: TaskDto; onOpen: () => void;
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cx('mb-2 list-none', isDragging && 'opacity-40')}
-      {...attributes}
-      {...listeners}
-      aria-roledescription="karta zadania"
-      aria-label={`${t.key}: ${t.title}`}
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        listeners?.onKeyDown?.(e);
-        if (e.key === 'Enter' && !e.defaultPrevented) onOpen();
-      }}
     >
-      <Card t={t} />
+      {/* Rola przycisku na elemencie wewnątrz <li>: lista zawiera wyłącznie elementy listy (WCAG 1.3.1). */}
+      {/* biome-ignore lint/a11y/useSemanticElements: karta przeciągana przez dnd-kit, <button> nie może zawierać układu karty */}
+      <div
+        {...attributes}
+        role="button"
+        tabIndex={attributes.tabIndex}
+        {...listeners}
+        aria-roledescription="karta zadania"
+        aria-label={`${t.key}: ${t.title}`}
+        onClick={onOpen}
+        onKeyDown={(e) => {
+          listeners?.onKeyDown?.(e);
+          if (e.key === 'Enter' && !e.defaultPrevented) onOpen();
+        }}
+        className="rounded outline-offset-2"
+      >
+        <Card t={t} />
+      </div>
     </li>
   );
 }

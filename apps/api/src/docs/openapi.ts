@@ -1,12 +1,17 @@
 import {
   AGENT_ACTIONS,
   AGENT_RESOURCES,
+  createCommentSchema,
   createNoteSchema,
   createProjectSchema,
   createTaskSchema,
   createWebhookSchema,
+  DUE_FILTERS,
   FEED_EVENT_TYPES,
+  LABEL_COLORS,
   MAX_ATTACHMENT_BYTES,
+  markNotificationsSchema,
+  NOTIFICATION_TYPES,
   TASK_PRIORITIES,
   TASK_STATUSES,
   updateNoteSchema,
@@ -100,6 +105,10 @@ const schemas: Record<string, Json> = {
     createdAt: dateTime,
     updatedAt: dateTime,
     attachmentCount: { type: 'integer' },
+    labels: arr(ref('Label')),
+    parent: nullable(obj({ key: str(), title: str() })),
+    subtasks: obj({ total: { type: 'integer' }, done: { type: 'integer' } }),
+    comments: { type: 'integer', description: 'Liczba komentarzy' },
   }),
   TaskDetail: {
     allOf: [
@@ -109,6 +118,8 @@ const schemas: Record<string, Json> = {
         projectLeadId: nullable(str(undefined, { format: 'uuid' })),
         updatedBy: nullable(ref('PrincipalRef')),
         attachments: arr(ref('Attachment')),
+        subtaskList: arr(ref('Task')),
+        pendingProposals: { type: 'integer', description: 'Oczekujące propozycje agentów (tryb draft)' },
       }),
     ],
   },
@@ -134,6 +145,74 @@ const schemas: Record<string, Json> = {
     createdAt: dateTime,
     updatedAt: dateTime,
     attachments: arr(ref('Attachment')),
+    comments: { type: 'integer' },
+    pendingProposals: { type: 'integer' },
+  }),
+  Label: obj({
+    id: str(undefined, { format: 'uuid' }),
+    name: str(undefined, { examples: ['release'] }),
+    color: str(undefined, { enum: [...LABEL_COLORS] }),
+  }),
+  LabelWithCount: { allOf: [ref('Label'), obj({ tasks: { type: 'integer' } })] },
+  Comment: obj({
+    id: str(undefined, { format: 'uuid' }),
+    body: str('Markdown'),
+    author: nullable(ref('PrincipalRef')),
+    mentions: arr(ref('PrincipalRef')),
+    createdAt: dateTime,
+    editedAt: nullable(dateTime),
+  }),
+  CreateComment: input(createCommentSchema),
+  Notification: obj({
+    id: str(undefined, { format: 'uuid' }),
+    type: str(undefined, { enum: [...NOTIFICATION_TYPES] }),
+    actor: nullable(ref('PrincipalRef')),
+    objectType: str('task, note, project albo proposal'),
+    objectKey: nullable(str()),
+    title: str(),
+    excerpt: str(),
+    createdAt: dateTime,
+    readAt: nullable(dateTime),
+  }),
+  NotificationPage: obj({ items: arr(ref('Notification')), unread: { type: 'integer' } }),
+  MarkNotifications: input(markNotificationsSchema),
+  SearchResult: obj({
+    type: str(undefined, { enum: ['task', 'note', 'project'] }),
+    key: str(),
+    title: str(),
+    subtitle: str(),
+    project: nullable(ref('ProjectRef')),
+  }),
+  Revision: obj({
+    id: { type: 'integer' },
+    title: str(),
+    content: str('Markdown'),
+    actor: nullable(ref('PrincipalRef')),
+    createdAt: dateTime,
+    eventSeq: nullable({ type: 'integer' }),
+    current: { type: 'boolean' },
+  }),
+  ChangeRequest: obj({
+    id: str(undefined, { format: 'uuid' }),
+    agent: ref('PrincipalRef'),
+    action: str(undefined, { enum: ['create', 'update', 'delete'] }),
+    objectType: str(undefined, { enum: ['project', 'task', 'note'] }),
+    objectKey: nullable(str()),
+    project: nullable(ref('ProjectRef')),
+    summary: str(),
+    changes: arr(obj({ field: str(), label: str(), before: nullable(str()), after: nullable(str()) })),
+    status: str(undefined, { enum: ['pending', 'accepted', 'rejected', 'failed'] }),
+    stale: { type: 'boolean', description: 'Obiekt zmienił się od czasu propozycji' },
+    decidedBy: nullable(ref('PrincipalRef')),
+    decidedAt: nullable(dateTime),
+    reason: nullable(str()),
+    resultKey: nullable(str('Klucz utworzonego obiektu po akceptacji')),
+    createdAt: dateTime,
+  }),
+  Proposed: obj({
+    proposed: { type: 'boolean', const: true },
+    changeRequest: ref('ChangeRequest'),
+    message: str(),
   }),
   Event: obj({
     seq: { type: 'integer', description: 'Rosnący numer zdarzenia: kursor' },
@@ -167,6 +246,9 @@ const schemas: Record<string, Json> = {
         projects: arr(ref('ProjectRef')),
         lead: nullable(ref('PrincipalRef')),
         standalone: { type: 'boolean', description: 'Dostęp do zadań i notatek bez projektu' },
+      }),
+      mode: str('full: zapis od razu; draft: zmiany jako propozycje do akceptacji', {
+        enum: ['full', 'draft'],
       }),
       key: obj({ prefix: str(), expiresAt: nullable(dateTime) }),
     },
@@ -234,6 +316,13 @@ const errors = {
 const ok = (schema: Json, description = 'OK', status = '200') => ({
   [status]: { description, content: { 'application/json': { schema } } },
 });
+/** Agent w trybie draft: zapis staje się propozycją do akceptacji (202). */
+const proposed = {
+  '202': {
+    description: 'Agent w trybie draft: propozycja czeka na akceptację człowieka',
+    content: { 'application/json': { schema: ref('Proposed') } },
+  },
+};
 const body = (name: string) => ({ required: true, content: { 'application/json': { schema: ref(name) } } });
 const keyParam = (name: string, example: string) => ({
   name,
@@ -271,6 +360,8 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
         '- Zmiany zrobione przez ludzi: webhooki (`POST /webhooks`), strumień `GET /stream` (SSE)',
         '  albo odpytywanie `GET /events?after=<kursor>`.',
         '- Serwer MCP (Streamable HTTP): `POST /api/v1/mcp` z tym samym kluczem; narzędzia odpowiadają uprawnieniom.',
+        '- Komentarze z @wzmiankami (`@Imię Nazwisko`) i powiadomienia: `GET /notifications`.',
+        '- Tryb draft: zapisy agenta w tym trybie zwracają **202** z propozycją (`proposed: true`), którą akceptuje człowiek.',
         '- Ponowienia: nagłówek `Idempotency-Key` przy POST/PATCH/DELETE (24 h, per agent).',
         `- Limity per klucz: ${limits.read} żądań i ${limits.write} zapisów na minutę (429 po przekroczeniu).`,
         '- Błędy: `application/problem+json` (RFC 9457), komunikaty po polsku.',
@@ -287,6 +378,11 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
       { name: 'Zdarzenia' },
       { name: 'Osoby' },
       { name: 'Webhooki' },
+      { name: 'Komentarze' },
+      { name: 'Powiadomienia' },
+      { name: 'Wyszukiwanie' },
+      { name: 'Historia' },
+      { name: 'Propozycje' },
     ],
     components: {
       securitySchemes: {
@@ -328,7 +424,12 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
           description: `${scope('projects.create')}. Agent z listą projektów dostaje dostęp do założonego projektu; agent z zakresem lidera zakłada projekty temu liderowi.`,
           parameters: [idem],
           requestBody: body('CreateProject'),
-          responses: { ...ok(ref('Project'), 'Utworzono', '201'), ...errors, '409': problem('Klucz zajęty') },
+          responses: {
+            ...proposed,
+            ...ok(ref('Project'), 'Utworzono', '201'),
+            ...errors,
+            '409': problem('Klucz zajęty'),
+          },
         }),
       },
       '/projects/{key}': {
@@ -343,13 +444,13 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
           description: scope('projects.update'),
           parameters: [idem],
           requestBody: body('UpdateProject'),
-          responses: { ...ok(ref('Project')), ...errors },
+          responses: { ...proposed, ...ok(ref('Project')), ...errors },
         }),
         delete: op('Przenieś projekt do kosza (30 dni)', {
           tags: ['Projekty'],
           description: scope('projects.delete'),
           parameters: [idem],
-          responses: { '204': { description: 'Przeniesiono do kosza' }, ...errors },
+          responses: { ...proposed, '204': { description: 'Przeniesiono do kosza' }, ...errors },
         }),
       },
       '/projects/{key}/attachments': {
@@ -369,6 +470,12 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
             q('assignee', 'UUID osoby, `me` albo `none`'),
             q('status', 'Status', { type: 'string', enum: [...TASK_STATUSES] }),
             q('q', 'Szukaj w tytule i kluczu'),
+            q('label', 'Nazwa etykiety'),
+            q('due', 'Termin: po terminie, w ciągu 7 dni albo bez terminu', {
+              type: 'string',
+              enum: [...DUE_FILTERS],
+            }),
+            q('parent', 'Klucz zadania: tylko jego podzadania'),
           ],
           responses: { ...ok(arr(ref('Task'))), ...errors },
         }),
@@ -377,7 +484,7 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
           description: scope('tasks.create'),
           parameters: [idem],
           requestBody: body('CreateTask'),
-          responses: { ...ok(ref('TaskDetail'), 'Utworzono', '201'), ...errors },
+          responses: { ...proposed, ...ok(ref('TaskDetail'), 'Utworzono', '201'), ...errors },
         }),
       },
       '/tasks/{key}': {
@@ -392,13 +499,13 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
           description: scope('tasks.update'),
           parameters: [idem],
           requestBody: body('UpdateTask'),
-          responses: { ...ok(ref('TaskDetail')), ...errors },
+          responses: { ...proposed, ...ok(ref('TaskDetail')), ...errors },
         }),
         delete: op('Przenieś zadanie do kosza (30 dni)', {
           tags: ['Zadania'],
           description: scope('tasks.delete'),
           parameters: [idem],
-          responses: { '204': { description: 'Przeniesiono do kosza' }, ...errors },
+          responses: { ...proposed, '204': { description: 'Przeniesiono do kosza' }, ...errors },
         }),
       },
       '/notes': {
@@ -413,7 +520,7 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
           description: scope('notes.create'),
           parameters: [idem],
           requestBody: body('CreateNote'),
-          responses: { ...ok(ref('Note'), 'Utworzono', '201'), ...errors },
+          responses: { ...proposed, ...ok(ref('Note'), 'Utworzono', '201'), ...errors },
         }),
       },
       '/notes/{key}': {
@@ -428,13 +535,13 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
           description: scope('notes.update'),
           parameters: [idem],
           requestBody: body('UpdateNote'),
-          responses: { ...ok(ref('Note')), ...errors },
+          responses: { ...proposed, ...ok(ref('Note')), ...errors },
         }),
         delete: op('Przenieś notatkę do kosza (30 dni)', {
           tags: ['Notatki'],
           description: scope('notes.delete'),
           parameters: [idem],
-          responses: { '204': { description: 'Przeniesiono do kosza' }, ...errors },
+          responses: { ...proposed, '204': { description: 'Przeniesiono do kosza' }, ...errors },
         }),
       },
       '/attachments': {
@@ -572,6 +679,140 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
         post: op('Ponów dostarczenie', {
           tags: ['Webhooki'],
           responses: { ...ok(ref('WebhookDelivery'), 'Zakolejkowano', '201'), ...errors },
+        }),
+      },
+      '/tasks/{key}/comments': {
+        parameters: [keyParam('key', 'WEB-12')],
+        get: op('Komentarze pod zadaniem', {
+          tags: ['Komentarze'],
+          description: scope('tasks.read'),
+          responses: { ...ok(arr(ref('Comment'))), ...errors },
+        }),
+        post: op('Dodaj komentarz pod zadaniem', {
+          tags: ['Komentarze'],
+          description: `${scope('tasks.update')}. Wzmianka: \`@Imię Nazwisko\` (jak w GET /principals) wysyła powiadomienie. Komentarze nie przechodzą przez tryb draft.`,
+          parameters: [idem],
+          requestBody: body('CreateComment'),
+          responses: { ...ok(ref('Comment'), 'Dodano', '201'), ...errors },
+        }),
+      },
+      '/notes/{key}/comments': {
+        parameters: [keyParam('key', 'N-8')],
+        get: op('Komentarze pod notatką', {
+          tags: ['Komentarze'],
+          description: scope('notes.read'),
+          responses: { ...ok(arr(ref('Comment'))), ...errors },
+        }),
+        post: op('Dodaj komentarz pod notatką', {
+          tags: ['Komentarze'],
+          description: scope('notes.update'),
+          parameters: [idem],
+          requestBody: body('CreateComment'),
+          responses: { ...ok(ref('Comment'), 'Dodano', '201'), ...errors },
+        }),
+      },
+      '/comments/{id}': {
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        patch: op('Edytuj własny komentarz', {
+          tags: ['Komentarze'],
+          requestBody: body('CreateComment'),
+          responses: { ...ok(ref('Comment')), ...errors },
+        }),
+        delete: op('Usuń własny komentarz', {
+          tags: ['Komentarze'],
+          responses: { '204': { description: 'Usunięto' }, ...errors },
+        }),
+      },
+      '/notifications': {
+        get: op('Moje powiadomienia', {
+          tags: ['Powiadomienia'],
+          description:
+            'Wzmianki, przypisania, komentarze pod moimi zadaniami i decyzje o moich propozycjach.',
+          parameters: [
+            q('unread', '`true`: tylko nieprzeczytane', { type: 'string', enum: ['true', 'false'] }),
+            q('limit', '1–100, domyślnie 30', { type: 'integer', minimum: 1, maximum: 100 }),
+          ],
+          responses: { ...ok(ref('NotificationPage')), ...errors },
+        }),
+      },
+      '/notifications/read': {
+        post: op('Oznacz jako przeczytane', {
+          tags: ['Powiadomienia'],
+          requestBody: body('MarkNotifications'),
+          responses: { ...ok(obj({ unread: { type: 'integer' } })), ...errors },
+        }),
+      },
+      '/search': {
+        get: op('Szukaj w zadaniach, notatkach i projektach', {
+          tags: ['Wyszukiwanie'],
+          description:
+            'Pełnotekstowo po tytułach i treści (prefiksy słów), z tolerancją literówek w tytułach. Tylko obiekty w zakresie.',
+          parameters: [
+            { ...q('q', 'Fraza'), required: true },
+            q('limit', '1–50, domyślnie 20', { type: 'integer', minimum: 1, maximum: 50 }),
+          ],
+          responses: { ...ok(arr(ref('SearchResult'))), ...errors },
+        }),
+      },
+      '/labels': {
+        get: op('Etykiety zadań', {
+          tags: ['Zadania'],
+          description: `${scope('tasks.read')}. Nowe etykiety powstają przy create/update zadania (pole labels).`,
+          responses: { ...ok(arr(ref('LabelWithCount'))), ...errors },
+        }),
+      },
+      ...Object.fromEntries(
+        (
+          [
+            ['tasks', 'WEB-12', 'opisu zadania'],
+            ['notes', 'N-8', 'treści notatki'],
+            ['projects', 'WEB', 'opisu projektu'],
+          ] as const
+        ).flatMap(([type, example, what]) => [
+          [
+            `/${type}/{key}/revisions`,
+            {
+              parameters: [keyParam('key', example)],
+              get: op(`Historia wersji ${what}`, {
+                tags: ['Historia'],
+                description: `${scope(`${type}.read`)}. Od najnowszej; pierwsza to stan bieżący.`,
+                responses: { ...ok(arr(ref('Revision'))), ...errors },
+              }),
+            },
+          ],
+          [
+            `/${type}/{key}/revisions/{id}/restore`,
+            {
+              parameters: [
+                keyParam('key', example),
+                { name: 'id', in: 'path', required: true, schema: { type: 'integer' } },
+              ],
+              post: op('Przywróć wersję', {
+                tags: ['Historia'],
+                description: `${scope(`${type}.update`)}. Zwykła edycja: tworzy nową wersję i zdarzenie.`,
+                responses: { ...proposed, ...ok({}), ...errors },
+              }),
+            },
+          ],
+        ]),
+      ),
+      '/proposals': {
+        get: op('Moje propozycje (tryb draft)', {
+          tags: ['Propozycje'],
+          parameters: [
+            q('status', 'Domyślnie pending', {
+              type: 'string',
+              enum: ['pending', 'accepted', 'rejected', 'failed', 'all'],
+            }),
+          ],
+          responses: { ...ok(arr(ref('ChangeRequest'))), ...errors },
+        }),
+      },
+      '/proposals/{id}': {
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        get: op('Propozycja', {
+          tags: ['Propozycje'],
+          responses: { ...ok(ref('ChangeRequest')), ...errors },
         }),
       },
       '/principals': {

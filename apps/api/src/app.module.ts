@@ -6,10 +6,12 @@ import { UsageMiddleware } from './agents/usage.service';
 import { AuditService } from './audit/audit.service';
 import { AuthModule } from './auth/auth.module';
 import { AuthGuard, RolesGuard } from './auth/guards';
+import { CollabModule } from './collab/collab.module';
 import { Public } from './common/decorators';
 import { IdempotencyInterceptor } from './common/idempotency.interceptor';
 import { OriginMiddleware } from './common/origin.middleware';
 import { ProblemFilter } from './common/problem.filter';
+import { ProposedInterceptor } from './common/proposed.interceptor';
 import { throttlerOptions } from './common/throttle';
 import { type AppConfig, CONFIG } from './config';
 import { DbModule } from './db/db.module';
@@ -53,6 +55,7 @@ class CommonModule {}
     InvitationsModule,
     WorkModule,
     McpModule,
+    CollabModule,
     WorkerModule,
   ],
   controllers: [HealthController, DocsController],
@@ -61,6 +64,8 @@ class CommonModule {}
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    // Kolejność ma znaczenie: ProposedInterceptor jest zewnętrzny wobec idempotencji.
+    { provide: APP_INTERCEPTOR, useClass: ProposedInterceptor },
     { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
   ],
 })

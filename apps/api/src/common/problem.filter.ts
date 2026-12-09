@@ -1,5 +1,6 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, Logger } from '@nestjs/common';
 import type { Response } from 'express';
+import { ProposedResponse } from './proposed.interceptor';
 
 const TITLES: Record<number, string> = {
   400: 'Nieprawidłowe żądanie',
@@ -21,6 +22,11 @@ export class ProblemFilter implements ExceptionFilter {
 
   catch(err: unknown, host: ArgumentsHost) {
     const res = host.switchToHttp().getResponse<Response>();
+    // Zapis agenta w trybie draft: 202 z propozycją, to nie jest błąd.
+    if (err instanceof ProposedResponse) {
+      res.status(202).json(err.getResponse());
+      return;
+    }
     let status = 500;
     let body: Record<string, unknown> = {};
     if (err instanceof HttpException) {

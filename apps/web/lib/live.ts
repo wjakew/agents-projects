@@ -37,6 +37,12 @@ export function useLiveUpdates(meId: string): LiveState {
       pending.add('events');
       if (e.actor?.kind === 'agent') pending.add('agents');
       if (e.actor?.id !== meId) for (const k of AFFECTS[e.objectType] ?? []) pending.add(k);
+      if (e.type.startsWith('comment.')) pending.add('comments');
+      if (e.type.startsWith('proposal.')) pending.add('proposals');
+      if (e.objectType === 'task') pending.add('labels');
+      // Wzmianki, przypisania i propozycje mogą tworzyć powiadomienia dla mnie.
+      if (/^(comment\.|task\.assigned|task\.created|proposal\.)/.test(e.type)) pending.add('notifications');
+      pending.add('revisions');
       // Seria zmian (np. przeniesienie kilku kart) = jedno odświeżenie.
       timer ??= window.setTimeout(flush, 150);
     });

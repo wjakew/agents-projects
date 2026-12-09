@@ -2,15 +2,18 @@ import {
   type AgentAction,
   type AgentResource,
   ATTACHMENT_OWNERS,
+  createCommentSchema,
   createNoteSchema,
   createProjectSchema,
   createTaskSchema,
   eventListQuerySchema,
   FEED_EVENT_TYPES,
   MAX_ATTACHMENT_BYTES,
+  markNotificationsSchema,
   noteListQuerySchema,
   PROJECT_STATUSES,
   projectKeySchema,
+  searchQuerySchema,
   TASK_STATUS_LABELS,
   TASK_STATUSES,
   taskListQuerySchema,
@@ -24,10 +27,15 @@ import { HttpException } from '@nestjs/common';
 import { z } from 'zod';
 import type { AgentsService } from '../agents/agents.service';
 import type { UsageService } from '../agents/usage.service';
+import type { CommentsService } from '../collab/comments.service';
+import type { ProposalsService } from '../collab/proposals.service';
+import type { SearchService } from '../collab/search.service';
 import type { AgentActor } from '../common/decorators';
 import type { EventsService } from '../events/events.service';
 import type { AttachmentsService } from '../work/attachments.service';
+import type { LabelsService } from '../work/labels.service';
 import type { NotesService } from '../work/notes.service';
+import type { NotificationsService } from '../work/notifications.service';
 import type { ProjectsService } from '../work/projects.service';
 import type { TasksService } from '../work/tasks.service';
 import type { PrincipalsService } from './principals';
@@ -41,6 +49,11 @@ export interface McpDeps {
   events: EventsService;
   principals: PrincipalsService;
   usage: UsageService;
+  comments: CommentsService;
+  search: SearchService;
+  notifications: NotificationsService;
+  labels: LabelsService;
+  proposals: ProposalsService;
   /** Licznik zapisów klucza (ten sam co dla REST). true = limit przekroczony. */
   consumeWrite: () => Promise<boolean>;
 }
@@ -50,7 +63,9 @@ Zacznij od narzędzia whoami: pokazuje Twoje uprawnienia i zakres projektów. Wi
 Obiekty adresujesz kluczami: projekt WEB, zadanie WEB-12 (albo T-3 bez projektu), notatka N-8.
 Statusy zadań: todo (Do zrobienia), in_progress (W toku), in_review (Do przeglądu), done (Gotowe).
 Zmiany zrobione przez ludzi pobierasz narzędziem get_changes_since: zapamiętaj next_cursor i podawaj go w kolejnym wywołaniu.
-Obiekty spoza Twojego zakresu nie istnieją (błąd 404). Treści piszesz w markdown, bez HTML.`;
+Obiekty spoza Twojego zakresu nie istnieją (błąd 404). Treści piszesz w markdown, bez HTML.
+Gdy ktoś napisze do Ciebie @wzmianką w komentarzu, dostaniesz powiadomienie: sprawdzaj list_notifications i oznaczaj przeczytane. Odpowiadaj komentarzem (add_comment).
+Jeśli whoami pokazuje mode "draft", Twoje zmiany nie zapisują się od razu: wynik ma proposed: true i czeka na akceptację człowieka. Decyzję zobaczysz w powiadomieniach (proposal_decided) i w list_my_proposals.`;
 
 const key = (what: string, example: string) =>
   z.string().trim().toUpperCase().min(2).max(24).describe(`${what}, np. ${example}`);
@@ -211,8 +226,8 @@ export function buildMcpServer(actor: AgentActor, d: McpDeps): McpServer {
         annotations: deletes,
       },
       run('delete_project', true, async ({ key: k }: { key: string }) => {
-        await d.projects.remove(actor, k);
-        return { deleted: k.toUpperCase() };
+        const r = await d.projects.remove(actor, k);
+        return r ?? { deleted: k.toUpperCase() };
       }),
     );
 
@@ -224,7 +239,7 @@ export function buildMcpServer(actor: AgentActor, d: McpDeps): McpServer {
       {
         title: 'Szukaj zadań',
         description:
-          'Filtry jak w aplikacji: project (klucz albo "none" = bez projektu), assignee (UUID, "me" albo "none"), status, q (tekst w tytule i kluczu).',
+          'Filtry jak w aplikacji: project (klucz albo "none" = bez projektu), assignee (UUID, "me" albo "none"), status, q (tekst w tytule i kluczu), label (nazwa etykiety), due (overdue | week | none), parent (klucz zadania: jego podzadania).',
         inputSchema: taskListQuerySchema,
         annotations: readOnly,
       },
@@ -234,7 +249,7 @@ export function buildMcpServer(actor: AgentActor, d: McpDeps): McpServer {
       'get_task',
       {
         title: 'Zadanie',
-        description: 'Zadanie z opisem i załącznikami.',
+        description: 'Zadanie z opisem, załącznikami, etykietami i podzadaniami. Komentarze: list_comments.',
         inputSchema: { key: key('Klucz zadania', 'WEB-12') },
         annotations: readOnly,
       },
@@ -246,7 +261,7 @@ export function buildMcpServer(actor: AgentActor, d: McpDeps): McpServer {
       'create_task',
       {
         title: 'Utwórz zadanie',
-        description: `Zadanie w projekcie (projectKey) albo bez projektu. Statusy: ${TASK_STATUSES.map((s) => `${s} (${TASK_STATUS_LABELS[s]})`).join(', ')}.`,
+        description: `Zadanie w projekcie (projectKey) albo bez projektu; podzadanie: parentKey (projekt jak u rodzica); etykiety: labels (nazwy, brakujące powstaną). Statusy: ${TASK_STATUSES.map((s) => `${s} (${TASK_STATUS_LABELS[s]})`).join(', ')}.`,
         inputSchema: createTaskSchema,
         annotations: writes,
       },
@@ -258,7 +273,7 @@ export function buildMcpServer(actor: AgentActor, d: McpDeps): McpServer {
       {
         title: 'Zmień zadanie',
         description:
-          'Status, osoba (assigneeId, null = nieprzypisane), priorytet, termin, tytuł, opis. Podaj tylko zmieniane pola.',
+          'Status, osoba (assigneeId, null = nieprzypisane), priorytet, termin (dueDate RRRR-MM-DD), tytuł, opis, etykiety (labels: pełna lista nazw), zadanie nadrzędne (parentKey, null = brak). Podaj tylko zmieniane pola.',
         inputSchema: z.object({ key: key('Klucz zadania', 'WEB-12'), ...updateTaskSchema.shape }),
         annotations: writes,
       },
@@ -276,8 +291,8 @@ export function buildMcpServer(actor: AgentActor, d: McpDeps): McpServer {
         annotations: deletes,
       },
       run('delete_task', true, async ({ key: k }: { key: string }) => {
-        await d.tasks.remove(actor, k);
-        return { deleted: k.toUpperCase() };
+        const r = await d.tasks.remove(actor, k);
+        return r ?? { deleted: k.toUpperCase() };
       }),
     );
 
@@ -339,8 +354,8 @@ export function buildMcpServer(actor: AgentActor, d: McpDeps): McpServer {
         annotations: deletes,
       },
       run('delete_note', true, async ({ key: k }: { key: string }) => {
-        await d.notes.remove(actor, k);
-        return { deleted: k.toUpperCase() };
+        const r = await d.notes.remove(actor, k);
+        return r ?? { deleted: k.toUpperCase() };
       }),
     );
 
@@ -434,6 +449,113 @@ export function buildMcpServer(actor: AgentActor, d: McpDeps): McpServer {
         },
       ),
     );
+
+  // ---------- Komentarze, powiadomienia, wyszukiwanie ----------
+
+  const commentTarget = (k: string) => (/^N-\d+$/.test(k) ? ('note' as const) : ('task' as const));
+  const targetKey = key('Klucz zadania albo notatki', 'WEB-12 albo N-8');
+  if (can(actor, 'tasks', 'read') || can(actor, 'notes', 'read'))
+    server.registerTool(
+      'list_comments',
+      {
+        title: 'Komentarze',
+        description: 'Komentarze pod zadaniem albo notatką, od najstarszego.',
+        inputSchema: { key: targetKey },
+        annotations: readOnly,
+      },
+      run('list_comments', false, ({ key: k }: { key: string }) =>
+        d.comments.list(actor, commentTarget(k), k),
+      ),
+    );
+  if (can(actor, 'tasks', 'update') || can(actor, 'notes', 'update'))
+    server.registerTool(
+      'add_comment',
+      {
+        title: 'Dodaj komentarz',
+        description:
+          'Komentarz w markdown pod zadaniem albo notatką. Wspomnij osobę, pisząc @Imię Nazwisko (dokładnie jak w list_people): dostanie powiadomienie. Komentarze nie przechodzą przez tryb draft.',
+        inputSchema: { key: targetKey, body: createCommentSchema.shape.body },
+        annotations: writes,
+      },
+      run('add_comment', true, ({ key: k, body }: { key: string; body: string }) =>
+        d.comments.create(actor, commentTarget(k), k, parse(createCommentSchema, { body }).body),
+      ),
+    );
+  server.registerTool(
+    'list_notifications',
+    {
+      title: 'Powiadomienia',
+      description:
+        'Twoje powiadomienia: @wzmianki (mention), przypisania (assigned), komentarze pod Twoimi zadaniami (comment), decyzje o propozycjach (proposal_decided). Domyślnie tylko nieprzeczytane.',
+      inputSchema: {
+        unread_only: z.boolean().default(true),
+        limit: z.number().int().min(1).max(100).default(30),
+      },
+      annotations: readOnly,
+    },
+    run('list_notifications', false, (a: { unread_only?: boolean; limit?: number }) =>
+      d.notifications.list(actor, { unread: a.unread_only ?? true, limit: a.limit ?? 30 }),
+    ),
+  );
+  server.registerTool(
+    'mark_notifications_read',
+    {
+      title: 'Oznacz powiadomienia jako przeczytane',
+      description: 'Podaj ids z list_notifications albo all: true.',
+      inputSchema: markNotificationsSchema.shape,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    run('mark_notifications_read', false, (a: unknown) =>
+      d.notifications.markRead(actor, parse(markNotificationsSchema, a)),
+    ),
+  );
+  if (readsAny)
+    server.registerTool(
+      'search',
+      {
+        title: 'Szukaj wszędzie',
+        description:
+          'Wyszukiwanie pełnotekstowe w zadaniach (tytuł, opis), notatkach (tytuł, treść) i projektach w Twoim zakresie. Dopasowuje początki słów i literówki w tytułach.',
+        inputSchema: searchQuerySchema.shape,
+        annotations: readOnly,
+      },
+      run('search', false, (a: unknown) => {
+        const q = parse(searchQuerySchema, a);
+        return d.search.search(actor, q.q, q.limit);
+      }),
+    );
+  if (can(actor, 'tasks', 'read'))
+    server.registerTool(
+      'list_labels',
+      {
+        title: 'Etykiety',
+        description:
+          'Etykiety zadań z liczbą zadań. Nową etykietę tworzysz, podając jej nazwę w create_task / update_task.',
+        annotations: readOnly,
+      },
+      run('list_labels', false, () => d.labels.list(actor)),
+    );
+  server.registerTool(
+    'list_my_proposals',
+    {
+      title: 'Moje propozycje',
+      description:
+        'Twoje propozycje zmian (tryb draft) i ich status: pending, accepted, rejected, failed albo all.',
+      inputSchema: { status: z.enum(['pending', 'accepted', 'rejected', 'failed', 'all']).default('all') },
+      annotations: readOnly,
+    },
+    run(
+      'list_my_proposals',
+      false,
+      (a: { status?: 'pending' | 'accepted' | 'rejected' | 'failed' | 'all' }) =>
+        d.proposals.list(actor, { status: a.status ?? 'all' }),
+    ),
+  );
 
   // ---------- Zasoby ----------
 

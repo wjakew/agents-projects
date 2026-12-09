@@ -4,6 +4,8 @@ import type { NoteDto } from '@ap/shared';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { Comments } from '@/components/comments';
+import { HistoryButton } from '@/components/history';
 import { Alert, Button, cx, EmptyState, FilterInput, PageHeader, Spinner } from '@/components/ui';
 import {
   Attachments,
@@ -56,6 +58,7 @@ function NoteEditor({ note, startEditing }: { note: NoteDto; startEditing: boole
           )}
         </span>
         <span className="flex-1" />
+        <HistoryButton type="note" objectKey={note.key} />
         {canWrite ? (
           <Button variant="subtle" className="h-7" onClick={() => update.mutate({ pinned: !note.pinned })}>
             {note.pinned ? 'Odepnij' : 'Przypnij'}
@@ -86,6 +89,14 @@ function NoteEditor({ note, startEditing }: { note: NoteDto; startEditing: boole
         ) : null}
       </div>
       {update.error ? <Alert>{update.error.message}</Alert> : null}
+      {note.pendingProposals ? (
+        <Alert tone="amber">
+          Agent zaproponował zmiany w tej notatce ({note.pendingProposals}).{' '}
+          <Link href="/proposals" className="font-medium text-blue hover:underline">
+            Przejrzyj propozycje
+          </Link>
+        </Alert>
+      ) : null}
       <MdField
         key={note.key}
         value={note.body}
@@ -97,6 +108,8 @@ function NoteEditor({ note, startEditing }: { note: NoteDto; startEditing: boole
       />
       <SectionLabel>Załączniki ({note.attachments.length})</SectionLabel>
       <Attachments ownerType="note" ownerKey={note.key} items={note.attachments} />
+      <SectionLabel>Komentarze ({note.comments})</SectionLabel>
+      <Comments target={{ type: 'note', key: note.key }} />
     </article>
   );
 }

@@ -6,8 +6,12 @@ import { StreamController } from '../realtime/stream.controller';
 import { WebhooksController } from '../webhooks/webhooks.controller';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import { AttachmentsService } from './attachments.service';
+import { DraftsService } from './drafts.service';
+import { LabelsService } from './labels.service';
 import { NotesService } from './notes.service';
+import { NotificationsService } from './notifications.service';
 import { ProjectsService } from './projects.service';
+import { RevisionsService } from './revisions.service';
 import { StorageService } from './storage.service';
 import { TasksService } from './tasks.service';
 import { TrashService } from './trash.service';
@@ -42,7 +46,22 @@ import {
     TrashService,
     EventsService,
     WebhooksService,
+    LabelsService,
+    RevisionsService,
+    NotificationsService,
+    DraftsService,
   ],
-  exports: [StorageService, ProjectsService, TasksService, NotesService, AttachmentsService, EventsService],
+  exports: [
+    StorageService,
+    ProjectsService,
+    TasksService,
+    NotesService,
+    AttachmentsService,
+    EventsService,
+    LabelsService,
+    RevisionsService,
+    NotificationsService,
+    DraftsService,
+  ],
 })
 export class WorkModule {}

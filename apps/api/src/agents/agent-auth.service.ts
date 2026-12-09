@@ -40,6 +40,7 @@ export class AgentAuthService {
         scopeMode: agents.scopeMode,
         scopeLeadId: agents.scopeLeadId,
         standalone: agents.includeStandalone,
+        mode: agents.mode,
         name: principals.displayName,
         avatarColor: principals.avatarColor,
       })
@@ -67,6 +68,7 @@ export class AgentAuthService {
       keyExpiresAt: row.keyExpiresAt,
       permissions: row.permissions as AgentPermissions,
       scope: { mode: row.scopeMode, projectIds, leadId: row.scopeLeadId, standalone: row.standalone },
+      mode: row.mode,
     };
     if (row.allowedIps.length && !ipAllowed(row.allowedIps, ip)) return { ipDenied: true, actor };
     if (!row.keyLastUsedAt || now.getTime() - row.keyLastUsedAt.getTime() > TOUCH_AFTER_MS) {
@@ -89,6 +91,7 @@ export class AgentAuthService {
         scopeMode: agents.scopeMode,
         scopeLeadId: agents.scopeLeadId,
         standalone: agents.includeStandalone,
+        mode: agents.mode,
         name: principals.displayName,
         avatarColor: principals.avatarColor,
       })
@@ -111,6 +114,7 @@ export class AgentAuthService {
         leadId: row.scopeLeadId,
         standalone: row.standalone,
       },
+      mode: row.mode,
     };
   }
 

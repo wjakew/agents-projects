@@ -73,7 +73,7 @@ export async function startApp(env: Record<string, string> = {}) {
       const keys = await redis.client.keys(`${redis.prefix}:rl:*`);
       if (keys.length) await redis.client.del(...keys);
       await db.execute(
-        sql`TRUNCATE principals, users, sessions, invitations, password_resets, events, counters, projects, project_members, tasks, notes, attachments, agents, agent_projects, api_keys, idempotency_keys, dispatch_state, webhooks, webhook_deliveries, api_usage, api_errors RESTART IDENTITY CASCADE`,
+        sql`TRUNCATE principals, users, sessions, invitations, password_resets, events, counters, projects, project_members, tasks, notes, attachments, agents, agent_projects, api_keys, idempotency_keys, dispatch_state, webhooks, webhook_deliveries, api_usage, api_errors, labels, task_labels, comments, notifications, saved_filters, revisions, change_requests RESTART IDENTITY CASCADE`,
       );
       if (workerOn) await worker.start();
     },

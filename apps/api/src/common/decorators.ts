@@ -1,4 +1,4 @@
-import type { AgentPermissions, AgentScopeMode, Role } from '@ap/shared';
+import type { AgentMode, AgentPermissions, AgentScopeMode, Role } from '@ap/shared';
 import { createParamDecorator, type ExecutionContext, ForbiddenException, SetMetadata } from '@nestjs/common';
 import type { Request } from 'express';
 
@@ -34,6 +34,8 @@ export interface AgentActor {
   keyExpiresAt: Date | null;
   permissions: AgentPermissions;
   scope: AgentScope;
+  /** draft: zapisy stają się propozycjami do akceptacji. */
+  mode: AgentMode;
 }
 
 export type Actor = AuthUser | AgentActor;

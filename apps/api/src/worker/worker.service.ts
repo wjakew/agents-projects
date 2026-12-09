@@ -67,6 +67,11 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     await this.queues.maintenance.upsertJobScheduler('purge-trash', { every: HOUR }, { name: 'purge-trash' });
     await this.queues.maintenance.upsertJobScheduler('cleanup', { every: HOUR }, { name: 'cleanup' });
     await this.queues.maintenance.upsertJobScheduler(
+      'notification-digest',
+      { every: 60_000 },
+      { name: 'notification-digest' },
+    );
+    await this.queues.maintenance.upsertJobScheduler(
       'key-reminders',
       { every: HOUR },
       { name: 'key-reminders' },
@@ -79,6 +84,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     if (job.name === 'purge-trash') return this.maintenance.purgeTrash();
     if (job.name === 'cleanup') return this.maintenance.cleanup();
     if (job.name === 'key-reminders') return this.maintenance.keyExpiryReminders();
+    if (job.name === 'notification-digest') return this.maintenance.notificationDigest();
     return null;
   }
 

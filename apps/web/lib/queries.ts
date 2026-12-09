@@ -19,7 +19,14 @@ import type {
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api } from './api';
 
-export type TaskFilters = { project?: string; assignee?: string; status?: string; q?: string };
+export type TaskFilters = {
+  project?: string;
+  assignee?: string;
+  status?: string;
+  label?: string;
+  due?: string;
+  q?: string;
+};
 
 const qs = (o: Record<string, string | undefined>) => {
   const p = new URLSearchParams(Object.entries(o).filter((e): e is [string, string] => !!e[1]));
@@ -41,7 +48,18 @@ export const keys = {
 
 /** Po każdej zmianie zadań odświeżamy listy, licznik projektu i kosz. */
 export function invalidateWork(qc: QueryClient) {
-  for (const k of ['tasks', 'task', 'projects', 'project', 'notes', 'note', 'trash', 'project-files'])
+  for (const k of [
+    'tasks',
+    'task',
+    'projects',
+    'project',
+    'notes',
+    'note',
+    'trash',
+    'project-files',
+    'labels',
+    'revisions',
+  ])
     qc.invalidateQueries({ queryKey: [k] });
 }
 

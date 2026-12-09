@@ -1,5 +1,6 @@
 'use client';
 
+import type { AgentMode } from '@ap/shared';
 import {
   type AgentDto,
   type AgentPermissions,
@@ -11,7 +12,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
-import { Alert, Avatar, Button, Field, Input, Modal, PageHeader, Spinner } from '@/components/ui';
+import { Alert, Avatar, Button, Field, Input, Lozenge, Modal, PageHeader, Spinner } from '@/components/ui';
 import { ago } from '@/components/work';
 import { ApiError, api } from '@/lib/api';
 import {
@@ -22,6 +23,7 @@ import {
   ScopeEditor,
   type ScopeState,
   SecretReveal,
+  WriteModeEditor,
 } from './agent-forms';
 
 const th = 'border-b-2 border-line px-2 py-2 text-left text-xs font-semibold whitespace-nowrap text-sub';
@@ -36,10 +38,11 @@ function CreateAgentDialog({ open, onOpenChange }: { open: boolean; onOpenChange
   const [permissions, setPermissions] = useState<AgentPermissions>(DEFAULT_AGENT_PERMISSIONS);
   const [scope, setScope] = useState<ScopeState>(EMPTY_SCOPE);
   const [expiry, setExpiry] = useState<Expiry>(90);
+  const [mode, setMode] = useState<AgentMode>('full');
   const m = useMutation({
     mutationFn: () =>
       api<CreatedAgentDto>('/agents', {
-        body: { name, description, permissions, scope, keyExpiresInDays: expiry },
+        body: { name, description, permissions, scope, mode, keyExpiresInDays: expiry },
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['agents'] }),
   });
@@ -53,6 +56,7 @@ function CreateAgentDialog({ open, onOpenChange }: { open: boolean; onOpenChange
       setPermissions(DEFAULT_AGENT_PERMISSIONS);
       setScope(EMPTY_SCOPE);
       setExpiry(90);
+      setMode('full');
     }, 200);
   };
   const err = m.error instanceof ApiError ? m.error : null;
@@ -131,6 +135,7 @@ function CreateAgentDialog({ open, onOpenChange }: { open: boolean; onOpenChange
           <PermissionMatrix value={permissions} onChange={setPermissions} />
         </div>
         <ScopeEditor value={scope} onChange={setScope} error={err?.fieldErrors['scope.leadId']} />
+        <WriteModeEditor value={mode} onChange={setMode} />
         <Field label="Ważność klucza" hint="Klucz można w każdej chwili odwołać.">
           {(id) => <ExpirySelect id={id} value={expiry} onChange={setExpiry} />}
         </Field>
@@ -229,6 +234,11 @@ export function AgentsAdmin() {
                   <td className={`${td} text-right tabular-nums`}>{a.changes24h}</td>
                   <td className={td}>
                     <AgentStatus status={a.status} />
+                    {a.mode === 'draft' ? (
+                      <span className="ml-1">
+                        <Lozenge tone="agent">Draft</Lozenge>
+                      </span>
+                    ) : null}
                   </td>
                 </tr>
               );

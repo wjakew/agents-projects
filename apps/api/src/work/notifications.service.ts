@@ -1,0 +1,110 @@
+import { agents, type Db, type DbOrTx, notifications, principals, users } from '@ap/db';
+import type { NotificationDto, NotificationPageDto, NotificationType } from '@ap/shared';
+import { Injectable } from '@nestjs/common';
+import { and, count, desc, eq, inArray, isNull, or } from 'drizzle-orm';
+import type { Actor } from '../common/decorators';
+import { InjectDb } from '../db/db.module';
+import { asRef, iso, isoOrNull, pref } from './common';
+
+export interface NotifyItem {
+  recipientId: string;
+  type: NotificationType;
+  objectType: string;
+  objectId: string;
+  objectKey: string | null;
+  title: string;
+  excerpt?: string;
+  projectId?: string | null;
+}
+
+/**
+ * Powiadomienia dla ludzi (w aplikacji i e-mailem) oraz agentów (przez API i MCP). Tworzone
+ * w transakcji zmiany, której dotyczą. Autor zmiany nie dostaje powiadomienia o własnej zmianie,
+ * a jedna osoba dostaje najwyżej jedno powiadomienie na zmianę (pierwsze z listy wygrywa).
+ */
+@Injectable()
+export class NotificationsService {
+  constructor(@InjectDb() private readonly db: Db) {}
+
+  async notify(tx: DbOrTx, actorId: string | null, items: NotifyItem[]): Promise<void> {
+    const seen = new Set<string>(actorId ? [actorId] : []);
+    const unique = items.filter((i) => !seen.has(i.recipientId) && seen.add(i.recipientId));
+    if (!unique.length) return;
+    // Tylko aktywne osoby i agenci.
+    const active = await tx
+      .select({ id: principals.id })
+      .from(principals)
+      .leftJoin(users, eq(users.id, principals.id))
+      .leftJoin(agents, eq(agents.id, principals.id))
+      .where(
+        and(
+          inArray(
+            principals.id,
+            unique.map((i) => i.recipientId),
+          ),
+          or(eq(users.status, 'active'), eq(agents.status, 'active')),
+        ),
+      );
+    const ok = new Set(active.map((a) => a.id));
+    const rows = unique
+      .filter((i) => ok.has(i.recipientId))
+      .map((i) => ({
+        ...i,
+        actorId,
+        excerpt: (i.excerpt ?? '').slice(0, 300),
+        title: i.title.slice(0, 300),
+      }));
+    if (rows.length) await tx.insert(notifications).values(rows);
+  }
+
+  async list(actor: Actor, q: { unread: boolean; limit: number }): Promise<NotificationPageDto> {
+    const mine = eq(notifications.recipientId, actor.id);
+    const rows = await this.db
+      .select({
+        id: notifications.id,
+        type: notifications.type,
+        objectType: notifications.objectType,
+        objectKey: notifications.objectKey,
+        title: notifications.title,
+        excerpt: notifications.excerpt,
+        createdAt: notifications.createdAt,
+        readAt: notifications.readAt,
+        actor: pref(principals),
+      })
+      .from(notifications)
+      .leftJoin(principals, eq(principals.id, notifications.actorId))
+      .where(and(mine, q.unread ? isNull(notifications.readAt) : undefined))
+      .orderBy(desc(notifications.createdAt))
+      .limit(q.limit);
+    const [u] = await this.db
+      .select({ n: count() })
+      .from(notifications)
+      .where(and(mine, isNull(notifications.readAt)));
+    return {
+      unread: u?.n ?? 0,
+      items: rows.map(
+        (r): NotificationDto => ({
+          id: r.id,
+          type: r.type as NotificationType,
+          actor: asRef(r.actor),
+          objectType: r.objectType,
+          objectKey: r.objectKey,
+          title: r.title,
+          excerpt: r.excerpt,
+          createdAt: iso(r.createdAt),
+          readAt: isoOrNull(r.readAt),
+        }),
+      ),
+    };
+  }
+
+  async markRead(actor: Actor, input: { ids?: string[]; all?: boolean }): Promise<{ unread: number }> {
+    const mine = and(eq(notifications.recipientId, actor.id), isNull(notifications.readAt));
+    await this.db
+      .update(notifications)
+      .set({ readAt: new Date() })
+      .where(input.all ? mine : and(mine, inArray(notifications.id, input.ids ?? [])));
+    const [u] = await this.db.select({ n: count() }).from(notifications).where(mine);
+    return { unread: u?.n ?? 0 };
+  }
+}

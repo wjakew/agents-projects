@@ -100,10 +100,17 @@ describe('Hermes przez MCP', () => {
     const tools = (await c.listTools()).tools.map((x) => x.name).sort();
     expect(tools).toEqual(
       [
+        'add_comment',
         'get_changes_since',
         'get_project',
         'get_task',
+        'list_comments',
+        'list_labels',
+        'list_my_proposals',
+        'list_notifications',
         'list_projects',
+        'mark_notifications_read',
+        'search',
         'search_tasks',
         'update_task',
         'whoami',
@@ -270,6 +277,55 @@ describe('Hermes przez MCP', () => {
     expect(await callError(c, 'get_task', { key: 'WEB-1' })).toContain('Błąd 404');
     const trash = await t.http().get('/api/v1/trash').set('Cookie', admin).expect(200);
     expect(JSON.stringify(trash.body)).toContain('WEB-1');
+  });
+});
+
+describe('Hermes przez MCP: współpraca (faza 5)', () => {
+  it('odpowiada na @wzmiankę: powiadomienie, komentarz, przeczytane', async () => {
+    await seed();
+    const c = await connect((await agent()).secret);
+    await http(admin).post('/tasks/WEB-1/comments', { body: '@Hermes przygotuj changelog' }).expect(201);
+    const inbox = await call<{ items: { id: string; type: string; objectKey: string }[]; unread: number }>(
+      c,
+      'list_notifications',
+    );
+    expect(inbox.unread).toBe(1);
+    expect(inbox.items[0]).toMatchObject({ type: 'mention', objectKey: 'WEB-1' });
+    const comments = await call<{ items: { body: string }[] }>(c, 'list_comments', { key: 'web-1' });
+    expect(comments.items[0]!.body).toContain('changelog');
+    const reply = await call(c, 'add_comment', { key: 'WEB-1', body: 'Gotowe, @Anna Nowak zerknij.' });
+    expect(reply).toMatchObject({ author: { name: 'Hermes' }, mentions: [{ name: 'Anna Nowak' }] });
+    expect(await call(c, 'mark_notifications_read', { all: true })).toEqual({ unread: 0 });
+    const found = await call<{ items: { key: string }[] }>(c, 'search', { q: 'nagłówka' });
+    expect(found.items.map((x) => x.key)).toEqual(['WEB-1']);
+    await call(c, 'update_task', { key: 'WEB-1', labels: ['release'], dueDate: '2026-12-20' });
+    const labels = await call<{ items: { name: string; tasks: number }[] }>(c, 'list_labels');
+    expect(labels.items).toEqual([expect.objectContaining({ name: 'release', tasks: 1 })]);
+  });
+
+  it('w trybie draft zapis zwraca propozycję, a decyzja przychodzi w powiadomieniach', async () => {
+    await seed();
+    const c = await connect((await agent({ mode: 'draft' })).secret);
+    expect(c.getInstructions()).toContain('draft');
+    expect(await call(c, 'whoami')).toMatchObject({ mode: 'draft' });
+    const r = await call<{ proposed: boolean; changeRequest: { id: string; status: string } }>(
+      c,
+      'update_task',
+      { key: 'WEB-1', status: 'done' },
+    );
+    expect(r).toMatchObject({ proposed: true, changeRequest: { status: 'pending' } });
+    const del = await call<{ proposed: boolean }>(c, 'delete_task', { key: 'WEB-1' });
+    expect(del.proposed).toBe(true);
+    const task = await t.http().get('/api/v1/tasks/WEB-1').set('Cookie', admin).expect(200);
+    expect(task.body.status).toBe('todo');
+    await http(admin).post(`/proposals/${r.changeRequest.id}/accept`).expect(200);
+    const inbox = await call<{ items: { type: string; title: string }[] }>(c, 'list_notifications');
+    expect(inbox.items[0]).toMatchObject({ type: 'proposal_decided' });
+    expect(inbox.items[0]!.title).toContain('Zaakceptowano');
+    const mine = await call<{ items: { status: string }[] }>(c, 'list_my_proposals', { status: 'all' });
+    expect(mine.items.map((x) => x.status).sort()).toEqual(['accepted', 'pending']);
+    const after = await t.http().get('/api/v1/tasks/WEB-1').set('Cookie', admin).expect(200);
+    expect(after.body.status).toBe('done');
   });
 });
 

@@ -48,13 +48,19 @@ Agent widzi tylko narzędzia, do których ma uprawnienia. Jeśli brakuje narzęd
 | `whoami` | zawsze | tożsamość, uprawnienia, zakres |
 | `list_projects`, `get_project` | `projects.read` | projekty; `get_project` dołącza zadania i notatki |
 | `create_project`, `update_project`, `delete_project` | `projects.create` / `update` / `delete` | |
-| `search_tasks`, `get_task` | `tasks.read` | filtry: `project`, `assignee` (`me`, `none`, UUID), `status`, `q` |
-| `create_task`, `update_task`, `delete_task` | `tasks.create` / `update` / `delete` | status, osoba, priorytet, termin |
+| `search_tasks`, `get_task` | `tasks.read` | filtry: `project`, `assignee` (`me`, `none`, UUID), `status`, `label`, `due` (`overdue`, `week`, `none`), `parent`, `q` |
+| `create_task`, `update_task`, `delete_task` | `tasks.create` / `update` / `delete` | status, osoba, priorytet, termin, etykiety (`labels`), zadanie nadrzędne (`parentKey`) |
+| `list_labels` | `tasks.read` | etykiety z liczbą zadań |
 | `search_notes`, `get_note` | `notes.read` | |
 | `add_note`, `update_note`, `delete_note` | `notes.create` / `update` / `delete` | treść w markdown |
 | `attach_file` | `files.create` | plik w base64, do 10 MB |
 | `list_people` | `users.read` | identyfikatory osób do `assigneeId` |
 | `get_changes_since` | odczyt projektów, zadań lub notatek | zmiany od kursora, także ludzi |
+| `search` | odczyt projektów, zadań lub notatek | wyszukiwanie pełnotekstowe z tolerancją literówek, tylko w zakresie agenta |
+| `list_comments` | `tasks.read` / `notes.read` | komentarze pod zadaniem lub notatką |
+| `add_comment` | `tasks.update` / `notes.update` | komentarz w markdown, `@Imię Nazwisko` wysyła powiadomienie |
+| `list_notifications`, `mark_notifications_read` | zawsze | @wzmianki, przypisania, komentarze, decyzje o propozycjach |
+| `list_my_proposals` | zawsze | propozycje w trybie draft i ich status |
 
 Zasób `ap://project/{key}` zwraca kontekst projektu w markdown: opis, zadania według statusu i notatki.
 
@@ -64,7 +70,15 @@ Zasady, które agent powinien znać (serwer przekazuje je w `instructions`):
 - statusy: `todo`, `in_progress`, `in_review`, `done`;
 - obiekt spoza zakresu nie istnieje (błąd 404), brak uprawnienia daje 403;
 - błędy narzędzi wracają jako wynik z `isError` i polskim komunikatem, np. `Błąd 404: Nie znaleziono zadania`;
-- usunięcie przenosi obiekt do kosza na 30 dni.
+- usunięcie przenosi obiekt do kosza na 30 dni;
+- @wzmianka (`@Hermes` w komentarzu człowieka) daje powiadomienie; Hermes odpowiada przez `add_comment`, a przeczytane oznacza `mark_notifications_read`;
+- w trybie draft zapis nie zmienia danych: wynik ma `proposed: true` i `changeRequest`, a decyzja przychodzi jako powiadomienie `proposal_decided`.
+
+### Tryb draft
+
+Admin ustawia tryb zapisu agenta w panelu (Administracja → Agenci i klucze API → Tryb zapisu). W trybie draft każde utworzenie, zmiana i usunięcie projektu, zadania lub notatki staje się propozycją (REST zwraca HTTP 202 z `ProposedDto`). Decyduje admin, właściciel agenta albo lider projektu na stronie **Propozycje agentów**. Akceptacja wykonuje zmianę w imieniu agenta (zdarzenie ma `approvedBy` i `changeRequestId`). Jeśli obiekt zmienił się od czasu propozycji, propozycja jest oznaczona jako nieaktualna. Komentarze nie przechodzą przez tryb draft, a agent w trybie draft nie usuwa plików.
+
+W trybie pełnym ludzie mogą cofnąć zmianę agenta przyciskiem „Cofnij” w Aktywności (`POST /events/:seq/revert`). Cofnięcie przywraca tylko pola, których od tamtej pory nikt nie zmienił.
 
 Limity są wspólne z REST: `AGENT_RATE_LIMIT` żądań i `AGENT_WRITE_RATE_LIMIT` zapisów na minutę na klucz.
 
@@ -149,6 +163,8 @@ Każdy scenariusz jest automatycznym testem w `apps/api/test/mcp.test.ts`, któr
 | 8 | Dołącza raport: `attach_file` do zadania | plik widoczny w zadaniu i w zakładce Pliki projektu |
 | 9 | Granice: zadanie z projektu spoza zakresu, narzędzie bez uprawnienia | błąd 404; narzędzia nie ma na liście; błąd widoczny w panelu agenta |
 | 10 | Sprząta: `delete_task` | zadanie w koszu, człowiek może je przywrócić przez 30 dni |
+
+Faza 5 dodaje dwa scenariusze w tym samym pliku: odpowiedź na @wzmiankę (powiadomienie → `list_comments` → `add_comment` → `mark_notifications_read`, wyszukiwanie, etykiety) oraz tryb draft (propozycja zamiast zapisu, akceptacja, powiadomienie z decyzją).
 
 Do tego testy w `apps/api/test/realtime.test.ts` sprawdzają webhooki (podpis, filtry, ponowienia, ping, rotację sekretu), restart workera bez utraty zdarzeń, SSE, rotację kluczy, listę IP, statystyki użycia i zadania konserwacyjne.
 
