@@ -31,13 +31,15 @@ export type PickerOption<V extends string = string> = {
 type Variant = 'field' | 'filter' | 'inline';
 const TRIGGER: Record<Variant, string> = {
   field:
-    'h-10 w-full rounded-[3px] border-2 border-line bg-bg px-2 text-base hover:bg-soft focus-visible:border-blue aria-[invalid=true]:border-red data-[state=open]:border-blue',
+    'h-10 w-full gap-2 rounded-[3px] border-2 border-line bg-bg px-2 text-base hover:bg-soft focus-visible:border-blue aria-[invalid=true]:border-red data-[state=open]:border-blue',
+  // Kompaktowy „chip” bez ramki; pierścień tylko przy fokusie z klawiatury, wybrana wartość na niebiesko.
   filter:
-    'h-8 max-w-64 rounded-[3px] border border-line bg-bg px-2 text-sm hover:bg-soft focus-visible:border-blue data-[state=open]:border-blue',
+    'h-7 max-w-60 gap-1 rounded-md px-2 text-[13px] text-sub hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-blue data-[state=open]:bg-hover data-[state=open]:text-ink',
   inline:
-    'h-8 w-full rounded-[3px] bg-transparent px-1.5 hover:bg-hover data-[state=open]:bg-hover disabled:hover:bg-transparent',
+    'h-8 w-full gap-2 rounded-[3px] bg-transparent px-1.5 hover:bg-hover data-[state=open]:bg-hover disabled:hover:bg-transparent',
 };
-const FILTER_ACTIVE = 'border-blue bg-bluebg text-blue hover:bg-bluebg';
+const FILTER_ACTIVE =
+  'bg-bluebg text-blue hover:bg-bluebg hover:text-blue data-[state=open]:bg-bluebg data-[state=open]:text-blue';
 
 export const Chevron = () => (
   <svg viewBox="0 0 16 16" width={14} height={14} aria-hidden className="shrink-0 opacity-60">
@@ -177,7 +179,7 @@ export function Picker<V extends string>({
             }
           }}
           className={cx(
-            'inline-flex min-w-0 cursor-pointer items-center gap-2 text-left outline-none transition-colors disabled:cursor-default',
+            'inline-flex min-w-0 cursor-pointer items-center text-left outline-none transition-colors disabled:cursor-default',
             TRIGGER[variant],
             isFilterActive && FILTER_ACTIVE,
             className,
@@ -419,7 +421,7 @@ export function DatePicker({
           aria-invalid={invalid || undefined}
           aria-haspopup="dialog"
           className={cx(
-            'inline-flex min-w-0 cursor-pointer items-center gap-2 text-left outline-none transition-colors disabled:cursor-default',
+            'inline-flex min-w-0 cursor-pointer items-center text-left outline-none transition-colors disabled:cursor-default',
             TRIGGER[variant],
             className,
           )}

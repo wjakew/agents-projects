@@ -9,12 +9,14 @@ import {
 } from '@ap/shared';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { Icons } from '@/components/icons';
 import { LabelDot, LabelList } from '@/components/labels';
 import { Picker } from '@/components/picker';
 import { useOpenTask, useTaskUi } from '@/components/task-ui';
 import {
   Alert,
   Button,
+  cx,
   EmptyState,
   FilterInput,
   Lozenge,
@@ -69,29 +71,11 @@ function SavedFilters({
     );
   };
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-2">
-      <Picker
-        variant="filter"
-        aria-label="Zapisane filtry"
-        prefix={`Zapisane filtry${saved.data?.length ? ` (${saved.data.length})` : ''}`}
-        value={selected?.id ?? ''}
-        onChange={(id) => {
-          const f = saved.data?.find((x) => x.id === id);
-          apply(f ? (f.query as Record<string, string>) : {});
-        }}
-        options={[
-          { value: '', label: 'Brak' },
-          ...(saved.data ?? []).map((f) => ({ value: f.id, label: f.name })),
-        ]}
-      />
-      {selected ? (
-        <Button variant="subtle" busy={remove.isPending} onClick={() => remove.mutate(selected.id)}>
-          Usuń „{selected.name}”
-        </Button>
-      ) : Object.keys(current).length ? (
+    <div className="flex items-center gap-1">
+      {Object.keys(current).length && !selected ? (
         naming ? (
           <form
-            className="flex items-center gap-2"
+            className="flex items-center gap-1"
             onSubmit={(e) => {
               e.preventDefault();
               save();
@@ -100,31 +84,69 @@ function SavedFilters({
             <input
               aria-label="Nazwa filtra"
               placeholder="Nazwa filtra"
-              // biome-ignore lint/a11y/noAutofocus: pole pojawia się po kliknięciu „Zapisz filtr”
+              // biome-ignore lint/a11y/noAutofocus: pole pojawia się po kliknięciu „Zapisz”
               autoFocus
               maxLength={60}
               value={name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => e.key === 'Escape' && setNaming(false)}
-              className="h-8 w-48 rounded-[3px] border border-line bg-bg px-2 outline-none focus:border-blue"
+              className="h-7 w-40 rounded-md border border-line bg-bg px-2 text-[13px] outline-none focus:border-blue"
             />
-            <Button type="submit" variant="primary" busy={create.isPending} disabled={!name.trim()}>
+            <button
+              type="submit"
+              disabled={!name.trim() || create.isPending}
+              className={cx(chip, 'text-blue disabled:opacity-50')}
+            >
+              {create.isPending ? <Spinner /> : null}
               Zapisz
-            </Button>
-            <Button variant="subtle" onClick={() => setNaming(false)}>
+            </button>
+            <button type="button" className={chip} onClick={() => setNaming(false)}>
               Anuluj
-            </Button>
+            </button>
           </form>
         ) : (
-          <Button variant="subtle" onClick={() => setNaming(true)}>
-            Zapisz filtr
-          </Button>
+          <button type="button" className={chip} onClick={() => setNaming(true)}>
+            Zapisz widok
+          </button>
         )
       ) : null}
       {create.error ? <span className="text-xs text-red">{create.error.message}</span> : null}
+      {saved.data?.length || selected ? (
+        <Picker
+          variant="filter"
+          align="end"
+          aria-label="Zapisane filtry"
+          prefix={selected ? 'Widok' : `Zapisane (${saved.data?.length ?? 0})`}
+          value={selected?.id ?? ''}
+          onChange={(id) => {
+            const f = saved.data?.find((x) => x.id === id);
+            apply(f ? (f.query as Record<string, string>) : {});
+          }}
+          options={[
+            { value: '', label: 'Brak' },
+            ...(saved.data ?? []).map((f) => ({ value: f.id, label: f.name })),
+          ]}
+        />
+      ) : null}
+      {selected ? (
+        <button
+          type="button"
+          aria-label={`Usuń zapisany filtr „${selected.name}”`}
+          title="Usuń zapisany filtr"
+          disabled={remove.isPending}
+          onClick={() => remove.mutate(selected.id)}
+          className={cx(chip, 'px-1.5 hover:text-red [&_svg]:size-3.5')}
+        >
+          {remove.isPending ? <Spinner /> : Icons.trash}
+        </button>
+      ) : null}
     </div>
   );
 }
+
+/** Mały przycisk tekstowy na pasku filtrów (wysokość jak chipy). */
+const chip =
+  'inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-[13px] whitespace-nowrap text-sub transition-colors hover:bg-hover hover:text-ink disabled:cursor-default';
 
 const th = 'border-b-2 border-line px-2 py-2 text-left text-xs font-semibold whitespace-nowrap text-sub';
 const td = 'border-b border-line px-2 py-2 align-middle';
@@ -184,12 +206,12 @@ export function TasksList() {
           ) : null
         }
       />
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-x-1 gap-y-2">
         <FilterInput
-          placeholder="Szukaj w zadaniach"
+          placeholder="Szukaj…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className="w-60"
+          className="mr-1 w-52"
           aria-label="Szukaj w zadaniach"
         />
         <Picker
@@ -264,15 +286,26 @@ export function TasksList() {
           ]}
         />
         {active ? (
-          <Button variant="subtle" onClick={() => applyAll({})}>
-            Wyczyść filtry
-          </Button>
+          <button
+            type="button"
+            className={cx(chip, 'text-blue hover:text-blue')}
+            onClick={() => applyAll({})}
+          >
+            Wyczyść
+          </button>
         ) : null}
-        <span className="ml-auto text-xs text-sub">
-          {tasks.data ? plural(tasks.data.length, ['zadanie', 'zadania', 'zadań']) : ''}
-        </span>
+        <div className="ml-auto flex items-center gap-1">
+          <span className="px-1 text-xs whitespace-nowrap text-sub tabular-nums">
+            {tasks.data ? plural(tasks.data.length, ['zadanie', 'zadania', 'zadań']) : ''}
+          </span>
+          {canWrite ? (
+            <>
+              <span aria-hidden className="mx-1 h-4 w-px bg-line" />
+              <SavedFilters filters={filters} apply={applyAll} />
+            </>
+          ) : null}
+        </div>
       </div>
-      {canWrite ? <SavedFilters filters={filters} apply={applyAll} /> : null}
       {tasks.isPending ? (
         <p className="flex items-center gap-2 text-sub">
           <Spinner /> Ładowanie…

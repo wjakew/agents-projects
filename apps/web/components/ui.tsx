@@ -93,16 +93,17 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
 });
 
 /** Pole wyszukiwania/filtra: niższe i węższe niż pola formularzy. */
+/** Pole wyszukiwania na paskach filtrów: ikona lupy, wysokość jak chipy filtrów. className ustawia szerokość. */
 export function FilterInput({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <input
-      type="search"
-      {...p}
-      className={cx(
-        'h-8 rounded-[3px] border border-line bg-bg px-2 text-sm outline-none placeholder:text-sub focus:border-blue',
-        className ?? 'w-56',
-      )}
-    />
+    <span className={cx('relative inline-flex items-center text-sub', className ?? 'w-56')}>
+      <span className="pointer-events-none absolute left-2 [&_svg]:size-3.5">{Icons.search}</span>
+      <input
+        type="search"
+        {...p}
+        className="h-7 w-full rounded-md border border-line bg-bg pr-2 pl-7 text-[13px] text-ink outline-none placeholder:text-sub focus:border-blue"
+      />
+    </span>
   );
 }
 
