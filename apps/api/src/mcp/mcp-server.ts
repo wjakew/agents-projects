@@ -32,6 +32,7 @@ import {
   projectKeySchema,
   putDiagramDocSchema,
   searchQuerySchema,
+  skillVersionQuerySchema,
   TASK_STATUS_LABELS,
   TASK_STATUSES,
   taskListQuerySchema,
@@ -86,7 +87,7 @@ export interface McpDeps {
 }
 
 const INSTRUCTIONS = `Agents Project: menedżer projektów (projekty, zadania, notatki, diagramy, artefakty HTML, pliki) dla ludzi i agentów.
-Zacznij od narzędzi health (stan usługi i klucza) oraz whoami albo check_permissions (uprawnienia i zakres). Widzisz tylko narzędzia, do których masz uprawnienia.
+Zacznij od narzędzi health (stan usługi, klucza i aktualna wersja skilla w skillVersion) oraz whoami albo check_permissions (uprawnienia i zakres). Jeśli korzystasz ze skilla „agents-project”, porównaj jego plik VERSION przez skill_version i przy upToDate: false zaktualizuj go przez get_skill_bundle. Widzisz tylko narzędzia, do których masz uprawnienia.
 Obiekty adresujesz kluczami: projekt WEB, zadanie WEB-12 (albo T-3 bez projektu), notatka N-8, diagram D-4, artefakt A-5.
 Osoby do przypisania (assigneeId) i @wzmianek znajdziesz narzędziem search_people: pole mention wstaw do komentarza.
 Dłuższe wyniki pracy (raporty, analizy, wykresy) zapisuj jako artefakt (create_artifact): samodzielna strona HTML ze stylami i skryptami inline, bez zasobów z sieci; widzą ją wszyscy użytkownicy.
@@ -212,6 +213,29 @@ export function buildMcpServer(actor: AgentActor, d: McpDeps): McpServer {
       annotations: readOnly,
     },
     run('health', false, () => d.self.health(actor)),
+  );
+  server.registerTool(
+    'skill_version',
+    {
+      title: 'Wersja skilla',
+      description:
+        'Czy Twój skill „agents-project” jest aktualny. Podaj current (zawartość pliku VERSION, np. 1.0.0+3f9a1c0b2e). Przy upToDate: false pobierz get_skill_bundle i nadpisz pliki skilla.',
+      inputSchema: skillVersionQuerySchema.shape,
+      annotations: readOnly,
+    },
+    run('skill_version', false, (a: unknown) =>
+      d.self.skillVersion(actor, parse(skillVersionQuerySchema, a)),
+    ),
+  );
+  server.registerTool(
+    'get_skill_bundle',
+    {
+      title: 'Pobierz aktualny skill',
+      description:
+        'Pliki aktualnego skilla (path względem katalogu nadrzędnego, content). Zapisz je w miejscu starych; .env i START_PROMPT.md zostaw bez zmian.',
+      annotations: readOnly,
+    },
+    run('get_skill_bundle', false, () => d.self.skillUpdate(actor)),
   );
   server.registerTool(
     'check_permissions',

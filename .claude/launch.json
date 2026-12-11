@@ -57,6 +57,12 @@
         "3100"
       ],
       "port": 3100
+    },
+    {
+      "name": "web-demo",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["NEXT_DIST_DIR=.next-demo", "corepack", "pnpm", "--filter", "@ap/web", "exec", "next", "dev", "--port", "3200"],
+      "port": 3200
     }
   ]
 }

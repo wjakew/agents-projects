@@ -234,6 +234,47 @@ describe('samosprawdzenie agenta', () => {
     expect(r.text).toMatch(/Niedostępne wywołania[\s\S]*create_task/);
     expect(r.text.split('Niedostępne wywołania')[0]).not.toContain('create_task');
   });
+
+  it('wersja skilla: przypięta do wersji aplikacji, zmienia się po zmianie uprawnień, pakiet bez sekretów', async () => {
+    const { id, secret } = await createAgent({ permissions: { tasks: ['read'] } });
+    const v = await as(secret).get('/me/skill/version').expect(200);
+    expect(v.body).toMatchObject({ upToDate: false, reason: 'unknown_version', current: null });
+    expect(v.body.latest).toMatch(new RegExp(`^${v.body.appVersion.replace(/\./g, '\\.')}\\+[0-9a-f]{10}$`));
+
+    const health = await as(secret).get('/health/agent').expect(200);
+    expect(health.body.skillVersion).toBe(v.body.latest);
+
+    const bundle = await as(secret).get('/me/skill/bundle').expect(200);
+    expect(bundle.body.version).toBe(v.body.latest);
+    const paths = bundle.body.files.map((f: { path: string }) => f.path);
+    expect(paths).toContain('agents-project/SKILL.md');
+    expect(paths).not.toContain('agents-project/.env');
+    expect(paths).not.toContain('agents-project/START_PROMPT.md');
+    const file = (p: string) => bundle.body.files.find((f: { path: string }) => f.path === p).content;
+    expect(file('agents-project/VERSION').trim()).toBe(v.body.latest);
+    expect(file('agents-project/SKILL.md')).toContain(`version: "${v.body.latest}"`);
+    expect(JSON.stringify(bundle.body)).not.toContain(secret);
+
+    const same = await as(secret)
+      .get(`/me/skill/version?current=${encodeURIComponent(v.body.latest)}`)
+      .expect(200);
+    expect(same.body).toMatchObject({ upToDate: true, reason: null });
+    const older = await as(secret).get('/me/skill/version?current=0.9.0%2Babcdef0123').expect(200);
+    expect(older.body).toMatchObject({ upToDate: false, reason: 'app_updated' });
+    await as(secret).get('/me/skill/version?current=%3Cscript%3E').expect(400);
+
+    await as(admin)
+      .patch(`/agents/${id}`, { permissions: { tasks: ['read', 'update'] } })
+      .expect(200);
+    const changed = await as(secret)
+      .get(`/me/skill/version?current=${encodeURIComponent(v.body.latest)}`)
+      .expect(200);
+    expect(changed.body).toMatchObject({ upToDate: false, reason: 'agent_changed' });
+    expect(changed.body.latest).not.toBe(v.body.latest);
+
+    await as(admin).get('/me/skill/version').expect(403);
+    await as(admin).get('/me/skill/bundle').expect(403);
+  });
 });
 
 describe('wyszukiwanie osób', () => {

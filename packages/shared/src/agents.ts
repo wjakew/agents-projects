@@ -426,9 +426,22 @@ export interface AgentHealthDto {
     keyExpiresInDays: number | null;
     mode: AgentMode | null;
   };
+  /** Aktualna wersja skilla agenta (porównaj z plikiem VERSION); null dla człowieka. */
+  skillVersion: string | null;
   /** Rzeczy do uwagi, np. klucz wygasa za 3 dni. */
   warnings: string[];
 }
+
+/** GET /me/skill/version?current=1.0.0+3f9a1c0b2e */
+export const skillVersionQuerySchema = z.object({
+  current: z
+    .string()
+    .trim()
+    .max(64, 'Wersja może mieć najwyżej 64 znaki')
+    .regex(/^[0-9A-Za-z.+-]*$/, 'Nieprawidłowa wersja, np. 1.0.0+3f9a1c0b2e')
+    .optional(),
+});
+export type SkillVersionQuery = z.infer<typeof skillVersionQuerySchema>;
 
 // ---------- Wyszukiwanie osób (wzmianki, przypisania) ----------
 

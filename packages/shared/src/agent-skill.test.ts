@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { agentCapabilities, buildAgentSkill, type SkillAgent } from './agent-skill';
+import {
+  agentCapabilities,
+  agentSkillUpdate,
+  buildAgentSkill,
+  compareSkillVersion,
+  type SkillAgent,
+} from './agent-skill';
 import { AGENT_PERMISSION_PRESETS, type AgentPermissions } from './agents';
 
 const preset = (id: string): AgentPermissions => {
@@ -22,7 +28,7 @@ const KEY = 'ap_live_abcdef_0123456789';
 
 describe('buildAgentSkill', () => {
   it('builds the package with the expected files', () => {
-    const b = buildAgentSkill({ agent: agent(), baseUrl: 'https://pm.example.com/' });
+    const b = buildAgentSkill({ agent: agent(), baseUrl: 'https://pm.example.com/', appVersion: '1.2.0' });
     expect(b.fileName).toBe('agents-project-hermes-bot.zip');
     expect(Object.keys(b.files)).toEqual(
       expect.arrayContaining([
@@ -42,11 +48,20 @@ describe('buildAgentSkill', () => {
   });
 
   it('puts the key into .env only when it is given', () => {
-    const without = buildAgentSkill({ agent: agent(), baseUrl: 'http://localhost:3000' });
+    const without = buildAgentSkill({
+      agent: agent(),
+      baseUrl: 'http://localhost:3000',
+      appVersion: '1.2.0',
+    });
     expect(without.files['agents-project/.env']).toContain('AGENTS_PROJECT_KEY=ap_live_WKLEJ_KLUCZ_Z_PANELU');
     expect(Object.values(without.files).join('\n')).not.toContain(KEY);
 
-    const withKey = buildAgentSkill({ agent: agent(), baseUrl: 'http://localhost:3000', secret: KEY });
+    const withKey = buildAgentSkill({
+      agent: agent(),
+      baseUrl: 'http://localhost:3000',
+      secret: KEY,
+      appVersion: '1.2.0',
+    });
     expect(withKey.files['agents-project/.env']).toContain(`AGENTS_PROJECT_KEY=${KEY}`);
     expect(withKey.files['agents-project/SKILL.md']).not.toContain(KEY);
     expect(withKey.startPrompt).not.toContain(KEY);
@@ -56,6 +71,7 @@ describe('buildAgentSkill', () => {
       baseUrl: 'http://localhost:3000',
       secret: KEY,
       secretInPrompt: true,
+      appVersion: '1.2.0',
     });
     expect(inPrompt.startPrompt).toContain(KEY);
   });
@@ -68,7 +84,7 @@ describe('buildAgentSkill', () => {
     for (const t of ['create_task', 'update_task', 'create_artifact', 'delete_note']) {
       expect(tools).not.toContain(t);
     }
-    const mcp = buildAgentSkill({ agent: ro, baseUrl: 'http://x' }).files[
+    const mcp = buildAgentSkill({ agent: ro, baseUrl: 'http://x', appVersion: '1.2.0' }).files[
       'agents-project/references/mcp-tools.md'
     ]!;
     const available = mcp.split(/Niedostępne/)[0]!;
@@ -77,20 +93,62 @@ describe('buildAgentSkill', () => {
   });
 
   it('describes draft mode in permissions.md', () => {
-    const full = buildAgentSkill({ agent: agent(), baseUrl: 'http://x' }).files[
+    const full = buildAgentSkill({ agent: agent(), baseUrl: 'http://x', appVersion: '1.2.0' }).files[
       'agents-project/references/permissions.md'
     ]!;
     expect(full).not.toContain('Tryb draft.');
-    const draft = buildAgentSkill({ agent: agent({ mode: 'draft' }), baseUrl: 'http://x' }).files[
-      'agents-project/references/permissions.md'
-    ]!;
+    const draft = buildAgentSkill({
+      agent: agent({ mode: 'draft' }),
+      baseUrl: 'http://x',
+      appVersion: '1.2.0',
+    }).files['agents-project/references/permissions.md']!;
     expect(draft).toContain('Tryb draft.');
     expect(draft).toContain('HTTP 202');
   });
 
   it('skips the diagrams reference without diagrams read access', () => {
     const p = { ...preset('assistant'), diagrams: [] };
-    const b = buildAgentSkill({ agent: agent({ permissions: p }), baseUrl: 'http://x' });
+    const b = buildAgentSkill({ agent: agent({ permissions: p }), baseUrl: 'http://x', appVersion: '1.2.0' });
     expect(b.files['agents-project/references/diagrams.md']).toBeUndefined();
+  });
+
+  it('pins the skill version to the app version and changes it with permissions only', () => {
+    const base = { agent: agent(), baseUrl: 'https://a.example.com', appVersion: '1.2.0' };
+    const b = buildAgentSkill(base);
+    expect(b.version).toMatch(/^1\.2\.0\+[0-9a-f]{10}$/);
+    expect(b.files['agents-project/VERSION']).toBe(`${b.version}\n`);
+    expect(b.files['agents-project/SKILL.md']).toContain(`version: "${b.version}"`);
+    expect(b.files['agents-project/SKILL.md']).toContain('app-version: "1.2.0"');
+    expect(b.files['agents-project/SKILL.md']).not.toContain('@@');
+    // Adres, klucz i prompt nie zmieniają wersji.
+    expect(
+      buildAgentSkill({ ...base, baseUrl: 'http://localhost:3000', secret: KEY, secretInPrompt: true })
+        .version,
+    ).toBe(b.version);
+    expect(buildAgentSkill({ ...base, appVersion: '1.3.0' }).version).toBe(`1.3.0+${b.hash}`);
+    expect(buildAgentSkill({ ...base, agent: agent({ mode: 'draft' }) }).hash).not.toBe(b.hash);
+    expect(buildAgentSkill({ ...base, agent: agent({ permissions: preset('read') }) }).hash).not.toBe(b.hash);
+  });
+
+  it('compares versions and builds the update bundle without secrets', () => {
+    expect(compareSkillVersion('1.2.0+aaaa', '1.2.0+aaaa')).toEqual({ upToDate: true, reason: null });
+    expect(compareSkillVersion('1.1.0+aaaa', '1.2.0+aaaa')).toEqual({
+      upToDate: false,
+      reason: 'app_updated',
+    });
+    expect(compareSkillVersion('1.2.0+aaaa', '1.2.0+bbbb')).toEqual({
+      upToDate: false,
+      reason: 'agent_changed',
+    });
+    expect(compareSkillVersion(undefined, '1.2.0+bbbb')).toEqual({
+      upToDate: false,
+      reason: 'unknown_version',
+    });
+    const u = agentSkillUpdate({ agent: agent(), baseUrl: 'http://x', appVersion: '1.2.0' });
+    const paths = u.files.map((f) => f.path);
+    expect(paths).toContain('agents-project/VERSION');
+    expect(paths).not.toContain('agents-project/.env');
+    expect(paths).not.toContain('agents-project/START_PROMPT.md');
+    expect(u.keep).toEqual(['agents-project/.env', 'agents-project/START_PROMPT.md']);
   });
 });

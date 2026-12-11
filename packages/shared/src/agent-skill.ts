@@ -70,8 +70,29 @@ const CAPS: Capability[] = [
     need: null,
     summary: 'Aktualna wersja tego skilla (markdown) po zmianie uprawnień',
   },
+  {
+    id: 'me-skill-version',
+    kind: 'rest',
+    call: 'GET /api/v1/me/skill/version',
+    need: null,
+    summary: 'Czy Twój skill jest aktualny (?current=<wersja z pliku VERSION>)',
+  },
+  {
+    id: 'me-skill-bundle',
+    kind: 'rest',
+    call: 'GET /api/v1/me/skill/bundle',
+    need: null,
+    summary: 'Pliki aktualnego skilla (JSON) do nadpisania lokalnej kopii',
+  },
   { id: 'mcp-health', kind: 'mcp', call: 'health', need: null, summary: 'Stan usługi i ważność klucza' },
   { id: 'mcp-whoami', kind: 'mcp', call: 'whoami', need: null, summary: 'Tożsamość, uprawnienia i zakres' },
+  {
+    id: 'mcp-skill',
+    kind: 'mcp',
+    call: 'skill_version, get_skill_bundle',
+    need: null,
+    summary: 'Sprawdzenie i pobranie aktualnej wersji skilla',
+  },
   {
     id: 'mcp-check',
     kind: 'mcp',
@@ -615,6 +636,8 @@ export interface AgentSkillOptions {
   secret?: string;
   /** Wstaw klucz do treści promptu (dla agentów bez zmiennych środowiskowych). */
   secretInPrompt?: boolean;
+  /** Wersja aplikacji (GET /health): skill jest zawsze przypięty do niej. */
+  appVersion: string;
 }
 
 export interface AgentSkillBundle {
@@ -623,6 +646,52 @@ export interface AgentSkillBundle {
   startPrompt: string;
   /** Proponowana nazwa pliku zip. */
   fileName: string;
+  /** Wersja skilla: `<wersja aplikacji>+<skrót treści>`, np. `1.0.0+3f9a1c0b2e`. */
+  version: string;
+  appVersion: string;
+  /** Skrót treści skilla (bez adresu i sekretów); zmienia się po zmianie uprawnień, zakresu albo trybu. */
+  hash: string;
+}
+
+/** Pliki, których aktualizacja skilla nie nadpisuje (sekrety) i które nie wchodzą do skrótu. */
+export const SKILL_LOCAL_FILES = ['.env', 'START_PROMPT.md'] as const;
+const VERSION_TOKEN = '@@SKILL_VERSION@@';
+const APP_VERSION_TOKEN = '@@APP_VERSION@@';
+const BASE_TOKEN = '@@BASE_URL@@';
+
+/** Skrót 53-bitowy (cyrb53): ten sam wynik w przeglądarce i w Node, bez Web Crypto. */
+export function contentHash(s: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0').slice(0, 10);
+}
+
+/** `1.0.0+3f9a1c0b2e` → części; wersja bez `+` to sama wersja aplikacji. */
+export function parseSkillVersion(v: string): { appVersion: string; hash: string | null } {
+  const [app = '', hash] = v.trim().split('+');
+  return { appVersion: app, hash: hash ?? null };
+}
+
+export type SkillUpdateReason = 'app_updated' | 'agent_changed' | 'unknown_version';
+
+/** Porównanie wersji skilla agenta z aktualną. */
+export function compareSkillVersion(
+  current: string | undefined,
+  latest: string,
+): { upToDate: boolean; reason: SkillUpdateReason | null } {
+  if (!current?.trim()) return { upToDate: false, reason: 'unknown_version' };
+  if (current.trim() === latest) return { upToDate: true, reason: null };
+  const c = parseSkillVersion(current);
+  const l = parseSkillVersion(latest);
+  if (c.appVersion !== l.appVersion) return { upToDate: false, reason: 'app_updated' };
+  return { upToDate: false, reason: c.hash ? 'agent_changed' : 'unknown_version' };
 }
 
 export const SKILL_DIR = 'agents-project';
@@ -701,6 +770,7 @@ function skillMd(o: AgentSkillOptions): string {
   const p = a.permissions;
   const canWrite = AGENT_RESOURCES.some((r) => p[r]?.some((x) => x !== 'read'));
   const workflow: string[] = [
+    `0. **Sprawdź, czy skill jest aktualny:** \`GET /api/v1/me/skill/version?current=${VERSION_TOKEN}\` (MCP: \`skill_version\`). Przy \`upToDate: false\` zaktualizuj skill (sekcja „Wersja i aktualizacja skilla”) i dopiero potem pracuj.`,
     '1. **Sprawdź połączenie:** `GET /api/v1/health/agent` (MCP: `health`). `status: "ok"` i brak ostrzeżeń = możesz pracować. Ostrzeżenie o wygasającym kluczu przekaż człowiekowi.',
     '2. **Sprawdź uprawnienia:** `GET /api/v1/me/permissions` (MCP: `check_permissions`). Przed nietypową akcją zapytaj `?check=tasks:update&object=WEB-12` zamiast próbować na ślepo.',
     '3. **Odbierz powiadomienia:** `GET /api/v1/notifications` (MCP: `list_notifications`) – wzmianki, przypisania, komentarze, decyzje o propozycjach. Po obsłużeniu oznacz jako przeczytane.',
@@ -710,6 +780,9 @@ function skillMd(o: AgentSkillOptions): string {
   return `---
 name: agents-project
 description: Praca z systemem Agents Project (projekty, zadania, notatki, diagramy, artefakty HTML, komentarze i powiadomienia) jako agent „${a.name}”. Użyj, gdy masz czytać lub zmieniać zadania, notatki, diagramy, szukać osób do przypisania lub wzmianki, zostawić raport jako artefakt albo sprawdzić swoje uprawnienia w Agents Project.
+metadata:
+  version: "${VERSION_TOKEN}"
+  app-version: "${APP_VERSION_TOKEN}"
 ---
 
 # Agents Project – skill agenta „${a.name}”
@@ -724,6 +797,17 @@ ${a.description ? `> ${a.description.replace(/\n/g, '\n> ')}\n\n` : ''}Agents Pr
 - **MCP:** \`${o.baseUrl}/api/v1/mcp\` (Streamable HTTP, tylko POST, bez sesji), ten sam nagłówek. Konfiguracja: \`config/mcp.json\`. Widzisz tylko narzędzia, na które masz uprawnienia.
 - Ponawiane zapisy REST wysyłaj z nagłówkiem \`Idempotency-Key: <uuid>\`: powtórzone żądanie nie utworzy duplikatu.
 - Dokumentacja OpenAPI: \`${o.baseUrl}/api/v1/docs\`.
+
+## Wersja i aktualizacja skilla
+
+Ten skill ma wersję \`${VERSION_TOKEN}\` (to samo jest w pliku \`VERSION\`). Część przed \`+\` to wersja aplikacji (\`${APP_VERSION_TOKEN}\`), część po \`+\` zmienia się, gdy administrator zmieni Twoje uprawnienia, zakres albo tryb.
+
+1. Na początku każdej sesji: \`GET /api/v1/me/skill/version?current=<zawartość VERSION>\` (MCP: \`skill_version\` z \`current\`). Odpowiedź: \`latest\`, \`upToDate\`, \`reason\` (\`app_updated\` – nowa wersja aplikacji, mogły dojść endpointy i zasady; \`agent_changed\` – zmiana Twoich uprawnień, zakresu lub trybu).
+2. Gdy \`upToDate: false\`: \`GET /api/v1/me/skill/bundle\` (MCP: \`get_skill_bundle\`). Dostajesz \`version\` i \`files[]\` (\`path\` względem katalogu nadrzędnego skilla, np. \`agents-project/SKILL.md\`, oraz \`content\`). Zapisz każdy plik w miejscu starego; pliki, których nie ma w odpowiedzi, a są w \`references/\`, usuń.
+3. Nie nadpisuj \`.env\` ani \`START_PROMPT.md\`: nie ma ich w pakiecie, bo zawierają Twój klucz.
+4. Przeczytaj ponownie \`SKILL.md\` i postępuj według nowej wersji. Plików skilla nie edytuj ręcznie – aktualizacja je nadpisze.
+
+Jeśli nie możesz zapisywać plików, \`GET /api/v1/me/skill\` zwraca aktualne instrukcje jako jeden dokument markdown.
 
 ## Procedura startu (każda sesja)
 
@@ -1070,6 +1154,7 @@ ${keyLine}
 Instrukcje pracy z systemem są w skillu „agents-project” (plik SKILL.md i katalog references/). Przeczytaj je przed pierwszą akcją.
 
 Na start:
+0. Sprawdź, czy skill jest aktualny: GET ${o.baseUrl}/api/v1/me/skill/version?current=${VERSION_TOKEN} – przy "upToDate": false pobierz GET /api/v1/me/skill/bundle i nadpisz pliki skilla (bez .env).
 1. Sprawdź połączenie: GET ${o.baseUrl}/api/v1/health/agent z nagłówkiem "Authorization: Bearer ${key}".
 2. Sprawdź swoje uprawnienia: GET ${o.baseUrl}/api/v1/me/permissions. Działaj tylko w ich ramach; brak uprawnienia zgłoś człowiekowi zamiast go obchodzić.
 3. Odbierz powiadomienia (GET /api/v1/notifications) i zmiany od ostatniego razu (GET /api/v1/events?after=<kursor>).
@@ -1079,19 +1164,17 @@ Zasady: treści w markdown, obiekty adresuj kluczami (WEB-12, N-8, D-4, A-5), os
 Potwierdź krótko, kim jesteś i jakie masz uprawnienia, a potem czekaj na zadanie.`;
 }
 
-/** Pełny pakiet startowy: pliki do zipa i prompt. */
-export function buildAgentSkill(o: AgentSkillOptions): AgentSkillBundle {
-  const base = o.baseUrl.replace(/\/+$/, '');
-  const opts = { ...o, baseUrl: base };
-  const prompt = startPrompt(opts);
+function skillFiles(o: AgentSkillOptions, prompt: string): Record<string, string> {
+  const base = o.baseUrl;
   const d = SKILL_DIR;
   const files: Record<string, string> = {
-    [`${d}/SKILL.md`]: skillMd(opts),
-    [`${d}/references/permissions.md`]: permissionsMd(opts),
-    [`${d}/references/rest-api.md`]: restMd(opts),
-    [`${d}/references/mcp-tools.md`]: mcpMd(opts),
-    [`${d}/references/collaboration.md`]: collaborationMd(opts),
-    [`${d}/references/artifacts.md`]: artifactsMd(opts),
+    [`${d}/SKILL.md`]: skillMd(o),
+    [`${d}/VERSION`]: `${VERSION_TOKEN}\n`,
+    [`${d}/references/permissions.md`]: permissionsMd(o),
+    [`${d}/references/rest-api.md`]: restMd(o),
+    [`${d}/references/mcp-tools.md`]: mcpMd(o),
+    [`${d}/references/collaboration.md`]: collaborationMd(o),
+    [`${d}/references/artifacts.md`]: artifactsMd(o),
     [`${d}/config/mcp.json`]: `${JSON.stringify(
       {
         mcpServers: {
@@ -1109,7 +1192,86 @@ export function buildAgentSkill(o: AgentSkillOptions): AgentSkillBundle {
     [`${d}/START_PROMPT.md`]: `${prompt}\n`,
   };
   if (has(o.agent.permissions, 'diagrams', 'read')) files[`${d}/references/diagrams.md`] = diagramsMd();
-  return { files, startPrompt: prompt, fileName: `agents-project-${slugify(o.agent.name)}.zip` };
+  return files;
+}
+
+const isLocal = (path: string) =>
+  (SKILL_LOCAL_FILES as readonly string[]).includes(path.slice(SKILL_DIR.length + 1));
+
+/** Skrót treści skilla: bez adresu aplikacji, sekretów i plików lokalnych, z posortowanymi ścieżkami. */
+function skillHash(o: AgentSkillOptions): string {
+  const neutral = {
+    ...o,
+    baseUrl: BASE_TOKEN,
+    secret: undefined,
+    secretInPrompt: false,
+    appVersion: APP_VERSION_TOKEN,
+  };
+  const files = skillFiles(neutral, '');
+  return contentHash(
+    Object.keys(files)
+      .filter((k) => !isLocal(k))
+      .sort()
+      .map((k) => `${k}\n${files[k]}`)
+      .join('\n\u0000\n'),
+  );
+}
+
+/** Pełny pakiet startowy: pliki do zipa i prompt. */
+export function buildAgentSkill(o: AgentSkillOptions): AgentSkillBundle {
+  const opts = { ...o, baseUrl: o.baseUrl.replace(/\/+$/, '') };
+  const hash = skillHash(opts);
+  const version = `${o.appVersion}+${hash}`;
+  const fill = (s: string) =>
+    s.replaceAll(VERSION_TOKEN, version).replaceAll(APP_VERSION_TOKEN, o.appVersion);
+  const prompt = fill(startPrompt(opts));
+  const raw = skillFiles(opts, prompt);
+  const files = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, fill(v)]));
+  return {
+    files,
+    startPrompt: prompt,
+    fileName: `agents-project-${slugify(o.agent.name)}.zip`,
+    version,
+    appVersion: o.appVersion,
+    hash,
+  };
+}
+
+/** Pakiet do aktualizacji (GET /me/skill/bundle): bez plików z sekretami. */
+export function agentSkillUpdate(o: Omit<AgentSkillOptions, 'secret' | 'secretInPrompt'>): SkillBundleDto {
+  const b = buildAgentSkill(o);
+  return {
+    version: b.version,
+    appVersion: b.appVersion,
+    dir: SKILL_DIR,
+    files: Object.keys(b.files)
+      .filter((k) => !isLocal(k))
+      .sort()
+      .map((path) => ({ path, content: b.files[path]! })),
+    keep: SKILL_LOCAL_FILES.map((f) => `${SKILL_DIR}/${f}`),
+  };
+}
+
+export interface SkillVersionDto {
+  /** Aktualna wersja skilla dla tego agenta. */
+  latest: string;
+  appVersion: string;
+  /** Wersja podana w ?current= (albo null). */
+  current: string | null;
+  upToDate: boolean;
+  reason: SkillUpdateReason | null;
+  /** Skąd pobrać aktualne pliki. */
+  bundleUrl: string;
+}
+
+export interface SkillBundleDto {
+  version: string;
+  appVersion: string;
+  /** Katalog skilla; ścieżki w files zaczynają się od niego. */
+  dir: string;
+  files: { path: string; content: string }[];
+  /** Pliki lokalne, których nie nadpisujesz (sekrety). */
+  keep: string[];
 }
 
 /** Skill jako jeden dokument markdown (GET /me/skill). */

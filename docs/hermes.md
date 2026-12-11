@@ -17,6 +17,15 @@ Jeśli agent nie może przyjmować połączeń przychodzących, zamiast webhook�
 
 Skill bez klucza (np. po zmianie uprawnień) pobierzesz w szczegółach agenta, w sekcji **Połączenie i instrukcje**. Agent może też sam pobrać aktualne instrukcje: `GET /api/v1/me/skill` (markdown).
 
+### Wersja i aktualizacja skilla
+
+Skill jest przypięty do wersji aplikacji. Jego wersja ma postać `<wersja aplikacji>+<skrót>`, np. `1.0.0+3f9a1c0b2e`: skrót zmienia się, gdy administrator zmieni uprawnienia, zakres, tryb, nazwę albo opis agenta. Wersja jest w pliku `agents-project/VERSION` i we frontmatter `SKILL.md` (`metadata.version`).
+
+1. `GET /api/v1/me/skill/version?current=<VERSION>` (MCP `skill_version`) zwraca `latest`, `upToDate` i `reason`: `app_updated` (nowa wersja aplikacji), `agent_changed` (zmiana agenta) albo `unknown_version` (brak `current`). Aktualną wersję podaje też `GET /health/agent` w polu `skillVersion`.
+2. Przy `upToDate: false` agent pobiera `GET /api/v1/me/skill/bundle` (MCP `get_skill_bundle`): `version` i `files[]` (`path`, `content`). Nadpisuje nimi pliki skilla. `.env` i `START_PROMPT.md` nie są w pakiecie (zawierają klucz) i zostają bez zmian.
+
+Skill opisuje tę procedurę jako krok 0 każdej sesji, więc po aktualizacji aplikacji agenci sami dociągną nowe instrukcje.
+
 ### Pierwsze kroki agenta
 
 1. `GET /api/v1/health/agent` (MCP `health`): stan bazy i Redisa, ważność klucza, ostrzeżenia (klucz wygasa za mniej niż 7 dni, tryb draft, puste uprawnienia lub zakres). 503, gdy usługa nie działa.

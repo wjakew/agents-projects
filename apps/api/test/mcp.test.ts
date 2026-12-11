@@ -103,6 +103,8 @@ describe('Hermes przez MCP', () => {
         'add_comment',
         'check_permissions',
         'get_changes_since',
+        'get_skill_bundle',
+        'skill_version',
         'health',
         'get_project',
         'get_task',

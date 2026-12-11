@@ -559,3 +559,108 @@ body {
   border: 1px solid var(--line);
   border-radius: 4px;
 }
+
+/* Znak na ekranach logowania (LogoIntro): składa się raz, ok. 1,6 s. */
+.ap-logo-intro :where(.ap-logo-tile, .ap-logo-col-a, .ap-logo-col-b, .ap-logo-card, .ap-logo-shine) {
+  transform-box: fill-box;
+  animation-fill-mode: both;
+}
+.ap-logo-tile {
+  transform-origin: center;
+  animation: ap-logo-tile 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.ap-logo-col-a {
+  transform-origin: 50% 100%;
+  animation: ap-logo-grow 0.45s 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.ap-logo-col-b {
+  transform-origin: 50% 0%;
+  animation: ap-logo-grow 0.4s 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.ap-logo-card {
+  transform-origin: 50% 100%;
+  animation: ap-logo-card 0.75s 0.7s cubic-bezier(0.45, 0, 0.25, 1) both;
+}
+.ap-logo-shine {
+  transform: skewX(-20deg);
+  animation: ap-logo-shine 0.8s 1.3s ease-in-out both;
+}
+.ap-logo-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 26%;
+  border: 2px solid var(--blue);
+  opacity: 0;
+  animation: ap-logo-ring 1s 1.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes ap-logo-tile {
+  from {
+    transform: scale(0.35) rotate(-18deg);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes ap-logo-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: none;
+  }
+}
+/* Karta odrywa się od lewej kolumny, łukiem przeskakuje na prawą i lekko się spłaszcza przy lądowaniu. */
+@keyframes ap-logo-card {
+  0% {
+    transform: translate(-7.5px, 0) scale(0.2);
+    opacity: 0;
+  }
+  25% {
+    transform: translate(-7.5px, 0) scale(1);
+    opacity: 1;
+  }
+  60% {
+    transform: translate(-3.5px, -5px);
+  }
+  85% {
+    transform: translate(0, 0.4px) scale(1.15, 0.85);
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes ap-logo-shine {
+  from {
+    transform: skewX(-20deg) translateX(0);
+  }
+  to {
+    transform: skewX(-20deg) translateX(44px);
+  }
+}
+@keyframes ap-logo-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  to {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+/* Nazwa aplikacji pojawia się, gdy znak kończy się składać. */
+.ap-fade-up {
+  animation: ap-fade-up 0.5s 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes ap-fade-up {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}

@@ -9,11 +9,13 @@ import {
   permissionsSummary,
   SKILL_DIR,
 } from '@ap/shared';
+import { useQuery } from '@tanstack/react-query';
 import { strToU8, zipSync } from 'fflate';
 import { useEffect, useMemo, useState } from 'react';
 import { Icons } from '@/components/icons';
 import { Button, Callout, CopyButton, cx, Lozenge } from '@/components/ui';
 import { ago } from '@/components/work';
+import { api } from '@/lib/api';
 
 /*
  * Pakiet startowy agenta (ADR-020): skill (SKILL.md + references/), prompt startowy, konfiguracja MCP
@@ -35,11 +37,33 @@ const toSkillAgent = (a: AgentDto) => ({
   mode: a.mode,
 });
 
-export function useStarterKit(agent: AgentDto, secret?: string, secretInPrompt = false): AgentSkillBundle {
+/** Wersja aplikacji z GET /health: skill jest do niej przypięty (VERSION, frontmatter). */
+export function useAppVersion(): string | null {
+  const q = useQuery({
+    queryKey: ['app-version'],
+    queryFn: () => api<{ version: string }>('/health'),
+    staleTime: 5 * 60_000,
+  });
+  return q.data?.version ?? null;
+}
+
+export type StarterKitBundle = AgentSkillBundle & { ready: boolean };
+
+export function useStarterKit(agent: AgentDto, secret?: string, secretInPrompt = false): StarterKitBundle {
   const origin = useOrigin();
+  const appVersion = useAppVersion();
   return useMemo(
-    () => buildAgentSkill({ agent: toSkillAgent(agent), baseUrl: origin, secret, secretInPrompt }),
-    [agent, origin, secret, secretInPrompt],
+    () => ({
+      ...buildAgentSkill({
+        agent: toSkillAgent(agent),
+        baseUrl: origin,
+        secret,
+        secretInPrompt,
+        appVersion: appVersion ?? '0.0.0',
+      }),
+      ready: appVersion !== null,
+    }),
+    [agent, origin, secret, secretInPrompt, appVersion],
   );
 }
 
@@ -71,6 +95,7 @@ const TABS: [Tab, string][] = [
 function KitContents({ kit }: { kit: AgentSkillBundle }) {
   const describe: Record<string, string> = {
     'SKILL.md': 'jak pracować z systemem, procedura startu, konwencje, błędy',
+    VERSION: 'wersja skilla do sprawdzania aktualizacji',
     'references/permissions.md': 'uprawnienia, zakres i tryb zapisu tego agenta',
     'references/rest-api.md': 'dostępne endpointy z przykładami',
     'references/mcp-tools.md': 'dostępne narzędzia MCP',
@@ -145,9 +170,13 @@ export function StarterKit({ agent, secret }: { agent: AgentDto; secret?: string
                   Skill „agents-project” z uprawnieniami agenta, prompt startowy, MCP i{' '}
                   {secret ? 'klucz API w .env' : 'miejsce na klucz w .env'}
                 </span>
+                <span className="mt-0.5 block font-mono text-[11px] text-sub">
+                  wersja {kit.ready ? kit.version : '…'}
+                </span>
               </span>
               <Button
                 variant="primary"
+                disabled={!kit.ready}
                 onClick={() => {
                   downloadKit(kit);
                   setDownloaded(true);
@@ -301,11 +330,19 @@ export function AgentConnectPanel({ agent, onNewKey }: { agent: AgentDto; onNewK
           </Step>
         </ol>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button variant="primary" onClick={() => downloadKit(kit)}>
+          <Button variant="primary" disabled={!kit.ready} onClick={() => downloadKit(kit)}>
             {Icons.download} Pobierz skill (.zip)
           </Button>
           <CopyButton text={kit.startPrompt} label="Kopiuj prompt startowy" />
         </div>
+        <p className="mt-2 text-xs text-sub">
+          Wersja skilla:{' '}
+          <code className="font-mono" title="wersja aplikacji + skrót uprawnień, zakresu i trybu">
+            {kit.ready ? kit.version : '…'}
+          </code>
+          . Agent sprawdza ją sam przez <code className="font-mono">GET /me/skill/version</code> i pobiera
+          nowszą przez <code className="font-mono">GET /me/skill/bundle</code>.
+        </p>
         <p className="mt-2 text-xs text-sub">
           Ten zip nie zawiera klucza (jest pokazywany tylko raz): agent czyta go ze zmiennej {KEY_ENV}. Pakiet
           z kluczem dostaniesz przy nowym kluczu albo rotacji.

@@ -148,13 +148,10 @@ export function LoginForm() {
       <Button variant="primary" type="submit" className="h-10 w-full" busy={s.busy}>
         Zaloguj się
       </Button>
-      <p className="mt-5 text-center text-[13px]">
-        <Link href="/reset-password" className="text-blue hover:underline">
-          Nie pamiętasz hasła?
-        </Link>
-      </p>
-      <p className="mt-3 text-center text-xs text-sub">
+      <p className="mt-5 text-center text-xs leading-relaxed text-sub">
         Konto zakłada administrator albo wysyła zaproszenie.
+        <br />
+        Nie pamiętasz hasła? Zmienić je może tylko administrator.
       </p>
     </form>
   );

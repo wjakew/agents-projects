@@ -424,6 +424,8 @@ describe('dokumentacja OpenAPI', () => {
         'GET /me',
         'GET /me/permissions',
         'GET /me/skill',
+        'GET /me/skill/version',
+        'GET /me/skill/bundle',
         'GET /health/agent',
         'GET /artifacts',
         'POST /artifacts',

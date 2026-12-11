@@ -1,4 +1,4 @@
-import { LogoMark } from '@/components/logo';
+import { LogoIntro } from '@/components/logo';
 import { Waves } from '@/components/waves';
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
@@ -12,11 +12,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       />
       <div className="w-full max-w-[400px]">
         <div className="mb-7 flex flex-col items-center gap-3 text-center">
-          <LogoMark size={44} className="drop-shadow-[0_6px_16px_rgba(12,102,228,.35)]" />
-          <div>
-            <div className="text-lg font-semibold tracking-[-0.01em]">Agents Project</div>
-            <div className="text-[13px] text-sub">Projekty i zadania dla ludzi i agentów AI</div>
-          </div>
+          <LogoIntro size={48} className="drop-shadow-[0_6px_16px_rgba(12,102,228,.35)]" />
+          <div className="ap-fade-up text-lg font-semibold tracking-[-0.01em]">Agents Project</div>
         </div>
         <div className="rounded-xl border border-line bg-bg/85 px-8 py-7 shadow-[0_24px_64px_-24px_rgba(9,30,66,.45),0_0_0_1px_rgba(9,30,66,.04)] backdrop-blur-md">
           {children}

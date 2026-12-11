@@ -10,13 +10,18 @@ import {
   type AgentResource,
   agentCapabilities,
   agentSkillMarkdown,
+  agentSkillUpdate,
+  compareSkillVersion,
   normalizePermissions,
   type PermissionCheckDto,
   type PermissionCheckQuery,
   type PermissionsReportDto,
   permissionsSummary,
+  type SkillBundleDto,
+  type SkillVersionDto,
+  type SkillVersionQuery,
 } from '@ap/shared';
-import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { AgentsService } from '../agents/agents.service';
 import type { Actor } from '../common/decorators';
@@ -104,6 +109,7 @@ export class SelfService {
         keyExpiresInDays,
         mode: actor.kind === 'agent' ? actor.mode : null,
       },
+      skillVersion: actor.kind === 'agent' ? (await this.skillUpdate(actor)).version : null,
       warnings,
     };
     if (body.status !== 'ok')
@@ -205,12 +211,15 @@ export class SelfService {
     return r ? { type, ...r } : null;
   }
 
-  async skill(actor: Actor): Promise<string> {
-    if (actor.kind === 'user')
-      return '# Agents Project\n\nSkill jest generowany dla agentów. Wywołaj ten endpoint kluczem API agenta.\n';
+  /** Dane agenta do generatora skilla; skill jest przypięty do wersji aplikacji. */
+  private async skillOptions(actor: Actor) {
+    if (actor.kind !== 'agent')
+      throw new ForbiddenException(
+        'Skill jest generowany dla agentów: wywołaj ten endpoint kluczem API agenta',
+      );
     const me = await this.agents.whoami(actor);
     if (me.kind !== 'agent') throw new Error('unreachable');
-    return agentSkillMarkdown({
+    return {
       agent: {
         id: me.id,
         name: me.name,
@@ -220,6 +229,29 @@ export class SelfService {
         mode: me.mode,
       },
       baseUrl: this.cfg.WEB_ORIGIN,
-    });
+      appVersion: APP_VERSION,
+    };
+  }
+
+  async skill(actor: Actor): Promise<string> {
+    if (actor.kind === 'user')
+      return '# Agents Project\n\nSkill jest generowany dla agentów. Wywołaj ten endpoint kluczem API agenta.\n';
+    return agentSkillMarkdown(await this.skillOptions(actor));
+  }
+
+  /** Pliki aktualnego skilla bez sekretów (.env, START_PROMPT.md). */
+  async skillUpdate(actor: Actor): Promise<SkillBundleDto> {
+    return agentSkillUpdate(await this.skillOptions(actor));
+  }
+
+  async skillVersion(actor: Actor, q: SkillVersionQuery): Promise<SkillVersionDto> {
+    const latest = (await this.skillUpdate(actor)).version;
+    return {
+      latest,
+      appVersion: APP_VERSION,
+      current: q.current || null,
+      ...compareSkillVersion(q.current, latest),
+      bundleUrl: '/api/v1/me/skill/bundle',
+    };
   }
 }

@@ -367,7 +367,29 @@ const schemas: Record<string, Json> = {
       },
       ['kind', 'id', 'name'],
     ),
+    skillVersion: nullable(
+      str('Aktualna wersja skilla agenta (porównaj z plikiem VERSION); null dla człowieka'),
+    ),
     warnings: arr(str()),
+  }),
+  SkillVersion: obj({
+    latest: str('Aktualna wersja skilla: <wersja aplikacji>+<skrót>, np. 1.0.0+3f9a1c0b2e'),
+    appVersion: str(),
+    current: nullable(str()),
+    upToDate: { type: 'boolean' },
+    reason: nullable(
+      str('app_updated, agent_changed albo unknown_version', {
+        enum: ['app_updated', 'agent_changed', 'unknown_version'],
+      }),
+    ),
+    bundleUrl: str(),
+  }),
+  SkillBundle: obj({
+    version: str(),
+    appVersion: str(),
+    dir: str('Katalog skilla, np. agents-project'),
+    files: arr(obj({ path: str('Ścieżka względem katalogu nadrzędnego skilla'), content: str() })),
+    keep: arr(str('Pliki lokalne, których nie nadpisujesz (sekrety)')),
   }),
   PrincipalSearchItem: {
     allOf: [
@@ -627,6 +649,23 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
             '200': { description: 'OK', content: { 'text/markdown': { schema: str() } } },
             ...errors,
           },
+        }),
+      },
+      '/me/skill/version': {
+        get: op('Czy skill agenta jest aktualny', {
+          tags: ['Tożsamość'],
+          description:
+            'Skill jest przypięty do wersji aplikacji: wersja to <wersja aplikacji>+<skrót uprawnień, zakresu i trybu>. Podaj current (zawartość pliku VERSION); przy upToDate: false pobierz /me/skill/bundle. Tylko dla agentów.',
+          parameters: [q('current', 'Wersja lokalnego skilla, np. 1.0.0+3f9a1c0b2e')],
+          responses: { ...ok(ref('SkillVersion')), ...errors },
+        }),
+      },
+      '/me/skill/bundle': {
+        get: op('Pliki aktualnego skilla', {
+          tags: ['Tożsamość'],
+          description:
+            'Pliki skilla (path, content) do nadpisania lokalnej kopii. Bez .env i START_PROMPT.md, bo zawierają klucz. Tylko dla agentów.',
+          responses: { ...ok(ref('SkillBundle')), ...errors },
         }),
       },
       '/health/agent': {
