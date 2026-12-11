@@ -16,6 +16,8 @@ import {
   webhooks,
 } from '@ap/db';
 import {
+  type AgentAuditPageDto,
+  type AgentAuditQuery,
   type AgentDto,
   type AgentPermissions,
   type AgentScopeDto,
@@ -28,13 +30,14 @@ import {
   type CreatedKeyDto,
   type CreateKeyInput,
   normalizePermissions,
+  type RevokeAllKeysDto,
   type RotateKeyInput,
   type UpdateAgentInput,
   type UpdateKeyInput,
   type WhoAmIDto,
 } from '@ap/shared';
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, desc, eq, gt, gte, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { AuditService } from '../audit/audit.service';
 import type { Actor, AuthUser } from '../common/decorators';
@@ -82,7 +85,7 @@ export class AgentsService {
     const ids = rows.map((r) => r.id);
     if (!ids.length) return [];
     const day = new Date(Date.now() - 86_400_000);
-    const [projs, keys, changes, usage, hooks, proposals, arts] = await Promise.all([
+    const [projs, keys, changes, usage, hooks, proposals, arts, daily, failed] = await Promise.all([
       this.db
         .select({ agentId: agentProjects.agentId, key: projects.key, name: projects.name })
         .from(agentProjects)
@@ -124,6 +127,28 @@ export class AgentsService {
         .from(artifacts)
         .where(and(inArray(artifacts.createdBy, ids), isNull(artifacts.deletedAt)))
         .groupBy(artifacts.createdBy),
+      // Wywołania dzienne z 7 dni (0 = dziś) do wykresu na liście agentów.
+      this.db
+        .select({
+          agentId: apiUsage.agentId,
+          ago: sql<number>`(current_date - (${apiUsage.hour})::date)::int`,
+          calls: sql<number>`sum(${apiUsage.calls})::int`,
+        })
+        .from(apiUsage)
+        .where(and(inArray(apiUsage.agentId, ids), gte(apiUsage.hour, sql`current_date - 6`)))
+        .groupBy(apiUsage.agentId, sql`2`),
+      this.db
+        .select({ agentId: webhooks.agentId, n: sql<number>`count(*)::int` })
+        .from(webhookDeliveries)
+        .innerJoin(webhooks, eq(webhooks.id, webhookDeliveries.webhookId))
+        .where(
+          and(
+            inArray(webhooks.agentId, ids),
+            eq(webhookDeliveries.status, 'failed'),
+            gt(webhookDeliveries.createdAt, day),
+          ),
+        )
+        .groupBy(webhooks.agentId),
     ]);
     return rows.map((r) => ({
       id: r.id,
@@ -147,6 +172,10 @@ export class AgentsService {
       calls24h: usage.find((u) => u.agentId === r.id)?.calls ?? 0,
       errors24h: usage.find((u) => u.agentId === r.id)?.errors ?? 0,
       webhooks: hooks.find((h) => h.agentId === r.id)?.n ?? 0,
+      failedDeliveries24h: failed.find((f) => f.agentId === r.id)?.n ?? 0,
+      calls7d: [6, 5, 4, 3, 2, 1, 0].map(
+        (n) => daily.find((d) => d.agentId === r.id && d.ago === n)?.calls ?? 0,
+      ),
       artifacts: arts.find((a) => a.agentId === r.id)?.n ?? 0,
       createdAt: iso(r.createdAt),
     }));
@@ -398,7 +427,7 @@ export class AgentsService {
     const unit = days === 1 ? 'hour' : 'day';
     const since = sql`date_trunc(${unit}, now()) - ${`${days === 1 ? 23 : days - 1} ${unit}s`}::interval`;
     const bucket = sql<Date>`date_trunc(${unit}, ${apiUsage.hour})`;
-    const [series, byKey, recent, changes, hooks] = await Promise.all([
+    const [series, byKey, recent, changes, hooks, classes] = await Promise.all([
       this.db.execute<{ at: Date; calls: number; errors: number }>(sql`
         select g.at, coalesce(sum(u.calls), 0)::int as calls, coalesce(sum(u.errors), 0)::int as errors
         from generate_series(${since}, date_trunc(${unit}, now()), ${`1 ${unit}`}::interval) as g(at)
@@ -430,7 +459,7 @@ export class AgentsService {
         .leftJoin(apiKeys, eq(apiKeys.id, apiErrors.keyId))
         .where(and(eq(apiErrors.agentId, agentId), gte(apiErrors.at, since)))
         .orderBy(desc(apiErrors.at))
-        .limit(20),
+        .limit(50),
       this.db.$count(events, and(eq(events.actorId, agentId), gte(events.at, since))),
       this.db
         .select({ status: webhookDeliveries.status, n: sql<number>`count(*)::int` })
@@ -438,6 +467,13 @@ export class AgentsService {
         .innerJoin(webhooks, eq(webhooks.id, webhookDeliveries.webhookId))
         .where(and(eq(webhooks.agentId, agentId), gte(webhookDeliveries.createdAt, since)))
         .groupBy(webhookDeliveries.status),
+      this.db
+        .select({
+          client: sql<number>`count(*) filter (where ${apiErrors.status} < 500)::int`,
+          server: sql<number>`count(*) filter (where ${apiErrors.status} >= 500)::int`,
+        })
+        .from(apiErrors)
+        .where(and(eq(apiErrors.agentId, agentId), gte(apiErrors.at, since))),
     ]);
     const points = series.rows.map((r) => ({ at: iso(new Date(r.at)), calls: r.calls, errors: r.errors }));
     const hook = (s: string) => hooks.find((h) => h.status === s)?.n ?? 0;
@@ -450,6 +486,7 @@ export class AgentsService {
       byKey,
       recentErrors: recent.map((e) => ({ ...e, at: iso(e.at) })),
       webhooks: { succeeded: hook('succeeded'), failed: hook('failed'), pending: hook('pending') },
+      errorsByClass: { client: classes[0]?.client ?? 0, server: classes[0]?.server ?? 0 },
     };
   }
 
@@ -469,6 +506,69 @@ export class AgentsService {
         data: { keyId, prefix: k.prefix },
       });
     });
+  }
+
+  /** Odwołuje naraz wszystkie aktywne klucze agenta (np. po wycieku). Agent dostaje 401 do czasu nowego klucza. */
+  async revokeAllKeys(admin: AuthUser, agentId: string): Promise<RevokeAllKeysDto> {
+    await this.get(agentId);
+    return this.db.transaction(async (tx) => {
+      const now = new Date();
+      const revoked = await tx
+        .update(apiKeys)
+        .set({ revokedAt: now })
+        .where(
+          and(
+            eq(apiKeys.agentId, agentId),
+            isNull(apiKeys.revokedAt),
+            or(isNull(apiKeys.expiresAt), gt(apiKeys.expiresAt, now)),
+          ),
+        )
+        .returning({ id: apiKeys.id, prefix: apiKeys.prefix });
+      for (const k of revoked)
+        await this.audit.record(tx, {
+          type: 'agent.key_revoked',
+          actorId: admin.id,
+          objectType: 'agent',
+          objectId: agentId,
+          data: { keyId: k.id, prefix: k.prefix, bulk: true },
+        });
+      return { revoked: revoked.length };
+    });
+  }
+
+  /** Dziennik konfiguracji: zdarzenia agenta (uprawnienia, zakres, klucze) i jego webhooków, od najnowszego. */
+  async auditLog(agentId: string, q: AgentAuditQuery): Promise<AgentAuditPageDto> {
+    await this.get(agentId);
+    const rows = await this.db
+      .select({
+        seq: events.seq,
+        type: events.type,
+        at: events.at,
+        data: events.data,
+        actor: pref(principals),
+      })
+      .from(events)
+      .leftJoin(principals, eq(principals.id, events.actorId))
+      .where(
+        and(
+          or(
+            and(eq(events.objectType, 'agent'), eq(events.objectId, agentId)),
+            and(eq(events.objectType, 'webhook'), sql`${events.data}->>'agentId' = ${agentId}`),
+          ),
+          q.before === undefined ? undefined : lt(events.seq, q.before),
+        ),
+      )
+      .orderBy(desc(events.seq))
+      .limit(q.limit + 1);
+    const more = rows.length > q.limit;
+    const items = rows.slice(0, q.limit).map((r) => ({
+      seq: r.seq,
+      type: r.type,
+      at: iso(r.at),
+      actor: asRef(r.actor),
+      data: r.data,
+    }));
+    return { items, nextBefore: more ? items[items.length - 1]!.seq : null };
   }
 
   // ---------- Kim jestem ----------

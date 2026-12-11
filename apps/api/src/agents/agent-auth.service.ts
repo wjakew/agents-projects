@@ -83,7 +83,7 @@ export class AgentAuthService {
   }
 
   /** Uprawnienia i zakres aktywnego agenta bez klucza (webhooki, dispatcher). */
-  async loadAgent(agentId: string): Promise<AgentActor | null> {
+  async loadAgent(agentId: string, opts: { includeSuspended?: boolean } = {}): Promise<AgentActor | null> {
     const [row] = await this.db
       .select({
         id: agents.id,
@@ -97,7 +97,11 @@ export class AgentAuthService {
       })
       .from(agents)
       .innerJoin(principals, eq(principals.id, agents.id))
-      .where(and(eq(agents.id, agentId), eq(agents.status, 'active')));
+      .where(
+        opts.includeSuspended
+          ? eq(agents.id, agentId)
+          : and(eq(agents.id, agentId), eq(agents.status, 'active')),
+      );
     if (!row) return null;
     return {
       kind: 'agent',

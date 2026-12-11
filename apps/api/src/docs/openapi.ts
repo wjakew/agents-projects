@@ -1025,6 +1025,7 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
             q('before', 'Zdarzenia starsze niż ten numer, od najnowszego', { type: 'integer', minimum: 1 }),
             q('limit', '1–200, domyślnie 50', { type: 'integer', minimum: 1, maximum: 200 }),
             q('actor', 'agents | humans'),
+            q('actorId', 'Id autora: tylko zdarzenia tego człowieka albo agenta'),
             q('project', 'Klucz projektu'),
             q('types', 'Lista typów po przecinku, np. task.status_changed,task.assigned'),
           ],

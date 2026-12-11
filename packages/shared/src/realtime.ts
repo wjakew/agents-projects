@@ -193,4 +193,6 @@ export interface AgentUsageDto {
     keyPrefix: string | null;
   }[];
   webhooks: { succeeded: number; failed: number; pending: number };
+  /** Błędy w okresie wg klasy odpowiedzi: 4xx (klient) i 5xx (serwer). */
+  errorsByClass: { client: number; server: number };
 }

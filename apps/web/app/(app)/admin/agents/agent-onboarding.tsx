@@ -1,20 +1,11 @@
 'use client';
 
-import {
-  type AgentDto,
-  type AgentSkillBundle,
-  agentCapabilities,
-  buildAgentSkill,
-  KEY_ENV,
-  permissionsSummary,
-  SKILL_DIR,
-} from '@ap/shared';
+import { type AgentDto, type AgentSkillBundle, buildAgentSkill, KEY_ENV, SKILL_DIR } from '@ap/shared';
 import { useQuery } from '@tanstack/react-query';
 import { strToU8, zipSync } from 'fflate';
 import { useEffect, useMemo, useState } from 'react';
 import { Icons } from '@/components/icons';
-import { Button, Callout, CopyButton, cx, Lozenge } from '@/components/ui';
-import { ago } from '@/components/work';
+import { Button, CopyButton, cx } from '@/components/ui';
 import { api } from '@/lib/api';
 
 /*
@@ -246,154 +237,5 @@ export function StarterKit({ agent, secret }: { agent: AgentDto; secret?: string
         ) : null}
       </div>
     </div>
-  );
-}
-
-function Step({
-  ok,
-  optional,
-  title,
-  children,
-}: {
-  ok: boolean;
-  optional?: boolean;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <li className="flex gap-2.5">
-      <span
-        className={cx(
-          'mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[11px]',
-          ok ? 'bg-greenbg text-green' : optional ? 'bg-soft text-sub' : 'bg-amberbg text-amber',
-        )}
-        aria-hidden
-      >
-        {ok ? Icons.check : optional ? '–' : '!'}
-      </span>
-      <span className="min-w-0">
-        <span className="block font-medium">
-          {title}
-          <span className="sr-only">{ok ? ' (gotowe)' : optional ? ' (opcjonalne)' : ' (do zrobienia)'}</span>
-        </span>
-        <span className="block text-xs text-sub">{children}</span>
-      </span>
-    </li>
-  );
-}
-
-/** Sekcja w szczegółach agenta: stan podłączenia, pakiet startowy (bez klucza) i możliwości. */
-export function AgentConnectPanel({ agent, onNewKey }: { agent: AgentDto; onNewKey: () => void }) {
-  const kit = useStarterKit(agent);
-  const active = agent.keys.filter((k) => k.status === 'active');
-  const used = active.some((k) => k.lastUsedAt);
-  const caps = agentCapabilities(agent.permissions);
-  const [showCaps, setShowCaps] = useState(false);
-  const allowed = caps.filter((c) => c.allowed);
-
-  return (
-    <section
-      aria-labelledby="connect-title"
-      className="mt-8 grid gap-4 rounded-xl border border-line p-4 lg:grid-cols-[1fr_1.2fr]"
-    >
-      <div>
-        <h2 id="connect-title" className="mb-1 text-base font-semibold">
-          Połączenie i instrukcje
-        </h2>
-        <p className="mb-3 text-[13px] text-sub">
-          Pakiet startowy uczy agenta pracy z systemem i opisuje jego uprawnienia. Pobierz go ponownie po
-          zmianie uprawnień albo każ agentowi odświeżyć instrukcje z{' '}
-          <code className="font-mono text-xs">GET /me/skill</code>.
-        </p>
-        <ol className="grid gap-2.5 text-[13px]">
-          <Step ok={active.length > 0} title="Aktywny klucz API">
-            {active.length ? (
-              `${active.length} ${active.length === 1 ? 'aktywny klucz' : 'aktywne klucze'}`
-            ) : (
-              <button type="button" className="cursor-pointer text-blue hover:underline" onClick={onNewKey}>
-                Wygeneruj klucz
-              </button>
-            )}
-          </Step>
-          <Step ok={used} title="Pierwsze połączenie">
-            {agent.lastSeenAt ? `Ostatnio aktywny ${ago(agent.lastSeenAt)}` : 'Agent jeszcze nie użył klucza'}
-          </Step>
-          <Step ok={agent.webhooks > 0} optional title="Webhook">
-            {agent.webhooks
-              ? `${agent.webhooks} skonfigurowane`
-              : 'Opcjonalnie: zmiany od ludzi w kilka sekund'}
-          </Step>
-          <Step ok={agent.artifacts > 0} optional title="Pierwszy artefakt">
-            {agent.artifacts
-              ? `${agent.artifacts} w zakładce Artefakty`
-              : 'Raporty HTML zostawione przez agenta'}
-          </Step>
-        </ol>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button variant="primary" disabled={!kit.ready} onClick={() => downloadKit(kit)}>
-            {Icons.download} Pobierz skill (.zip)
-          </Button>
-          <CopyButton text={kit.startPrompt} label="Kopiuj prompt startowy" />
-        </div>
-        <p className="mt-2 text-xs text-sub">
-          Wersja skilla:{' '}
-          <code className="font-mono" title="wersja aplikacji + skrót uprawnień, zakresu i trybu">
-            {kit.ready ? kit.version : '…'}
-          </code>
-          . Agent sprawdza ją sam przez <code className="font-mono">GET /me/skill/version</code> i pobiera
-          nowszą przez <code className="font-mono">GET /me/skill/bundle</code>.
-        </p>
-        <p className="mt-2 text-xs text-sub">
-          Ten zip nie zawiera klucza (jest pokazywany tylko raz): agent czyta go ze zmiennej {KEY_ENV}. Pakiet
-          z kluczem dostaniesz przy nowym kluczu albo rotacji.
-        </p>
-      </div>
-      <div className="min-w-0">
-        <div className="mb-2 flex items-center gap-2">
-          <h3 className="text-sm font-semibold">Co agent widzi i może</h3>
-          <span className="flex-1" />
-          {agent.mode === 'draft' ? <Lozenge tone="agent">Draft</Lozenge> : null}
-        </div>
-        <p className="mb-2 text-[13px]">{permissionsSummary(agent.permissions)}</p>
-        <Callout tone="blue" title="Samosprawdzenie agenta">
-          <code className="font-mono text-xs">GET /health/agent</code> sprawdza usługę i klucz,{' '}
-          <code className="font-mono text-xs">GET /me/permissions?check=tasks:update&amp;object=WEB-12</code>{' '}
-          — konkretną akcję. Osoby do @wzmianek:{' '}
-          <code className="font-mono text-xs">GET /principals/search?q=…</code>.
-        </Callout>
-        <button
-          type="button"
-          className="mb-2 cursor-pointer text-[13px] text-blue hover:underline"
-          aria-expanded={showCaps}
-          onClick={() => setShowCaps((s) => !s)}
-        >
-          {showCaps ? 'Ukryj' : 'Pokaż'} dostępne wywołania ({allowed.length} z {caps.length})
-        </button>
-        {showCaps ? (
-          <ul className="grid max-h-72 gap-0.5 overflow-auto rounded-lg border border-line p-2 text-xs">
-            {caps.map((c) => (
-              <li
-                key={c.id}
-                className={cx(
-                  'flex items-baseline gap-2',
-                  !c.allowed && 'text-sub line-through decoration-sub/40',
-                )}
-              >
-                <span
-                  className={cx(
-                    'shrink-0 rounded px-1 text-[10px] font-bold uppercase',
-                    c.kind === 'mcp' ? 'bg-agentbg text-agent' : 'bg-bluebg text-blue',
-                  )}
-                >
-                  {c.kind}
-                </span>
-                <span className="shrink-0 font-mono">{c.call}</span>
-                <span className="truncate text-sub">{c.summary}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-    </section>
   );
 }

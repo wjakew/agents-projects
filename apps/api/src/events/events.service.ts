@@ -31,6 +31,7 @@ export class EventsService {
     if (actor.kind === 'agent' && !actor.permissions.files.includes('read'))
       where.push(not(like(events.type, 'attachment.%')));
     if (q.actor) where.push(eq(principals.kind, q.actor === 'agents' ? 'agent' : 'user'));
+    if (q.actorId) where.push(eq(events.actorId, q.actorId));
     if (q.project) {
       const p = await this.projectsSvc.findForActor(this.db, actor, q.project);
       where.push(eq(events.projectId, p.id));

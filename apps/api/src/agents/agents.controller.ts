@@ -1,12 +1,16 @@
 import {
+  type AgentAuditPageDto,
+  type AgentAuditQuery,
   type AgentDto,
   type AgentUsageDto,
+  agentAuditQuerySchema,
   type CreateAgentInput,
   type CreatedAgentDto,
   type CreatedKeyDto,
   type CreateKeyInput,
   createAgentSchema,
   createKeySchema,
+  type RevokeAllKeysDto,
   type RotateKeyInput,
   rotateKeySchema,
   type UpdateAgentInput,
@@ -108,6 +112,23 @@ export class AgentsController {
     @Query(new ZodPipe(usageQuerySchema)) q: UsageQuery,
   ): Promise<AgentUsageDto> {
     return this.svc.usage(id, q.days);
+  }
+
+  @Get(':id/audit')
+  auditLog(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query(new ZodPipe(agentAuditQuerySchema)) q: AgentAuditQuery,
+  ): Promise<AgentAuditPageDto> {
+    return this.svc.auditLog(id, q);
+  }
+
+  @Post(':id/keys/revoke-all')
+  @HttpCode(200)
+  revokeAllKeys(
+    @CurrentUser() u: AuthUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<RevokeAllKeysDto> {
+    return this.svc.revokeAllKeys(u, id);
   }
 
   @Delete(':id/keys/:keyId')

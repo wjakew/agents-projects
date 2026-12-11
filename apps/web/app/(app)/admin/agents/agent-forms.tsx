@@ -377,10 +377,6 @@ export function KeyStatus({ status }: { status: ApiKeyStatus }) {
   return <Lozenge tone="red">Odwołany</Lozenge>;
 }
 
-export function AgentStatus({ status }: { status: 'active' | 'suspended' }) {
-  return status === 'active' ? <Lozenge tone="green">Aktywny</Lozenge> : <Lozenge>Wstrzymany</Lozenge>;
-}
-
 export const sectionTitle = cx('mt-8 mb-2 text-base font-semibold');
 
 /** Tryb zapisu agenta: pełny albo draft (zmiany jako propozycje do akceptacji). */

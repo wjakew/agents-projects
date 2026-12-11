@@ -11,6 +11,7 @@ import {
 } from '@ap/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
 import { useCreateIntent } from '@/components/create-menu';
 import { Icons } from '@/components/icons';
@@ -33,8 +34,8 @@ import {
 import { ago } from '@/components/work';
 import { ApiError, api } from '@/lib/api';
 import { usePrincipals, useProjects } from '@/lib/queries';
+import { agentIssues, nf, Tile } from './[id]/agent-data';
 import {
-  AgentStatus,
   type Expiry,
   ExpirySelect,
   expiryLabel,
@@ -42,9 +43,9 @@ import {
   PermissionPresets,
   ScopeEditor,
   type ScopeState,
-  SecretReveal,
   WriteModeEditor,
 } from './agent-forms';
+import { handOffSecret } from './connect-wizard';
 
 const th = 'border-b-2 border-line px-2 py-2 text-left text-xs font-semibold whitespace-nowrap text-sub';
 const td = 'border-b border-line px-2 py-2 align-middle';
@@ -53,6 +54,7 @@ const EMPTY_SCOPE: ScopeState = { mode: 'projects', projectKeys: [], leadId: nul
 
 function CreateAgentDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const qc = useQueryClient();
+  const router = useRouter();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [permissions, setPermissions] = useState<AgentPermissions>(DEFAULT_AGENT_PERMISSIONS);
@@ -64,7 +66,13 @@ function CreateAgentDialog({ open, onOpenChange }: { open: boolean; onOpenChange
       api<CreatedAgentDto>('/agents', {
         body: { name, description, permissions, scope, mode, keyExpiresInDays: expiry },
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['agents'] }),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ['agents'] });
+      // Klucz trafia do kreatora w pamięci, nie w adresie strony.
+      handOffSecret(r.agent.id, r.secret);
+      close();
+      router.push(`/admin/agents/${r.agent.id}?connect=1`);
+    },
   });
   const close = () => {
     onOpenChange(false);
@@ -94,58 +102,6 @@ function CreateAgentDialog({ open, onOpenChange }: { open: boolean; onOpenChange
     projects: (projects.data ?? []).filter((p) => scope.projectKeys.includes(p.key)),
   } as AgentScopeDto);
   const writes = Object.values(permissions).some((a) => a.some((x) => x !== 'read'));
-
-  if (m.data)
-    return (
-      <Modal
-        open={open}
-        onOpenChange={(o) => !o && close()}
-        size="lg"
-        tone="green"
-        icon={Icons.checkCircle}
-        title={`Agent ${m.data.agent.name} jest gotowy`}
-        description="Klucz API został wygenerowany. Pobierz pakiet startowy albo skopiuj klucz przed zamknięciem okna."
-        aside={
-          <>
-            <AsideTitle>Dalej</AsideTitle>
-            <ol className="grid gap-3 text-[13px]">
-              {[
-                ['Pobierz pakiet startowy', 'Zip ze skillem, uprawnieniami agenta, MCP i kluczem w .env.'],
-                ['Wklej prompt startowy', 'Agent przeczyta skill i sprawdzi swoje uprawnienia.'],
-                ['Sprawdź połączenie', 'GET /health/agent; w szczegółach agenta zobaczysz pierwsze użycie.'],
-                ['Dodaj webhook', 'Opcjonalnie, w szczegółach agenta: zmiany od ludzi w kilka sekund.'],
-              ].map(([t, d], n) => (
-                <li key={t} className="flex gap-2.5">
-                  <span className="grid size-5 shrink-0 place-items-center rounded-full bg-bluebg text-[11px] font-bold text-blue">
-                    {n + 1}
-                  </span>
-                  <span>
-                    <span className="block font-medium">{t}</span>
-                    <span className="text-xs text-sub">{d}</span>
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </>
-        }
-        footerNote="Klucz możesz w każdej chwili odwołać albo zrotować"
-        footer={
-          <>
-            <Link
-              href={`/admin/agents/${m.data.agent.id}`}
-              className="inline-flex h-8 items-center rounded-[3px] px-3 font-medium text-blue hover:bg-hover"
-            >
-              Szczegóły agenta
-            </Link>
-            <Button variant="primary" onClick={close}>
-              Gotowe
-            </Button>
-          </>
-        }
-      >
-        <SecretReveal secret={m.data.secret} agent={m.data.agent} />
-      </Modal>
-    );
 
   return (
     <Modal
@@ -260,31 +216,83 @@ function CreateAgentDialog({ open, onOpenChange }: { open: boolean; onOpenChange
   );
 }
 
-type StatusFilter = 'all' | 'active' | 'suspended';
-const DAY = 86_400_000;
-const expiringSoon = (a: AgentDto) =>
-  a.keys.some(
-    (k) => k.status === 'active' && k.expiresAt && new Date(k.expiresAt).getTime() - Date.now() < 7 * DAY,
+type Filter = 'all' | 'attention' | 'active' | 'suspended' | 'draft';
+
+/** Wykres wywołań z 7 dni w komórce tabeli (ostatni słupek = dziś). */
+function Sparkline({ data }: { data: number[] }) {
+  const max = Math.max(1, ...data);
+  const total = data.reduce((s, n) => s + n, 0);
+  return (
+    <span className="inline-flex items-center gap-2" title={`Wywołania z 7 dni: ${nf.format(total)}`}>
+      <span className="flex h-6 items-end gap-[2px]" aria-hidden>
+        {data.map((n, i) => (
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: stała liczba dni, kolejność się nie zmienia
+            key={i}
+            className={cx('w-[5px] rounded-[1px]', n ? 'bg-viz-1' : 'bg-line')}
+            style={{ height: `${Math.max(2, (n / max) * 24)}px` }}
+          />
+        ))}
+      </span>
+      <span className="text-[13px] tabular-nums">{nf.format(total)}</span>
+    </span>
   );
+}
+
+function State({ a }: { a: AgentDto }) {
+  const issues = agentIssues(a);
+  if (a.status === 'suspended') return <Lozenge tone="red">Wstrzymany</Lozenge>;
+  if (!a.lastSeenAt) return <Lozenge tone="blue">Czeka na połączenie</Lozenge>;
+  if (issues.length)
+    return (
+      <span title={issues.map((i) => i.text).join('\n')}>
+        <Lozenge tone="amber">Wymaga uwagi</Lozenge>
+      </span>
+    );
+  return <Lozenge tone="green">Działa</Lozenge>;
+}
 
 export function AgentsAdmin() {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
-  const [status, setStatus] = useState<StatusFilter>('all');
+  const [filter, setFilter] = useState<Filter>('all');
   useCreateIntent('agent', () => setOpen(true));
-  const agents = useQuery({ queryKey: ['agents'], queryFn: () => api<AgentDto[]>('/agents') });
+  const agents = useQuery({
+    queryKey: ['agents'],
+    queryFn: () => api<AgentDto[]>('/agents'),
+    refetchInterval: 60_000,
+  });
   const all = agents.data ?? [];
+  const attention = all.flatMap((a) => agentIssues(a).map((i) => ({ ...i, agent: a })));
+  const needsAttention = new Set(attention.map((i) => i.agent.id));
+  const matches = (a: AgentDto, f: Filter) =>
+    f === 'all' ||
+    (f === 'attention' && needsAttention.has(a.id)) ||
+    (f === 'active' && a.status === 'active') ||
+    (f === 'suspended' && a.status === 'suspended') ||
+    (f === 'draft' && a.mode === 'draft');
   const needle = q.trim().toLowerCase();
   const rows = all.filter(
     (a) =>
-      (status === 'all' || a.status === status) &&
+      matches(a, filter) &&
       (!needle ||
         a.name.toLowerCase().includes(needle) ||
         a.description.toLowerCase().includes(needle) ||
         a.owner?.name.toLowerCase().includes(needle)),
   );
-  const count = (s: StatusFilter) => (s === 'all' ? all.length : all.filter((a) => a.status === s).length);
-  const waiting = all.filter((a) => a.status === 'active' && !a.lastSeenAt).length;
+  const sum = (f: (a: AgentDto) => number) => all.reduce((s, a) => s + f(a), 0);
+  const calls = sum((a) => a.calls24h);
+  const errors = sum((a) => a.errors24h);
+  const connected = all.filter((a) => a.status === 'active' && a.lastSeenAt).length;
+  const activeCount = all.filter((a) => a.status === 'active').length;
+  const FILTERS: [Filter, string][] = [
+    ['all', 'Wszyscy'],
+    ['attention', 'Wymaga uwagi'],
+    ['active', 'Aktywni'],
+    ['suspended', 'Wstrzymani'],
+    ['draft', 'Tryb draft'],
+  ];
+
   return (
     <>
       <PageHeader
@@ -296,7 +304,7 @@ export function AgentsAdmin() {
               href="/api/v1/docs"
               target="_blank"
               rel="noreferrer"
-              className="px-2 py-1.5 text-blue hover:underline"
+              className="px-2 py-1.5 text-blue hover:underline max-md:hidden"
             >
               Dokumentacja API
             </a>
@@ -306,81 +314,117 @@ export function AgentsAdmin() {
           </>
         }
       />
-      <p className="mb-4 max-w-2xl text-sub">
-        Agent to tożsamość z własnymi uprawnieniami i zakresem projektów. Klucze API dziedziczą uprawnienia
-        agenta; każdą zmianę zrobioną kluczem widać w Aktywności z plakietką agenta. Po utworzeniu agenta
-        pobierz pakiet startowy: skill z instrukcjami i uprawnieniami, prompt i konfigurację.
-      </p>
       {agents.error ? <Alert>{agents.error.message}</Alert> : null}
-      {waiting ? (
-        <Alert tone="amber">
-          {waiting === 1 ? '1 agent czeka' : `${waiting} agentów czeka`} na pierwsze połączenie. Przekaż mu
-          pakiet startowy ze szczegółów agenta.
-        </Alert>
-      ) : null}
       {all.length ? (
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <FilterInput
-            placeholder="Szukaj agenta, opisu, właściciela"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            aria-label="Szukaj agentów"
-            className="w-64"
-          />
-          <fieldset className="flex rounded-[3px] border-0 bg-soft p-0.5" aria-label="Status agentów">
-            {(
-              [
-                ['all', 'Wszyscy'],
-                ['active', 'Aktywni'],
-                ['suspended', 'Wstrzymani'],
-              ] as const
-            ).map(([v, l]) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={status === v}
-                onClick={() => setStatus(v)}
-                className={cx(
-                  'h-7 cursor-pointer rounded-[3px] px-2.5 text-xs font-medium',
-                  status === v ? 'bg-bg text-ink shadow-sm' : 'text-sub hover:text-ink',
-                )}
-              >
-                {l} <span className="text-sub tabular-nums">{count(v)}</span>
-              </button>
-            ))}
-          </fieldset>
-        </div>
-      ) : null}
+        <>
+          <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Tile
+              label="Agenci aktywni"
+              value={`${activeCount} / ${all.length}`}
+              sub={`połączeni: ${connected}`}
+            />
+            <Tile label="Wywołania · 24 h" value={nf.format(calls)} />
+            <Tile
+              label="Błędy · 24 h"
+              value={nf.format(errors)}
+              sub={
+                calls
+                  ? `${new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 1 }).format((errors / calls) * 100)}% wywołań`
+                  : undefined
+              }
+            />
+            <Tile label="Zmiany danych · 24 h" value={nf.format(sum((a) => a.changes24h))} />
+          </div>
+          {attention.length ? (
+            <section
+              aria-labelledby="attention-h"
+              className="mb-5 rounded-lg border border-amber/40 bg-amberbg/40"
+            >
+              <h2 id="attention-h" className="px-4 pt-3 pb-1 text-sm font-semibold">
+                Wymaga uwagi <span className="font-normal text-sub">· {attention.length}</span>
+              </h2>
+              <ul>
+                {attention.slice(0, 6).map((i) => (
+                  <li
+                    key={`${i.agent.id}-${i.id}`}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-amber/20 px-4 py-2 text-[13px] first:border-t-0"
+                  >
+                    <span className="shrink-0 text-amber [&_svg]:size-4">{i.icon}</span>
+                    <Link href={`/admin/agents/${i.agent.id}`} className="font-semibold hover:underline">
+                      {i.agent.name}
+                    </Link>
+                    <span className="min-w-0 flex-1">{i.text}</span>
+                    <Link href={i.href} className="font-medium text-blue hover:underline">
+                      {i.action}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <FilterInput
+              placeholder="Szukaj agenta, opisu, właściciela"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              aria-label="Szukaj agentów"
+              className="w-64 max-md:w-full"
+            />
+            <fieldset
+              className="flex max-w-full overflow-x-auto rounded-[3px] border-0 bg-soft p-0.5 [scrollbar-width:none]"
+              aria-label="Filtr agentów"
+            >
+              {FILTERS.map(([v, l]) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={filter === v}
+                  onClick={() => setFilter(v)}
+                  className={cx(
+                    'h-7 shrink-0 cursor-pointer rounded-[3px] px-2.5 text-xs font-medium whitespace-nowrap max-md:h-9',
+                    filter === v ? 'bg-bg text-ink shadow-sm' : 'text-sub hover:text-ink',
+                  )}
+                >
+                  {l} <span className="text-sub tabular-nums">{all.filter((a) => matches(a, v)).length}</span>
+                </button>
+              ))}
+            </fieldset>
+          </div>
+        </>
+      ) : (
+        <p className="mb-4 max-w-2xl text-sub">
+          Agent to tożsamość z własnymi uprawnieniami i zakresem projektów. Klucze API dziedziczą uprawnienia
+          agenta; każdą zmianę zrobioną kluczem widać w Aktywności z plakietką agenta.
+        </p>
+      )}
       <div className="overflow-x-auto">
         <table className="ap-stack w-full border-collapse">
           <thead>
             <tr>
               <th className={th}>Agent</th>
-              <th className={th}>Uprawnienia</th>
-              <th className={th}>Zakres</th>
+              <th className={th}>Stan</th>
+              <th className={th}>Dostęp</th>
+              <th className={th}>Wywołania · 7 dni</th>
+              <th className={`${th} text-right`}>Zmiany 24 h</th>
               <th className={th}>Klucze</th>
               <th className={th}>Ostatnio aktywny</th>
-              <th className={`${th} text-right`}>Wywołania 24 h</th>
-              <th className={`${th} text-right`}>Zmiany 24 h</th>
-              <th className={`${th} text-right`}>Artefakty</th>
-              <th className={th}>Status</th>
             </tr>
           </thead>
           <tbody>
             {agents.isPending ? (
               <tr>
-                <td className={`${td} py-8 text-center text-sub`} colSpan={9}>
+                <td className={`${td} py-8 text-center text-sub`} colSpan={7}>
                   <Spinner /> Ładowanie…
                 </td>
               </tr>
             ) : null}
             {agents.data?.length === 0 ? (
               <tr>
-                <td className={`${td} py-10 text-center`} colSpan={9}>
+                <td className={`${td} py-10 text-center`} colSpan={7}>
                   <p className="font-semibold">Nie ma jeszcze agentów</p>
                   <p className="mx-auto mt-1 mb-3 max-w-md text-[13px] text-sub">
-                    Utwórz pierwszego, np. Hermesa. Dostaniesz klucz API i pakiet startowy, który nauczy
-                    agenta pracy z projektami, zadaniami, notatkami, diagramami i artefaktami.
+                    Utwórz pierwszego, np. Hermesa. Kreator poprowadzi przez klucz API, pakiet startowy i test
+                    połączenia.
                   </p>
                   <Button variant="primary" onClick={() => setOpen(true)}>
                     + Nowy agent
@@ -390,7 +434,7 @@ export function AgentsAdmin() {
             ) : null}
             {all.length > 0 && rows.length === 0 ? (
               <tr>
-                <td className={`${td} py-8 text-center text-sub`} colSpan={9}>
+                <td className={`${td} py-8 text-center text-sub`} colSpan={7}>
                   Brak agentów dla tych filtrów.
                 </td>
               </tr>
@@ -410,59 +454,32 @@ export function AgentsAdmin() {
                       </span>
                     </Link>
                   </td>
-                  <td data-label="Uprawnienia" className={`${td} text-[13px]`}>
+                  <td data-label="Stan" className={td}>
+                    <State a={a} />
+                  </td>
+                  <td data-label="Dostęp" className={`${td} text-[13px]`}>
                     {permissionsSummary(a.permissions)}
+                    <span className="block text-xs text-sub">
+                      {scopeSummary(a.scope)}
+                      {a.mode === 'draft' ? ' · tryb draft' : ''}
+                    </span>
                   </td>
-                  <td data-label="Zakres" className={`${td} text-[13px]`}>
-                    {scopeSummary(a.scope)}
-                  </td>
-                  <td data-label="Klucze" className={`${td} whitespace-nowrap`}>
-                    {active} {active === 1 ? 'aktywny' : 'aktywne'}
-                    {expiringSoon(a) ? (
-                      <span className="ml-1.5" title="Klucz wygasa w ciągu 7 dni">
-                        <Lozenge tone="amber">Wygasa</Lozenge>
-                      </span>
-                    ) : null}
-                  </td>
-                  <td data-label="Ostatnio aktywny" className={`${td} whitespace-nowrap`}>
-                    {a.lastSeenAt ? (
-                      ago(a.lastSeenAt)
-                    ) : a.status === 'active' ? (
-                      <Lozenge tone="amber">Czeka na połączenie</Lozenge>
-                    ) : (
-                      'nigdy'
-                    )}
-                  </td>
-                  <td
-                    data-label="Wywołania 24 h"
-                    className={`${td} text-right whitespace-nowrap tabular-nums`}
-                  >
-                    {a.calls24h}
+                  <td data-label="Wywołania · 7 dni" className={td}>
+                    <Sparkline data={a.calls7d} />
                     {a.errors24h ? (
-                      <span className="ml-1.5 text-xs text-red">
-                        {a.errors24h} {a.errors24h === 1 ? 'błąd' : 'błędy'}
+                      <span className="block text-xs text-red">
+                        {a.errors24h} {a.errors24h === 1 ? 'błąd' : 'błędów'} w 24 h
                       </span>
                     ) : null}
                   </td>
                   <td data-label="Zmiany 24 h" className={`${td} text-right tabular-nums`}>
                     {a.changes24h}
                   </td>
-                  <td data-label="Artefakty" className={`${td} text-right tabular-nums`}>
-                    {a.artifacts ? (
-                      <Link href={`/artifacts?author=${a.id}`} className="text-blue hover:underline">
-                        {a.artifacts}
-                      </Link>
-                    ) : (
-                      <span className="text-sub">0</span>
-                    )}
+                  <td data-label="Klucze" className={`${td} whitespace-nowrap`}>
+                    {active} {active === 1 ? 'aktywny' : 'aktywne'}
                   </td>
-                  <td data-label="Status" className={td}>
-                    <AgentStatus status={a.status} />
-                    {a.mode === 'draft' ? (
-                      <span className="ml-1">
-                        <Lozenge tone="agent">Draft</Lozenge>
-                      </span>
-                    ) : null}
+                  <td data-label="Ostatnio aktywny" className={`${td} whitespace-nowrap`}>
+                    {a.lastSeenAt ? ago(a.lastSeenAt) : 'nigdy'}
                   </td>
                 </tr>
               );

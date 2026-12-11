@@ -384,6 +384,94 @@ describe('feed zdarzeń', () => {
   });
 });
 
+describe('panel agenta dla administratora', () => {
+  it('historia działań: /events?actorId= zwraca tylko zmiany wybranego agenta', async () => {
+    await as(admin).post('/projects', { key: 'WEB', name: 'Strona' }).expect(201);
+    const a = await createAgent();
+    const b = await createAgent({ name: 'Iris' });
+    await as(a.secret).post('/tasks', { title: 'Od Hermesa', projectKey: 'WEB' }).expect(201);
+    await as(b.secret).post('/tasks', { title: 'Od Iris', projectKey: 'WEB' }).expect(201);
+    await as(admin).post('/tasks', { title: 'Od Anny', projectKey: 'WEB' }).expect(201);
+    const items = (await as(admin).get(`/events?actorId=${a.id}`).expect(200)).body.items;
+    expect(items.map((e: { type: string; objectKey: string }) => `${e.type} ${e.objectKey}`)).toEqual([
+      'task.created WEB-1',
+    ]);
+    await as(admin).get('/events?actorId=nie-uuid').expect(400);
+  });
+
+  it('dziennik konfiguracji: zmiany agenta, kluczy i webhooków, od najnowszej, ze stronicowaniem', async () => {
+    const { id, agent } = await createAgent();
+    await as(admin).patch(`/agents/${id}`, { mode: 'draft' }).expect(200);
+    await as(admin).post(`/agents/${id}/keys`, { name: 'CI' }).expect(201);
+    await as(admin).post('/webhooks', { agentId: id, url: 'https://example.com/hook' }).expect(201);
+    const other = await createAgent({ name: 'Iris' });
+    await as(admin).patch(`/agents/${other.id}`, { mode: 'draft' }).expect(200);
+
+    const page = (await as(admin).get(`/agents/${id}/audit?limit=3`).expect(200)).body;
+    expect(page.items.map((e: { type: string }) => e.type)).toEqual([
+      'webhook.created',
+      'agent.key_created',
+      'agent.updated',
+    ]);
+    expect(page.items[2]).toMatchObject({ actor: { name: 'Anna Nowak' }, data: { mode: 'draft' } });
+    expect(page.nextBefore).toBe(page.items[2].seq);
+    const rest = (await as(admin).get(`/agents/${id}/audit?before=${page.nextBefore}`).expect(200)).body;
+    expect(rest.items.map((e: { type: string }) => e.type)).toEqual(['agent.key_created', 'agent.created']);
+    expect(rest.nextBefore).toBeNull();
+    expect(agent.id).toBe(id);
+
+    await as(member).get(`/agents/${id}/audit`).expect(403);
+    await as(admin).get('/agents/00000000-0000-7000-8000-000000000000/audit').expect(404);
+  });
+
+  it('odwołanie wszystkich kluczy naraz: agent dostaje 401, każdy klucz w dzienniku', async () => {
+    const { id, secret } = await createAgent();
+    await as(admin).post(`/agents/${id}/keys`, { name: 'CI' }).expect(201);
+    await as(secret).get('/me').expect(200);
+    const res = await as(admin).post(`/agents/${id}/keys/revoke-all`).expect(200);
+    expect(res.body).toEqual({ revoked: 2 });
+    await as(secret).get('/me').expect(401);
+    const keys = (await as(admin).get(`/agents/${id}`).expect(200)).body.keys;
+    expect(keys.every((k: { status: string }) => k.status === 'revoked')).toBe(true);
+    const audit = (await as(admin).get(`/agents/${id}/audit`).expect(200)).body.items;
+    expect(audit.filter((e: { type: string }) => e.type === 'agent.key_revoked')).toHaveLength(2);
+    expect((await as(admin).post(`/agents/${id}/keys/revoke-all`).expect(200)).body).toEqual({ revoked: 0 });
+    await as(member).post(`/agents/${id}/keys/revoke-all`).expect(403);
+  });
+
+  it('podgląd uprawnień agenta: macierz, możliwości i sprawdzenie obiektu, także dla wstrzymanego', async () => {
+    await as(admin).post('/projects', { key: 'WEB', name: 'Strona' }).expect(201);
+    await as(admin).post('/projects', { key: 'OPS', name: 'Infra' }).expect(201);
+    await as(admin).post('/tasks', { title: 'A', projectKey: 'OPS' }).expect(201);
+    const { id } = await createAgent({
+      permissions: { tasks: ['read', 'update'], projects: ['read'] },
+      scope: { mode: 'projects', projectKeys: ['WEB'], standalone: false },
+    });
+    const r = (await as(admin).get(`/agents/${id}/permissions?check=tasks:delete`).expect(200)).body;
+    expect(r).toMatchObject({ kind: 'agent', id, name: 'Hermes', check: { allowed: false } });
+    expect(r.capabilities.length).toBeGreaterThan(0);
+    const scoped = (
+      await as(admin).get(`/agents/${id}/permissions?check=tasks:update&object=OPS-1`).expect(200)
+    ).body.check;
+    expect(scoped).toMatchObject({ allowed: false, inScope: false });
+
+    await as(admin).patch(`/agents/${id}`, { status: 'suspended' }).expect(200);
+    await as(admin).get(`/agents/${id}/permissions`).expect(200);
+    await as(member).get(`/agents/${id}/permissions`).expect(403);
+  });
+
+  it('użycie: błędy podzielone na 4xx i 5xx', async () => {
+    const { id, secret } = await createAgent({ permissions: { tasks: ['read'] } });
+    await as(secret).post('/tasks', { title: 'Nie wolno' }).expect(403);
+    const u = (await as(admin).get(`/agents/${id}/usage?days=1`).expect(200)).body;
+    expect(u.errorsByClass).toEqual({ client: 1, server: 0 });
+    const listed = (await as(admin).get(`/agents/${id}`).expect(200)).body;
+    expect(listed.calls7d).toHaveLength(7);
+    expect(listed.calls7d[6]).toBe(u.calls);
+    expect(listed.failedDeliveries24h).toBe(0);
+  });
+});
+
 describe('Idempotency-Key', () => {
   it('ponowione żądanie zwraca tę samą odpowiedź i nie tworzy duplikatu', async () => {
     const { secret } = await createAgent();

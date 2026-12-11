@@ -30,7 +30,8 @@ import {
 import { ago } from '@/components/work';
 import { ApiError, api } from '@/lib/api';
 import { useProjects } from '@/lib/queries';
-import { SecretReveal, sectionTitle } from '../agent-forms';
+import { SecretReveal } from '../agent-forms';
+import { useAgent } from './agent-data';
 
 const th = 'border-b-2 border-line px-2 py-2 text-left text-xs font-semibold whitespace-nowrap text-sub';
 const td = 'border-b border-line px-2 py-2 align-middle';
@@ -393,9 +394,8 @@ function Deliveries({ hook }: { hook: WebhookDto }) {
   );
 }
 
-function WebhookRow({ hook, onSecret }: { hook: WebhookDto; onSecret: (s: string) => void }) {
+function WebhookDetail({ hook, onSecret }: { hook: WebhookDto; onSecret: (s: string) => void }) {
   const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState<'rotate' | 'remove' | null>(null);
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['webhooks', hook.agentId] });
@@ -403,10 +403,7 @@ function WebhookRow({ hook, onSecret }: { hook: WebhookDto; onSecret: (s: string
   };
   const ping = useMutation({
     mutationFn: () => api(`/webhooks/${hook.id}/test`, { method: 'POST' }),
-    onSuccess: () => {
-      setOpen(true);
-      refresh();
-    },
+    onSuccess: refresh,
   });
   const toggle = useMutation({
     mutationFn: () => api(`/webhooks/${hook.id}`, { method: 'PATCH', body: { active: !hook.active } }),
@@ -431,55 +428,70 @@ function WebhookRow({ hook, onSecret }: { hook: WebhookDto; onSecret: (s: string
     ? hook.eventTypes.map((t) => EVENT_TYPE_LABELS[t]).join(', ')
     : 'wszystkie zmiany';
   return (
-    <li className="border-b border-line py-3">
-      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="truncate font-mono text-[13px]">{hook.url}</span>
-            {hook.active ? null : <Lozenge tone="grey">Wyłączony</Lozenge>}
+    <div className="min-w-0">
+      <section className="rounded-lg border border-line px-4 py-3.5">
+        <div className="mb-3 flex flex-wrap items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="font-mono text-[13px] font-semibold break-all">{hook.url}</p>
+            {hook.description ? <p className="text-[13px] text-sub">{hook.description}</p> : null}
           </div>
-          <div className="text-xs text-sub">
-            {hook.description ? `${hook.description} · ` : ''}
-            {events}
-            {hook.projects.length ? ` · ${hook.projects.map((p) => p.key).join(', ')}` : ''}
-            {hook.includeOwn ? ' · z własnymi zmianami' : ''}
-          </div>
-          {hook.lastDelivery ? (
-            <div className="mt-1 flex items-center gap-2 text-xs text-sub">
-              Ostatnie: <DeliveryStatus d={hook.lastDelivery} /> {ago(hook.lastDelivery.at)}
-            </div>
-          ) : null}
-          {hook.disabledReason ? <p className="mt-1 text-xs text-red">{hook.disabledReason}</p> : null}
+          <Lozenge tone={hook.active ? 'green' : 'grey'}>{hook.active ? 'Włączony' : 'Wyłączony'}</Lozenge>
         </div>
-        <div className="flex flex-wrap gap-1">
-          <Button variant="subtle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-            {open ? 'Ukryj dziennik' : 'Dziennik'}
-          </Button>
-          <Button
-            variant="subtle"
-            busy={ping.isPending}
-            disabled={!hook.active}
-            onClick={() => ping.mutate()}
-          >
+        {hook.disabledReason ? <Alert tone="amber">{hook.disabledReason}</Alert> : null}
+        <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[13px] max-sm:grid-cols-1">
+          <dt className="text-sub">Zdarzenia</dt>
+          <dd>{events}</dd>
+          <dt className="text-sub">Projekty</dt>
+          <dd>
+            {hook.projects.length
+              ? hook.projects.map((p) => `${p.key} ${p.name}`).join(', ')
+              : 'wszystkie w zakresie agenta'}
+          </dd>
+          <dt className="text-sub">Własne zmiany</dt>
+          <dd>{hook.includeOwn ? 'wysyłane' : 'pomijane'}</dd>
+          <dt className="text-sub">Podpis</dt>
+          <dd>HMAC-SHA256, nagłówek z podpisem w każdym żądaniu</dd>
+          <dt className="text-sub">Ostatnia dostawa</dt>
+          <dd className="flex items-center gap-2">
+            {hook.lastDelivery ? (
+              <>
+                <DeliveryStatus d={hook.lastDelivery} /> {ago(hook.lastDelivery.at)}
+              </>
+            ) : (
+              'brak'
+            )}
+          </dd>
+        </dl>
+        {error ? (
+          <div className="mt-3">
+            <Alert>{error.message}</Alert>
+          </div>
+        ) : null}
+        <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
+          <Button busy={ping.isPending} disabled={!hook.active} onClick={() => ping.mutate()}>
             Wyślij ping
           </Button>
-          <Button variant="subtle" busy={toggle.isPending} onClick={() => toggle.mutate()}>
+          <Button busy={toggle.isPending} onClick={() => toggle.mutate()}>
             {hook.active ? 'Wyłącz' : 'Włącz'}
           </Button>
-          <Button variant="subtle" busy={rotate.isPending} onClick={() => setConfirm('rotate')}>
+          <Button busy={rotate.isPending} onClick={() => setConfirm('rotate')}>
             Nowy sekret
           </Button>
-          <Button variant="subtle" busy={remove.isPending} onClick={() => setConfirm('remove')}>
+          <span className="flex-1" />
+          <Button
+            variant="subtle"
+            className="text-red"
+            busy={remove.isPending}
+            onClick={() => setConfirm('remove')}
+          >
             Usuń
           </Button>
         </div>
-      </div>
-      {error ? <Alert>{error.message}</Alert> : null}
-      {open ? (
-        <div className="mt-2">
-          <Deliveries hook={hook} />
-        </div>
-      ) : null}
+      </section>
+      <h3 className="mt-5 mb-2 text-sm font-semibold">
+        Dostawy <span className="font-normal text-sub">· ostatnie 30</span>
+      </h3>
+      <Deliveries hook={hook} />
       <ConfirmDialog
         open={confirm === 'rotate'}
         onOpenChange={(o) => !o && setConfirm(null)}
@@ -530,47 +542,80 @@ function WebhookRow({ hook, onSecret }: { hook: WebhookDto; onSecret: (s: string
           <p className="mt-3 text-[13px] text-sub">Żeby tylko wstrzymać wysyłkę, użyj „Wyłącz”.</p>
         ) : null}
       </ConfirmDialog>
-    </li>
+    </div>
   );
 }
 
-export function AgentWebhooks({ agentId }: { agentId: string }) {
+export function AgentWebhooks() {
+  const { id: agentId } = useAgent();
   const [open, setOpen] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
   const q = useQuery({
     queryKey: ['webhooks', agentId],
     queryFn: () => api<WebhookDto[]>(`/webhooks?agentId=${agentId}`),
   });
+  const hooks = q.data ?? [];
+  const current = hooks.find((h) => h.id === sel) ?? hooks[0] ?? null;
   return (
-    <section aria-labelledby="hooks-h">
-      <div className="flex items-center">
-        <h2 id="hooks-h" className={sectionTitle}>
-          Webhooki
-        </h2>
-        <span className="flex-1" />
-        <Button className="mt-6" onClick={() => setOpen(true)} disabled={(q.data?.length ?? 0) >= 10}>
+    <>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-[1_1_320px] text-[13px] text-sub">
+          Zmiany zrobione przez ludzi trafiają do agenta w kilka sekund. Nieudane dostawy są ponawiane przez
+          ok. 24 h.
+        </p>
+        <Button variant="primary" onClick={() => setOpen(true)} disabled={hooks.length >= 10}>
           + Nowy webhook
         </Button>
       </div>
-      <p className="mb-2 text-[13px] text-sub">
-        Zmiany zrobione przez ludzi trafiają do agenta w kilka sekund. Każde żądanie jest podpisane
-        (HMAC-SHA256), nieudane dostarczenia są ponawiane przez ok. 24 h.
-      </p>
       {q.error ? <Alert>{q.error.message}</Alert> : null}
       {q.isPending ? (
         <p className="py-3 text-sub">
           <Spinner /> Ładowanie…
         </p>
-      ) : q.data?.length ? (
-        <ul className="border-t border-line">
-          {q.data.map((h) => (
-            <WebhookRow key={h.id} hook={h} onSecret={setSecret} />
-          ))}
-        </ul>
+      ) : hooks.length ? (
+        <div className="grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+          <ul className="overflow-hidden rounded-lg border border-line" aria-label="Webhooki">
+            {hooks.map((h) => (
+              <li key={h.id} className="border-b border-line last:border-b-0">
+                <button
+                  type="button"
+                  aria-current={h.id === current?.id ? 'true' : undefined}
+                  onClick={() => setSel(h.id)}
+                  className={cx(
+                    'block w-full cursor-pointer px-3.5 py-2.5 text-left hover:bg-soft',
+                    h.id === current?.id && 'bg-bluebg hover:bg-bluebg',
+                  )}
+                >
+                  <span className="block truncate font-mono text-[13px]">
+                    {h.url.replace(/^https?:\/\//, '')}
+                  </span>
+                  <span className="mt-0.5 flex items-center gap-2 text-xs text-sub">
+                    {h.active ? null : <Lozenge>Wyłączony</Lozenge>}
+                    {h.lastDelivery ? (
+                      <>
+                        <DeliveryStatus d={h.lastDelivery} /> {ago(h.lastDelivery.at)}
+                      </>
+                    ) : (
+                      'bez dostaw'
+                    )}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {current ? <WebhookDetail key={current.id} hook={current} onSecret={setSecret} /> : null}
+        </div>
       ) : (
-        <p className="text-[13px] text-sub">
-          Brak webhooków. Agent może też odpytywać zmiany przez API lub MCP.
-        </p>
+        <div className="rounded-lg border border-dashed border-line px-4 py-8 text-center">
+          <p className="font-semibold">Brak webhooków</p>
+          <p className="mx-auto mt-1 mb-3 max-w-md text-[13px] text-sub">
+            Agent może odpytywać zmiany przez API lub MCP. Webhook powiadomi go od razu.
+          </p>
+          <Button variant="primary" onClick={() => setOpen(true)}>
+            + Nowy webhook
+          </Button>
+        </div>
       )}
       <CreateWebhookDialog agentId={agentId} open={open} onOpenChange={setOpen} />
       <Modal
@@ -589,6 +634,6 @@ export function AgentWebhooks({ agentId }: { agentId: string }) {
       >
         {secret ? <SecretReveal secret={secret} kind="webhook" /> : null}
       </Modal>
-    </section>
+    </>
   );
 }

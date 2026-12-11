@@ -274,6 +274,10 @@ export interface AgentDto {
   calls24h: number;
   errors24h: number;
   webhooks: number;
+  /** Nieudane dostarczenia webhooków w ostatnich 24 h. */
+  failedDeliveries24h: number;
+  /** Wywołania API dziennie z 7 dni, od najstarszego (ostatni = dziś). */
+  calls7d: number[];
   /** Artefakty utworzone przez agenta (bez kosza). */
   artifacts: number;
   createdAt: string;
@@ -314,6 +318,8 @@ export const eventListQuerySchema = z.object({
   before: z.coerce.number().int().min(1, 'Nieprawidłowy kursor').optional(),
   limit: z.coerce.number().int().min(1).max(200, 'Limit to najwyżej 200').default(50),
   actor: z.enum(['agents', 'humans']).optional(),
+  /** Zdarzenia jednego autora (człowieka albo agenta), np. historia działań agenta. */
+  actorId: z.uuid('Nieprawidłowy autor').optional(),
   project: projectKeySchema.optional(),
   types: z
     .string()
@@ -343,6 +349,33 @@ export interface EventDto {
   project: ProjectRef | null;
   data: Record<string, unknown>;
 }
+/** GET /agents/:id/audit: zmiany konfiguracji agenta (uprawnienia, klucze, webhooki), od najnowszej. */
+export const agentAuditQuerySchema = z.object({
+  before: z.coerce.number().int().min(1, 'Nieprawidłowy kursor').optional(),
+  limit: z.coerce.number().int().min(1).max(100, 'Limit to najwyżej 100').default(30),
+});
+export type AgentAuditQuery = z.infer<typeof agentAuditQuerySchema>;
+
+export interface AgentAuditEntryDto {
+  seq: number;
+  /** agent.created, agent.updated, agent.key_rotated, webhook.created… */
+  type: string;
+  at: string;
+  /** Kto zmienił (administrator albo agent przy własnych webhookach). */
+  actor: PrincipalRef | null;
+  data: Record<string, unknown>;
+}
+export interface AgentAuditPageDto {
+  items: AgentAuditEntryDto[];
+  /** Podaj jako ?before=, żeby dostać starsze; null: nie ma starszych. */
+  nextBefore: number | null;
+}
+
+/** POST /agents/:id/keys/revoke-all */
+export interface RevokeAllKeysDto {
+  revoked: number;
+}
+
 export interface EventPageDto {
   items: EventDto[];
   /** Podaj jako ?after= w następnym wywołaniu, żeby dostać tylko nowe zmiany. */
