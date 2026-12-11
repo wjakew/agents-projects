@@ -1,13 +1,30 @@
 /**
  * Dane przykładowe do lokalnego developmentu: projekty, zadania, notatki.
- * Wymaga działającego API (pnpm dev) i konta DEV_ADMIN_EMAIL z .env.
+ * Wymaga działającego API (pnpm dev) i konta DEV_ADMIN_EMAIL z .env z włączoną weryfikacją dwuetapową
+ * (zaloguj się raz w przeglądarce i dokończ konfigurację konta).
+ * Drugi krok logowania: DEV_ADMIN_TOTP_SECRET w .env (klucz pokazany przy konfiguracji) albo TOTP_CODE=123456.
  * Użycie: pnpm seed:dev
  */
+import { createHmac } from 'node:crypto';
 const base = process.env.SEED_API_URL ?? 'http://localhost:4000/api/v1';
 const email = process.env.DEV_ADMIN_EMAIL;
 const password = process.env.DEV_ADMIN_PASSWORD;
 if (!email || !password) throw new Error('Ustaw DEV_ADMIN_EMAIL i DEV_ADMIN_PASSWORD w .env');
 
+/** Kod TOTP (RFC 6238, SHA1, 30 s, 6 cyfr) z sekretu base32. */
+function totp(secret) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const ch of secret.replace(/[\s=]/g, '').toUpperCase()) bits += alphabet.indexOf(ch).toString(2).padStart(5, '0');
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((b) => Number.parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const h = createHmac('sha1', key).update(counter).digest();
+  const o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+
+const cookies = new Map();
 let cookie = '';
 async function call(method, path, body) {
   const res = await fetch(base + path, {
@@ -15,14 +32,26 @@ async function call(method, path, body) {
     headers: { 'content-type': 'application/json', origin: 'http://localhost:3000', cookie },
     body: body ? JSON.stringify(body) : undefined,
   });
-  const set = res.headers.get('set-cookie');
-  if (set) cookie = set.split(';')[0];
+  for (const c of res.headers.getSetCookie()) {
+    const [pair] = c.split(';');
+    const [name] = pair.split('=');
+    cookies.set(name, pair);
+  }
+  cookie = [...cookies.values()].join('; ');
   const data = res.status === 204 ? null : await res.json();
   if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${data?.detail ?? data?.title}`);
   return data;
 }
 
-await call('POST', '/auth/login', { email, password });
+const login = await call('POST', '/auth/login', { email, password });
+if (login.status === 'totp_required') {
+  const secret = process.env.DEV_ADMIN_TOTP_SECRET;
+  const code = process.env.TOTP_CODE ?? (secret ? totp(secret) : null);
+  if (!code) throw new Error('Konto ma TOTP: ustaw DEV_ADMIN_TOTP_SECRET w .env albo uruchom z TOTP_CODE=123456');
+  await call('POST', '/auth/login/totp', { code });
+} else if ((await call('GET', '/auth/me')).setup) {
+  throw new Error('Konto wymaga konfiguracji: zaloguj się w przeglądarce, ustaw hasło i weryfikację dwuetapową');
+}
 const existing = await call('GET', '/projects?status=all');
 if (existing.some((p) => p.key === 'WEB')) {
   console.log('Dane przykładowe już są (projekt WEB istnieje).');

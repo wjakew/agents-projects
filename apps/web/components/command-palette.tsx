@@ -18,7 +18,7 @@ import { useSearch } from '@/lib/collab';
 import { Icons } from './icons';
 import { useTaskUi } from './task-ui';
 import { useTheme } from './theme';
-import { Button, cx, Lozenge, Modal, Spinner } from './ui';
+import { Button, cx, Kbd, Lozenge, Modal, Spinner } from './ui';
 import { useCanWrite, useMe } from './work';
 
 type Command = { id: string; label: string; hint?: string; run: () => void };
@@ -218,10 +218,10 @@ function Palette({ open, onClose, onHelp }: { open: boolean; onClose: () => void
   return (
     <D.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-40 bg-[rgba(9,30,66,.45)]" />
+        <D.Overlay className="ap-overlay fixed inset-0 z-40 bg-[rgba(9,30,66,.5)] backdrop-blur-[2px]" />
         <D.Content
           aria-describedby={undefined}
-          className="fixed top-[12vh] left-1/2 z-50 w-[min(640px,calc(100%-24px))] -translate-x-1/2 overflow-hidden rounded-md bg-bg shadow-[0_8px_24px_rgba(9,30,66,.3)]"
+          className="ap-palette fixed top-[12vh] left-1/2 z-50 w-[min(640px,calc(100%-24px))] -translate-x-1/2 overflow-hidden rounded-xl border border-line bg-bg shadow-[0_24px_64px_-12px_rgba(9,30,66,.45)]"
         >
           <D.Title className="sr-only">Szukaj i wykonaj polecenie</D.Title>
           <div className="flex items-center gap-2 border-b border-line px-4">
@@ -338,8 +338,21 @@ function Palette({ open, onClose, onHelp }: { open: boolean; onClose: () => void
               );
             })}
           </div>
-          <p className="border-t border-line px-4 py-2 text-xs text-sub">
-            ↑↓ wybór · Enter otwiera · ⌘K lub Ctrl+K otwiera paletę z każdego miejsca
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line bg-side px-4 py-2 text-xs text-sub">
+            <span className="inline-flex items-center gap-1">
+              <Kbd>↑</Kbd>
+              <Kbd>↓</Kbd> wybór
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Kbd>↵</Kbd> otwiera
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Kbd>Esc</Kbd> zamyka
+            </span>
+            <span className="ml-auto inline-flex items-center gap-1">
+              <Kbd>⌘</Kbd>
+              <Kbd>K</Kbd> z każdego miejsca
+            </span>
           </p>
         </D.Content>
       </D.Portal>
@@ -347,20 +360,38 @@ function Palette({ open, onClose, onHelp }: { open: boolean; onClose: () => void
   );
 }
 
-const SHORTCUTS: [string, string][] = [
-  ['⌘K / Ctrl+K', 'Paleta: szukaj i wykonaj polecenie'],
-  ['/', 'Szukaj'],
-  ['C', 'Utwórz zadanie'],
-  ['G, potem T', 'Zadania'],
-  ['G, potem N', 'Notatki'],
-  ['G, potem P', 'Projekty'],
-  ['G, potem A', 'Aktywność'],
-  ['G, potem R', 'Propozycje agentów'],
-  ['G, potem K', 'Kosz'],
-  ['⇧D', 'Przełącz motyw jasny/ciemny'],
-  ['Esc', 'Zamknij okno lub szczegóły zadania'],
-  ['Ctrl/⌘+Enter', 'Zapisz opis, wyślij komentarz'],
-  ['?', 'Ta pomoc'],
+const SHORTCUTS: { group: string; items: [string[], string][] }[] = [
+  {
+    group: 'Ogólne',
+    items: [
+      [['⌘', 'K'], 'Paleta: szukaj i wykonaj polecenie'],
+      [['/'], 'Szukaj'],
+      [['?'], 'Ta pomoc'],
+      [['Esc'], 'Zamknij okno lub szczegóły zadania'],
+    ],
+  },
+  {
+    group: 'Przejdź do (G, potem…)',
+    items: [
+      [['G', 'T'], 'Zadania'],
+      [['G', 'N'], 'Notatki'],
+      [['G', 'P'], 'Projekty'],
+      [['G', 'A'], 'Aktywność'],
+      [['G', 'R'], 'Propozycje agentów'],
+      [['G', 'K'], 'Kosz'],
+    ],
+  },
+  {
+    group: 'Tworzenie i edycja',
+    items: [
+      [['C'], 'Utwórz zadanie'],
+      [['⌘', '↵'], 'Zapisz opis, wyślij komentarz, utwórz zadanie'],
+    ],
+  },
+  {
+    group: 'Wygląd',
+    items: [[['⇧', 'D'], 'Przełącz motyw jasny/ciemny']],
+  },
 ];
 
 function ShortcutsHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -368,28 +399,46 @@ function ShortcutsHelp({ open, onClose }: { open: boolean; onClose: () => void }
     <Modal
       open={open}
       onOpenChange={(o) => !o && onClose()}
+      size="lg"
+      tone="grey"
+      icon={Icons.keyboard}
       title="Skróty klawiszowe"
+      description="Pracuj bez myszy. Skróty jednoliterowe nie działają podczas pisania w polu tekstowym."
+      footerNote={
+        <span className="inline-flex items-center gap-1">
+          Na Windows i Linuksie zamiast <Kbd>⌘</Kbd> użyj <Kbd>Ctrl</Kbd>
+        </span>
+      }
       footer={
         <Button variant="primary" onClick={onClose}>
           Zamknij
         </Button>
       }
     >
-      <p className="mb-3 text-sm text-sub">
-        Skróty jednoliterowe nie działają podczas pisania w polu tekstowym.
-      </p>
-      <table className="w-full text-sm">
-        <tbody>
-          {SHORTCUTS.map(([k, d]) => (
-            <tr key={k} className="border-b border-line last:border-0">
-              <th scope="row" className="py-1.5 pr-4 text-left font-normal whitespace-nowrap">
-                <kbd className="rounded border border-line bg-soft px-1.5 py-0.5 text-xs">{k}</kbd>
-              </th>
-              <td className="py-1.5">{d}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {SHORTCUTS.map((g) => (
+          <section key={g.group} className="rounded-lg border border-line p-3">
+            <h3 className="mb-2 text-xs font-semibold tracking-wide text-sub uppercase">{g.group}</h3>
+            <dl className="grid gap-1.5">
+              {g.items.map(([keys, d]) => (
+                <div key={d} className="flex items-center gap-3 text-[13px]">
+                  <dt className="flex shrink-0 items-center gap-1">
+                    {keys.map((k, n) => (
+                      <span key={k} className="contents">
+                        {n > 0 && keys[0] === 'G' ? (
+                          <span className="text-[11px] text-sub">potem</span>
+                        ) : null}
+                        <Kbd>{k}</Kbd>
+                      </span>
+                    ))}
+                  </dt>
+                  <dd className="min-w-0 flex-1 text-right text-ink">{d}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
     </Modal>
   );
 }

@@ -6,12 +6,14 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Comments } from '@/components/comments';
 import { HistoryButton } from '@/components/history';
+import { Picker } from '@/components/picker';
 import { Alert, Button, cx, EmptyState, FilterInput, PageHeader, Spinner } from '@/components/ui';
 import {
   Attachments,
   ago,
   MdField,
   Person,
+  projectOptions,
   SectionLabel,
   useCanDelete,
   useCanWrite,
@@ -181,20 +183,19 @@ export function NotesView() {
               className="w-full"
               aria-label="Szukaj w notatkach"
             />
-            <select
+            <Picker
+              variant="filter"
               aria-label="Projekt"
+              prefix="Projekt"
+              searchPlaceholder="Szukaj projektu…"
               value={project}
-              onChange={(e) => setProject(e.target.value)}
-              className="h-8 rounded-[3px] border border-line bg-bg px-2"
-            >
-              <option value="">Wszystkie projekty</option>
-              <option value="none">Bez projektu</option>
-              {projects.data?.map((p) => (
-                <option key={p.key} value={p.key}>
-                  {p.key} · {p.name}
-                </option>
-              ))}
-            </select>
+              onChange={setProject}
+              options={[
+                { value: '', label: 'Wszystkie projekty' },
+                { value: 'none', label: 'Bez projektu' },
+                ...projectOptions(projects.data),
+              ]}
+            />
           </div>
           {list.isPending ? (
             <p className="flex items-center gap-2 p-4 text-sub">

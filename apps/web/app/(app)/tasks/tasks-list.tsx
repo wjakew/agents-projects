@@ -9,7 +9,8 @@ import {
 } from '@ap/shared';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { LabelList } from '@/components/labels';
+import { LabelDot, LabelList } from '@/components/labels';
+import { Picker } from '@/components/picker';
 import { useOpenTask, useTaskUi } from '@/components/task-ui';
 import {
   Alert,
@@ -21,7 +22,17 @@ import {
   plural,
   Spinner,
 } from '@/components/ui';
-import { ago, DueDate, Person, PriorityIcon, StatusLozenge, useCanWrite } from '@/components/work';
+import {
+  ago,
+  DueDate,
+  emptyPersonOption,
+  Person,
+  PriorityIcon,
+  principalOptions,
+  projectOptions,
+  StatusLozenge,
+  useCanWrite,
+} from '@/components/work';
 import { useLabels, useSavedFilterMutations, useSavedFilters } from '@/lib/collab';
 import { type TaskFilters, usePrincipals, useProjects, useTasks } from '@/lib/queries';
 
@@ -59,22 +70,20 @@ function SavedFilters({
   };
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2">
-      <select
+      <Picker
+        variant="filter"
         aria-label="Zapisane filtry"
-        className={sel}
+        prefix={`Zapisane filtry${saved.data?.length ? ` (${saved.data.length})` : ''}`}
         value={selected?.id ?? ''}
-        onChange={(e) => {
-          const f = saved.data?.find((x) => x.id === e.target.value);
+        onChange={(id) => {
+          const f = saved.data?.find((x) => x.id === id);
           apply(f ? (f.query as Record<string, string>) : {});
         }}
-      >
-        <option value="">Zapisane filtry{saved.data?.length ? ` (${saved.data.length})` : ''}</option>
-        {saved.data?.map((f) => (
-          <option key={f.id} value={f.id}>
-            {f.name}
-          </option>
-        ))}
-      </select>
+        options={[
+          { value: '', label: 'Brak' },
+          ...(saved.data ?? []).map((f) => ({ value: f.id, label: f.name })),
+        ]}
+      />
       {selected ? (
         <Button variant="subtle" busy={remove.isPending} onClick={() => remove.mutate(selected.id)}>
           Usuń „{selected.name}”
@@ -97,7 +106,7 @@ function SavedFilters({
               value={name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => e.key === 'Escape' && setNaming(false)}
-              className={`${sel} w-48`}
+              className="h-8 w-48 rounded-[3px] border border-line bg-bg px-2 outline-none focus:border-blue"
             />
             <Button type="submit" variant="primary" busy={create.isPending} disabled={!name.trim()}>
               Zapisz
@@ -119,8 +128,6 @@ function SavedFilters({
 
 const th = 'border-b-2 border-line px-2 py-2 text-left text-xs font-semibold whitespace-nowrap text-sub';
 const td = 'border-b border-line px-2 py-2 align-middle';
-const sel = 'h-8 rounded-[3px] border border-line bg-bg px-2';
-
 export function TasksList() {
   const params = useSearchParams();
   const router = useRouter();
@@ -185,74 +192,77 @@ export function TasksList() {
           className="w-60"
           aria-label="Szukaj w zadaniach"
         />
-        <select
+        <Picker
+          variant="filter"
           aria-label="Projekt"
-          className={sel}
+          prefix="Projekt"
+          searchPlaceholder="Szukaj projektu…"
           value={filters.project ?? ''}
-          onChange={(e) => setFilter('project', e.target.value)}
-        >
-          <option value="">Projekt: wszystkie</option>
-          <option value="none">Bez projektu</option>
-          {projects.data?.map((p) => (
-            <option key={p.key} value={p.key}>
-              {p.key} · {p.name}
-            </option>
-          ))}
-        </select>
-        <select
+          onChange={(v) => setFilter('project', v)}
+          options={[
+            { value: '', label: 'Wszystkie projekty' },
+            { value: 'none', label: 'Bez projektu' },
+            ...projectOptions(projects.data),
+          ]}
+        />
+        <Picker
+          variant="filter"
           aria-label="Osoba"
-          className={sel}
+          prefix="Osoba"
+          searchable
+          searchPlaceholder="Szukaj osoby lub agenta…"
           value={filters.assignee ?? ''}
-          onChange={(e) => setFilter('assignee', e.target.value)}
-        >
-          <option value="">Osoba: wszyscy</option>
-          <option value="me">Moje zadania</option>
-          <option value="none">Nieprzypisane</option>
-          {people.data?.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <select
+          onChange={(v) => setFilter('assignee', v)}
+          options={[
+            { value: '', label: 'Wszyscy' },
+            { value: 'me', label: 'Moje zadania' },
+            { ...emptyPersonOption('Nieprzypisane'), value: 'none' },
+            ...principalOptions(people.data),
+          ]}
+        />
+        <Picker
+          variant="filter"
           aria-label="Status"
-          className={sel}
+          prefix="Status"
           value={filters.status ?? ''}
-          onChange={(e) => setFilter('status', e.target.value)}
-        >
-          <option value="">Status: wszystkie</option>
-          {TASK_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {TASK_STATUS_LABELS[s]}
-            </option>
-          ))}
-        </select>
-        <select
+          onChange={(v) => setFilter('status', v)}
+          options={[
+            { value: '', label: 'Wszystkie' },
+            ...TASK_STATUSES.map((st) => ({
+              value: st,
+              label: TASK_STATUS_LABELS[st],
+              render: <StatusLozenge status={st} />,
+            })),
+          ]}
+        />
+        <Picker
+          variant="filter"
           aria-label="Etykieta"
-          className={sel}
+          prefix="Etykieta"
+          searchPlaceholder="Szukaj etykiety…"
           value={filters.label ?? ''}
-          onChange={(e) => setFilter('label', e.target.value)}
-        >
-          <option value="">Etykieta: wszystkie</option>
-          {labels.data?.map((l) => (
-            <option key={l.id} value={l.name}>
-              {l.name} ({l.tasks})
-            </option>
-          ))}
-        </select>
-        <select
+          onChange={(v) => setFilter('label', v)}
+          options={[
+            { value: '', label: 'Wszystkie' },
+            ...(labels.data ?? []).map((l) => ({
+              value: l.name,
+              label: l.name,
+              icon: <LabelDot color={l.color} />,
+              hint: l.tasks,
+            })),
+          ]}
+        />
+        <Picker
+          variant="filter"
           aria-label="Termin"
-          className={sel}
+          prefix="Termin"
           value={filters.due ?? ''}
-          onChange={(e) => setFilter('due', e.target.value)}
-        >
-          <option value="">Termin: dowolny</option>
-          {DUE_FILTERS.map((d) => (
-            <option key={d} value={d}>
-              {DUE_FILTER_LABELS[d]}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => setFilter('due', v)}
+          options={[
+            { value: '', label: 'Dowolny' },
+            ...DUE_FILTERS.map((d) => ({ value: d, label: DUE_FILTER_LABELS[d] })),
+          ]}
+        />
         {active ? (
           <Button variant="subtle" onClick={() => applyAll({})}>
             Wyczyść filtry

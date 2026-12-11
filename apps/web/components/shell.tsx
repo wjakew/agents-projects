@@ -11,12 +11,14 @@ import { useLiveUpdates } from '@/lib/live';
 import { useProjects } from '@/lib/queries';
 import { AccountSecurityModal } from './account-security';
 import { CommandProvider, usePalette } from './command-palette';
+import { CreateMenu } from './create-menu';
 import { Icons } from './icons';
+import { LogoMark } from './logo';
 import { NotificationBell } from './notifications';
-import { TaskUiProvider, useTaskUi } from './task-ui';
+import { TaskUiProvider } from './task-ui';
 import { ThemeSelect } from './theme';
-import { Avatar, Button, cx } from './ui';
-import { MeContext, useCanWrite } from './work';
+import { Avatar, cx } from './ui';
+import { MeContext } from './work';
 
 type NavItem = { href: string; label: string; icon: ReactNode };
 const MAIN: NavItem[] = [
@@ -77,19 +79,6 @@ function SidebarProjects({ isActive }: { isActive: (h: string) => boolean }) {
         />
       ))}
     </>
-  );
-}
-
-function CreateButton() {
-  const { openCreate } = useTaskUi();
-  const canWrite = useCanWrite();
-  const pathname = usePathname();
-  if (!canWrite) return null;
-  const projectKey = /^\/projects\/([A-Z0-9]+)/.exec(pathname)?.[1] ?? null;
-  return (
-    <Button variant="primary" onClick={() => openCreate({ projectKey })}>
-      + Utwórz
-    </Button>
   );
 }
 
@@ -206,7 +195,7 @@ function UserMenu({ me }: { me: MeDto }) {
               }}
               className="w-full cursor-pointer px-4 py-2 text-left hover:bg-hover"
             >
-              Hasło i sesje
+              Bezpieczeństwo konta
             </button>
             <button
               type="button"
@@ -257,17 +246,15 @@ export function Shell({ me, children }: { me: MeDto; children: ReactNode }) {
                     {Icons.menu}
                   </button>
                   <Link href="/" className="flex items-center gap-2 font-bold md:w-[208px]">
-                    <span className="grid size-6 place-items-center rounded-[5px] bg-blue text-[13px] text-on-accent">
-                      A
-                    </span>
+                    <LogoMark size={24} className="shrink-0" />
                     Agents Project
                   </Link>
-                  <CreateButton />
                   <span className="flex-1" />
                   <SearchButton />
                   <LiveStatus meId={me.id} />
                   <NotificationBell me={me} />
                   <UserMenu me={me} />
+                  <CreateMenu />
                 </header>
                 <aside
                   className={cx(

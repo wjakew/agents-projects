@@ -1,9 +1,17 @@
-import { type Db, principals, users } from '@ap/db';
-import type { UpdateUserInput, UserDto } from '@ap/shared';
+import { type Db, invitations, principals, users } from '@ap/db';
+import {
+  avatarColorFor,
+  type CreatedUserDto,
+  type CreateUserInput,
+  type UpdateUserInput,
+  type UserDto,
+} from '@ap/shared';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, count, eq, ne } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, ne, sql } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service';
+import { hashPassword } from '../auth/password';
 import { SessionService } from '../auth/session.service';
+import { newTemporaryPassword } from '../auth/totp';
 import type { AuthUser } from '../common/decorators';
 import { InjectDb } from '../db/db.module';
 
@@ -28,11 +36,64 @@ export class UsersService {
         createdAt: users.createdAt,
         name: principals.displayName,
         avatarColor: principals.avatarColor,
+        mustChangePassword: users.mustChangePassword,
+        totpEnabledAt: users.totpEnabledAt,
       })
       .from(users)
       .innerJoin(principals, eq(principals.id, users.id))
       .orderBy(asc(users.createdAt));
-    return rows.map((r) => ({ ...r, lastLoginAt: iso(r.lastLoginAt), createdAt: r.createdAt.toISOString() }));
+    return rows.map(({ totpEnabledAt, ...r }) => ({
+      ...r,
+      totpEnabled: !!totpEnabledAt,
+      lastLoginAt: iso(r.lastLoginAt),
+      createdAt: r.createdAt.toISOString(),
+    }));
+  }
+
+  /**
+   * Konto bez zaproszenia: losowe hasło tymczasowe, pokazane administratorowi jeden raz.
+   * Przy pierwszym logowaniu użytkownik ustawia własne hasło i włącza TOTP.
+   */
+  async create(actor: AuthUser, input: CreateUserInput): Promise<CreatedUserDto> {
+    const password = newTemporaryPassword();
+    const passwordHash = await hashPassword(password);
+    const id = await this.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(sql`lower(${users.email})`, input.email.toLowerCase()))
+        .limit(1);
+      if (existing) throw new ConflictException('Konto z tym adresem e-mail już istnieje');
+      // Otwarte zaproszenie na ten adres traci sens: konto już jest.
+      await tx
+        .update(invitations)
+        .set({ revokedAt: new Date() })
+        .where(
+          and(
+            eq(sql`lower(${invitations.email})`, input.email.toLowerCase()),
+            isNull(invitations.acceptedAt),
+            isNull(invitations.revokedAt),
+          ),
+        );
+      const [p] = await tx
+        .insert(principals)
+        .values({ kind: 'user', displayName: input.name, avatarColor: avatarColorFor(input.email) })
+        .returning({ id: principals.id });
+      await tx
+        .insert(users)
+        .values({ id: p!.id, email: input.email, passwordHash, role: input.role, mustChangePassword: true });
+      await this.audit.record(tx, {
+        type: 'user.created',
+        actorId: actor.id,
+        objectType: 'user',
+        objectId: p!.id,
+        data: { email: input.email, role: input.role, via: 'admin' },
+      });
+      return p!.id;
+    });
+    const user = (await this.list()).find((x) => x.id === id);
+    if (!user) throw new NotFoundException('Nie znaleziono użytkownika');
+    return { user, password };
   }
 
   async update(actor: AuthUser, id: string, input: UpdateUserInput): Promise<UserDto> {

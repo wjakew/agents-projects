@@ -12,6 +12,11 @@ const envSchema = z.object({
   SESSION_MAX_DAYS: z.coerce.number().int().positive().default(30),
   /** Nieudane logowania na jedno konto w ciągu 15 minut, po których konto jest chwilowo blokowane. */
   LOGIN_LOCKOUT_ATTEMPTS: z.coerce.number().int().positive().default(10),
+  /**
+   * Token kreatora pierwszego uruchomienia: gdy ustawiony, utworzenie pierwszego administratora w przeglądarce
+   * wymaga jego podania (serwer publiczny, zanim ktokolwiek założy konto).
+   */
+  SETUP_TOKEN: z.string().min(8, 'SETUP_TOKEN musi mieć co najmniej 8 znaków').optional(),
   COOKIE_SECURE: bool.default(false),
   SMTP_URL: z.string().default('smtp://localhost:1025'),
   MAIL_FROM: z.string().default('Agents Project <no-reply@agents-project.local>'),

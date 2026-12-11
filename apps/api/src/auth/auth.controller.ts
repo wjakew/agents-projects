@@ -2,19 +2,30 @@ import {
   type ChangePasswordInput,
   changePasswordSchema,
   type LoginInput,
+  type LoginResultDto,
+  type LoginTotpInput,
   loginSchema,
+  loginTotpSchema,
   type MeDto,
+  type RecoveryCodesDto,
   requestPasswordResetSchema,
   resetPasswordSchema,
+  setupPasswordSchema,
+  type TotpSetupDto,
+  totpEnableSchema,
   updatePreferencesSchema,
 } from '@ap/shared';
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
-import { type AuthUser, CurrentUser, clientMeta, Public } from '../common/decorators';
+import { AllowDuringSetup, type AuthUser, CurrentUser, clientMeta, Public } from '../common/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { AuthService } from './auth.service';
 import { SESSION_COOKIE, SessionService } from './session.service';
+import { TotpService } from './totp.service';
+
+/** Bilet drugiego kroku logowania (TOTP): httpOnly, ważny 5 minut. */
+const MFA_COOKIE = 'ap_mfa';
 
 /** Ostrzejszy limit dla endpointów logowania i resetu hasła (per IP). */
 export const authLimit = () =>
@@ -25,6 +36,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly sessions: SessionService,
+    private readonly totp: TotpService,
   ) {}
 
   @Public()
@@ -35,12 +47,34 @@ export class AuthController {
     @Body(new ZodPipe(loginSchema)) body: LoginInput,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<{ ok: true }> {
-    const s = await this.auth.login(body.email, body.password, clientMeta(req));
-    res.cookie(SESSION_COOKIE, s.token, this.sessions.cookieOptions(s.expiresAt));
-    return { ok: true };
+  ): Promise<LoginResultDto> {
+    const r = await this.auth.login(body.email, body.password, clientMeta(req));
+    if (r.kind === 'totp') {
+      res.cookie(MFA_COOKIE, r.ticket, this.sessions.cookieOptions(new Date(Date.now() + 5 * 60_000)));
+      return { status: 'totp_required' };
+    }
+    res.cookie(SESSION_COOKIE, r.token, this.sessions.cookieOptions(r.expiresAt));
+    return { status: 'ok' };
   }
 
+  /** Drugi krok logowania: kod z aplikacji ({ code }) albo kod zapasowy ({ recoveryCode }). */
+  @Public()
+  @authLimit()
+  @Post('login/totp')
+  @HttpCode(200)
+  async loginTotp(
+    @Body(new ZodPipe(loginTotpSchema)) body: LoginTotpInput,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<LoginResultDto> {
+    const ticket: unknown = req.cookies?.[MFA_COOKIE];
+    const s = await this.auth.loginTotp(typeof ticket === 'string' ? ticket : '', body, clientMeta(req));
+    res.clearCookie(MFA_COOKIE, { path: '/' });
+    res.cookie(SESSION_COOKIE, s.token, this.sessions.cookieOptions(s.expiresAt));
+    return { status: 'ok' };
+  }
+
+  @AllowDuringSetup()
   @Post('logout')
   @HttpCode(204)
   async logout(@CurrentUser() user: AuthUser, @Res({ passthrough: true }) res: Response) {
@@ -49,6 +83,7 @@ export class AuthController {
   }
 
   /** Wylogowanie ze wszystkich urządzeń, także bieżącego. */
+  @AllowDuringSetup()
   @Post('logout-all')
   @HttpCode(204)
   async logoutAll(@CurrentUser() user: AuthUser, @Res({ passthrough: true }) res: Response) {
@@ -56,6 +91,7 @@ export class AuthController {
     res.clearCookie(SESSION_COOKIE, { path: '/' });
   }
 
+  @AllowDuringSetup()
   @Get('me')
   me(@CurrentUser() user: AuthUser): Promise<MeDto> {
     return this.auth.me(user);
@@ -77,6 +113,49 @@ export class AuthController {
     @Body(new ZodPipe(changePasswordSchema)) body: ChangePasswordInput,
   ) {
     await this.auth.changePassword(user, body.currentPassword, body.newPassword);
+  }
+
+  /** Własne hasło w miejsce tymczasowego od administratora (pierwszy krok konfiguracji konta). */
+  @AllowDuringSetup()
+  @authLimit()
+  @Post('setup/password')
+  @HttpCode(204)
+  async setupPassword(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodPipe(setupPasswordSchema)) body: { newPassword: string },
+  ) {
+    await this.auth.setupPassword(user, body.newPassword);
+  }
+
+  /** Nowy sekret TOTP do zeskanowania (ważny 15 minut, do potwierdzenia kodem). */
+  @AllowDuringSetup()
+  @Post('totp/setup')
+  @HttpCode(200)
+  totpSetup(@CurrentUser() user: AuthUser): Promise<TotpSetupDto> {
+    return this.totp.setup(user);
+  }
+
+  /** Potwierdzenie pierwszym kodem: włącza TOTP i zwraca kody zapasowe (pokazywane jeden raz). */
+  @AllowDuringSetup()
+  @authLimit()
+  @Post('totp/enable')
+  @HttpCode(200)
+  totpEnable(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodPipe(totpEnableSchema)) body: { code: string },
+  ): Promise<RecoveryCodesDto> {
+    return this.totp.enable(user, body.code);
+  }
+
+  /** Nowe kody zapasowe; poprzednie przestają działać. */
+  @authLimit()
+  @Post('totp/recovery-codes')
+  @HttpCode(200)
+  regenerateCodes(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodPipe(totpEnableSchema)) body: { code: string },
+  ): Promise<RecoveryCodesDto> {
+    return this.totp.regenerateCodes(user, body.code);
   }
 
   @Public()

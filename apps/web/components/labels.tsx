@@ -3,6 +3,7 @@
 import type { LabelColor, LabelDto } from '@ap/shared';
 import { useEffect, useId, useState } from 'react';
 import { useLabels } from '@/lib/collab';
+import { Suggestions } from './picker';
 import { cx } from './ui';
 
 /** Kolory etykiet: tło i tekst z kontrastem AA w obu motywach (zmienne w globals.css). */
@@ -16,6 +17,21 @@ const COLOR: Record<LabelColor, string> = {
   magenta: 'bg-[var(--lbl-magenta-bg)] text-[var(--lbl-magenta)]',
   gray: 'bg-soft text-sub',
 };
+
+const DOT: Record<LabelColor, string> = {
+  blue: 'bg-[var(--lbl-blue)]',
+  green: 'bg-[var(--lbl-green)]',
+  red: 'bg-[var(--lbl-red)]',
+  orange: 'bg-[var(--lbl-orange)]',
+  purple: 'bg-[var(--lbl-purple)]',
+  teal: 'bg-[var(--lbl-teal)]',
+  magenta: 'bg-[var(--lbl-magenta)]',
+  gray: 'bg-sub',
+};
+/** Kropka koloru etykiety (np. na liście filtrów). */
+export function LabelDot({ color }: { color: LabelColor }) {
+  return <span aria-hidden className={cx('size-2.5 shrink-0 rounded-full', DOT[color])} />;
+}
 
 export function LabelChip({ label, onRemove }: { label: LabelDto; onRemove?: () => void }) {
   return (
@@ -75,6 +91,16 @@ export function LabelsEditor({
     setNames(next);
     onChange(next);
   };
+  const [focused, setFocused] = useState(false);
+  const [active, setActive] = useState(-1);
+  const q = text.trim().toLowerCase();
+  const suggestions = (all.data ?? [])
+    .filter((l) => !names.includes(l.name) && (!q || l.name.toLowerCase().includes(q)))
+    .slice(0, 8);
+  const pick = (name: string) => {
+    setText('');
+    if (!names.includes(name)) commit([...names, name]);
+  };
   const add = () => {
     const n = text.trim().replace(/,/g, '');
     setText('');
@@ -98,32 +124,52 @@ export function LabelsEditor({
           <span className="text-sub">Brak</span>
         )
       ) : (
-        <>
-          <input
-            aria-label="Dodaj etykietę"
-            placeholder={shown.length ? '+' : 'Dodaj etykietę'}
-            list={listId}
-            value={text}
-            maxLength={30}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ',') {
-                e.preventDefault();
+        <Suggestions
+          open={focused}
+          listId={listId}
+          active={active}
+          onActive={setActive}
+          onPick={pick}
+          items={suggestions.map((l) => ({ value: l.name, node: <LabelChip label={l} /> }))}
+          anchor={
+            <input
+              role="combobox"
+              aria-label="Dodaj etykietę"
+              aria-autocomplete="list"
+              aria-expanded={focused && suggestions.length > 0}
+              aria-controls={listId}
+              aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
+              placeholder={shown.length ? '+' : 'Dodaj etykietę'}
+              value={text}
+              maxLength={30}
+              onChange={(e) => {
+                setText(e.target.value);
+                setActive(-1);
+              }}
+              onFocus={() => setFocused(true)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  const n = suggestions.length;
+                  if (n) setActive((i) => (e.key === 'ArrowDown' ? (i + 1) % n : (i - 1 + n) % n));
+                }
+                if (e.key === 'Escape') setFocused(false);
+                if (e.key === 'Enter' || e.key === ',') {
+                  e.preventDefault();
+                  const s = suggestions[active];
+                  if (s && e.key === 'Enter') pick(s.name);
+                  else add();
+                }
+                if (e.key === 'Backspace' && !text && names.length) commit(names.slice(0, -1));
+              }}
+              onBlur={() => {
+                setFocused(false);
                 add();
-              }
-              if (e.key === 'Backspace' && !text && names.length) commit(names.slice(0, -1));
-            }}
-            onBlur={add}
-            className="h-6 min-w-20 flex-1 rounded-[3px] bg-transparent px-1 text-[13px] outline-none hover:bg-hover focus:bg-bg focus:ring-2 focus:ring-blue"
-          />
-          <datalist id={listId}>
-            {all.data
-              ?.filter((l) => !names.includes(l.name))
-              .map((l) => (
-                <option key={l.id} value={l.name} />
-              ))}
-          </datalist>
-        </>
+              }}
+              className="h-6 min-w-20 flex-1 rounded-[3px] bg-transparent px-1 text-[13px] outline-none hover:bg-hover focus:bg-bg focus:ring-2 focus:ring-blue"
+            />
+          }
+        />
       )}
     </div>
   );

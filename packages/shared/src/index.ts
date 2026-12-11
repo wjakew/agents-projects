@@ -93,12 +93,51 @@ export const updateUserSchema = z
   .object({ role: roleSchema.optional(), status: z.enum(USER_STATUSES).optional() })
   .refine((v) => v.role !== undefined || v.status !== undefined, { error: 'Brak zmian do zapisania' });
 
+/** Kod z aplikacji uwierzytelniającej: 6 cyfr (spacje i myślniki ignorowane). */
+export const totpCodeSchema = z
+  .string({ error: 'Podaj kod z aplikacji' })
+  .transform((v) => v.replace(/[\s-]/g, ''))
+  .pipe(z.string().regex(/^\d{6}$/, 'Kod ma 6 cyfr'));
+/** Kod zapasowy: 10 znaków, zapis z myślnikiem lub bez, wielkość liter bez znaczenia. */
+export const recoveryCodeSchema = z
+  .string({ error: 'Podaj kod zapasowy' })
+  .transform((v) => v.replace(/[\s-]/g, '').toLowerCase())
+  .pipe(z.string().regex(/^[a-z2-7]{10}$/, 'Kod zapasowy ma 10 znaków, np. abcde-fgh23'));
+export const loginTotpSchema = z.union(
+  [z.object({ code: totpCodeSchema }).strict(), z.object({ recoveryCode: recoveryCodeSchema }).strict()],
+  { error: 'Podaj kod z aplikacji albo kod zapasowy' },
+);
+export const totpEnableSchema = z.object({ code: totpCodeSchema });
+export const setupPasswordSchema = z.object({ newPassword: passwordSchema });
+/** Kreator pierwszego uruchomienia: pierwszy administrator (token, gdy serwer ma SETUP_TOKEN). */
+export const onboardingAdminSchema = z.object({
+  name: nameSchema,
+  email: emailSchema,
+  password: passwordSchema,
+  token: z.string().max(200).optional(),
+});
+export type OnboardingAdminInput = z.infer<typeof onboardingAdminSchema>;
+export interface OnboardingStatusDto {
+  /** Brak kont: aplikacja czeka na pierwszego administratora. */
+  needsAdmin: boolean;
+  /** Serwer wymaga tokenu SETUP_TOKEN (z konfiguracji). */
+  tokenRequired: boolean;
+}
+export const createUserSchema = z.object({ email: emailSchema, name: nameSchema, role: roleSchema });
+
 export type LoginInput = z.infer<typeof loginSchema>;
+export type LoginTotpInput = z.infer<typeof loginTotpSchema>;
+export type CreateUserInput = z.infer<typeof createUserSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type CreateInvitationInput = z.infer<typeof createInvitationSchema>;
 export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 
+/**
+ * Konfiguracja konta wymagana przed korzystaniem z aplikacji:
+ * password: zmiana hasła tymczasowego od administratora, totp: włączenie weryfikacji dwuetapowej.
+ */
+export type AccountSetup = 'password' | 'totp';
 export interface MeDto {
   id: string;
   email: string;
@@ -106,11 +145,36 @@ export interface MeDto {
   role: Role;
   avatarColor: string;
   notifyEmail: boolean;
+  /** Kolejny wymagany krok konfiguracji; null, gdy konto jest gotowe. */
+  setup: AccountSetup | null;
+  totpEnabled: boolean;
+  /** Niewykorzystane kody zapasowe. */
+  recoveryCodesLeft: number;
 }
-export interface UserDto extends Omit<MeDto, 'notifyEmail'> {
+export interface UserDto extends Omit<MeDto, 'notifyEmail' | 'setup' | 'recoveryCodesLeft'> {
   status: UserStatus;
   lastLoginAt: string | null;
   createdAt: string;
+  /** Hasło tymczasowe od administratora, jeszcze niezmienione. */
+  mustChangePassword: boolean;
+}
+/** Wynik logowania hasłem: gotowa sesja albo drugi krok (kod z aplikacji). */
+export interface LoginResultDto {
+  status: 'ok' | 'totp_required';
+}
+export interface TotpSetupDto {
+  /** Sekret base32 do wpisania ręcznie. */
+  secret: string;
+  /** otpauth://totp/… do zeskanowania jako kod QR. */
+  uri: string;
+}
+export interface RecoveryCodesDto {
+  codes: string[];
+}
+export interface CreatedUserDto {
+  user: UserDto;
+  /** Hasło tymczasowe, pokazane administratorowi jeden raz. */
+  password: string;
 }
 export type InvitationStatus = 'pending' | 'expired';
 export interface InvitationDto {

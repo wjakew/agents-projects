@@ -50,10 +50,32 @@ export const users = pgTable(
     lastLoginAt: ts('last_login_at'),
     /** Powiadomienia e-mail (zbiorcze, o nieprzeczytanych w aplikacji). */
     notifyEmail: boolean('notify_email').notNull().default(true),
+    /** Hasło tymczasowe od administratora: przed pracą w aplikacji trzeba ustawić własne. */
+    mustChangePassword: boolean('must_change_password').notNull().default(false),
+    /** Sekret TOTP zaszyfrowany AES-256-GCM (klucz z API_KEY_PEPPER); null = weryfikacja dwuetapowa niewłączona. */
+    totpSecretEnc: text('totp_secret_enc'),
+    totpEnabledAt: ts('totp_enabled_at'),
+    /** Ostatni przyjęty krok czasu TOTP: ten sam kod nie zadziała drugi raz. */
+    totpLastStep: integer('totp_last_step'),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
   (t) => [uniqueIndex('users_email_lower_uq').on(sql`lower(${t.email})`)],
+);
+
+/** Jednorazowe kody zapasowe do logowania bez aplikacji uwierzytelniającej (HMAC, nie jawny tekst). */
+export const recoveryCodes = pgTable(
+  'recovery_codes',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    codeHash: text('code_hash').notNull(),
+    usedAt: ts('used_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('recovery_codes_user_hash_uq').on(t.userId, t.codeHash)],
 );
 
 export const sessions = pgTable(

@@ -10,7 +10,23 @@ import {
 } from '@ap/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
-import { Alert, Button, Field, Input, Lozenge, Modal, Spinner } from '@/components/ui';
+import { Icons } from '@/components/icons';
+import {
+  Alert,
+  AsideTitle,
+  Button,
+  Callout,
+  ConfirmDialog,
+  cx,
+  DialogSection,
+  Field,
+  Input,
+  Lozenge,
+  Modal,
+  RadioCards,
+  Spinner,
+  SummaryList,
+} from '@/components/ui';
 import { ago } from '@/components/work';
 import { ApiError, api } from '@/lib/api';
 import { useProjects } from '@/lib/queries';
@@ -71,11 +87,63 @@ function CreateWebhookDialog({
     m.mutate();
   };
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const insecure = url.startsWith('http://');
+  const sampleType = all ? 'task.status_changed' : (types[0] ?? 'task.created');
+  const sampleProject = projectKeys[0] ?? 'WEB';
+  // Ten sam kształt co WebhookPayload z @ap/shared (skrócone wartości).
+  const example = JSON.stringify(
+    {
+      id: '01J…',
+      type: sampleType,
+      createdAt: '2026-12-09T10:15:02Z',
+      webhookId: '01J…',
+      event: {
+        seq: 48213,
+        type: sampleType,
+        at: '2026-12-09T10:15:01Z',
+        actor: { kind: 'user', name: 'Anna Nowak' },
+        objectType: 'task',
+        objectKey: `${sampleProject}-12`,
+        project: { key: sampleProject },
+        data: {},
+      },
+    },
+    null,
+    2,
+  );
+  const cbx = 'size-4 shrink-0 cursor-pointer accent-[var(--blue)]';
   return (
     <Modal
       open={open}
       onOpenChange={(o) => !o && close()}
+      size={m.data ? 'lg' : 'xl'}
+      tone={m.data ? 'green' : 'blue'}
+      icon={m.data ? Icons.checkCircle : Icons.webhook}
       title={m.data ? 'Webhook dodany' : 'Nowy webhook'}
+      description={
+        m.data
+          ? 'Zapisz sekret podpisu w konfiguracji odbiorcy. Potem wyślij ping, żeby sprawdzić połączenie.'
+          : 'Agents Project wyśle POST z JSON na ten adres przy każdej pasującej zmianie, zwykle w ciągu kilku sekund.'
+      }
+      aside={
+        m.data ? undefined : (
+          <>
+            <AsideTitle>Przykładowe żądanie</AsideTitle>
+            <pre className="mb-3 overflow-x-auto rounded-lg bg-[#172b4d] px-3 py-2.5 font-mono text-[11px] leading-relaxed text-[#e6edf6]">
+              {`POST ${url || 'https://…'}\nContent-Type: application/json\nX-AP-Signature: t=…,v1=…\n\n${example}`}
+            </pre>
+            <SummaryList
+              items={[
+                ['Podpis', 'HMAC-SHA256'],
+                ['Limit czasu', '10 s na odpowiedź 2xx'],
+                ['Ponowienia', '8 prób przez ok. 24 h'],
+                ['Kolejność', 'wg numeru zdarzenia'],
+              ]}
+            />
+          </>
+        )
+      }
+      footerNote={m.data ? null : 'Najwyżej 10 webhooków na agenta'}
       footer={
         m.data ? (
           <Button variant="primary" onClick={close}>
@@ -98,75 +166,144 @@ function CreateWebhookDialog({
       ) : (
         <form id="hook-form" onSubmit={submit} noValidate>
           {err && !Object.keys(err.fieldErrors).length ? <Alert>{err.message}</Alert> : null}
-          <Field
-            label="Adres URL *"
-            error={err?.fieldErrors.url}
-            hint="Agent dostanie POST z JSON przy każdej zmianie."
-          >
-            {(id, d) => (
-              <Input
-                id={id}
-                autoFocus
-                type="url"
-                inputMode="url"
-                autoComplete="off"
-                placeholder="https://hermes.example.com/hooks/agents-project"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                aria-invalid={!!err?.fieldErrors.url}
-                aria-describedby={d}
-              />
-            )}
-          </Field>
-          <Field label="Opis">
-            {(id) => <Input id={id} value={description} onChange={(e) => setDescription(e.target.value)} />}
-          </Field>
-          <fieldset className="mb-4">
-            <legend className="mb-1.5 text-xs font-semibold text-sub">Zdarzenia</legend>
-            <label className="mb-1 flex items-center gap-2 text-[13px]">
-              <input type="radio" checked={all} onChange={() => setAll(true)} /> Wszystkie zmiany w zakresie
-              agenta
-            </label>
-            <label className="mb-1 flex items-center gap-2 text-[13px]">
-              <input type="radio" checked={!all} onChange={() => setAll(false)} /> Wybrane
-            </label>
-            {!all ? (
-              <div className="ml-6 grid grid-cols-1 gap-x-4 sm:grid-cols-2">
-                {FEED_EVENT_TYPES.map((t) => (
-                  <label key={t} className="flex items-center gap-2 py-0.5 text-[13px]">
-                    <input
-                      type="checkbox"
-                      checked={types.includes(t)}
-                      onChange={() => setTypes(toggle(types, t))}
-                    />
-                    {EVENT_TYPE_LABELS[t]}
-                  </label>
-                ))}
-              </div>
+          <DialogSection step={1} title="Adres odbiorcy">
+            <Field
+              label="Adres URL *"
+              error={err?.fieldErrors.url}
+              hint="Na produkcji tylko https:// w sieci publicznej; adresy prywatne są blokowane."
+            >
+              {(id, d) => (
+                <Input
+                  id={id}
+                  autoFocus
+                  type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  placeholder="https://hermes.example.com/hooks/agents-project"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  aria-invalid={!!err?.fieldErrors.url}
+                  aria-describedby={d}
+                  className="font-mono text-[13px]"
+                />
+              )}
+            </Field>
+            {insecure ? (
+              <Callout tone="amber">
+                Adres bez TLS (http://) zadziała tylko lokalnie, nie na produkcji.
+              </Callout>
             ) : null}
-          </fieldset>
-          <fieldset className="mb-4">
-            <legend className="mb-1.5 text-xs font-semibold text-sub">Projekty</legend>
-            <p className="mb-1 text-xs text-sub">Bez zaznaczenia: cały zakres agenta.</p>
-            <div className="flex flex-wrap gap-x-4">
-              {projects.data
-                ?.filter((p) => p.status === 'active')
-                .map((p) => (
-                  <label key={p.key} className="flex items-center gap-2 py-0.5 text-[13px]">
-                    <input
-                      type="checkbox"
-                      checked={projectKeys.includes(p.key)}
-                      onChange={() => setProjectKeys(toggle(projectKeys, p.key))}
-                    />
-                    {p.key} · {p.name}
-                  </label>
-                ))}
-            </div>
-          </fieldset>
-          <label className="flex items-center gap-2 text-[13px]">
-            <input type="checkbox" checked={includeOwn} onChange={(e) => setIncludeOwn(e.target.checked)} />
-            Wysyłaj też zmiany zrobione przez tego agenta
-          </label>
+            <Field label="Opis" hint="Np. który serwer albo proces odbiera zdarzenia.">
+              {(id, d) => (
+                <Input
+                  id={id}
+                  value={description}
+                  aria-describedby={d}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              )}
+            </Field>
+          </DialogSection>
+          <DialogSection
+            step={2}
+            title="Zdarzenia"
+            description="Agent dostaje tylko zmiany w swoim zakresie."
+          >
+            <RadioCards
+              legend="Zdarzenia"
+              hideLegend
+              columns={2}
+              value={all ? 'all' : 'some'}
+              onChange={(v) => setAll(v === 'all')}
+              options={[
+                {
+                  value: 'all',
+                  label: 'Wszystkie zmiany',
+                  description: 'Także typy zdarzeń dodane w przyszłości.',
+                },
+                {
+                  value: 'some',
+                  label: 'Wybrane typy',
+                  description: 'Mniej ruchu, gdy agent reaguje tylko na część zmian.',
+                },
+              ]}
+            />
+            {!all ? (
+              <fieldset className="-mt-2 mb-4 rounded-lg border border-line p-2">
+                <legend className="sr-only">Typy zdarzeń</legend>
+                <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-2">
+                  {FEED_EVENT_TYPES.map((t) => (
+                    <label
+                      key={t}
+                      className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-[13px] hover:bg-soft"
+                    >
+                      <input
+                        type="checkbox"
+                        className={cbx}
+                        checked={types.includes(t)}
+                        onChange={() => setTypes(toggle(types, t))}
+                      />
+                      {EVENT_TYPE_LABELS[t]}
+                      <span className="ml-auto font-mono text-[10px] text-sub">{t}</span>
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-1.5 px-1.5 text-xs text-sub">
+                  Wybrano {types.length} z {FEED_EVENT_TYPES.length}
+                </p>
+              </fieldset>
+            ) : null}
+          </DialogSection>
+          <DialogSection
+            step={3}
+            title="Filtry"
+            description="Bez zaznaczonych projektów: cały zakres agenta."
+          >
+            <fieldset className="mb-4">
+              <legend className="sr-only">Projekty</legend>
+              <div className="flex flex-wrap gap-1.5">
+                {projects.data
+                  ?.filter((p) => p.status === 'active')
+                  .map((p) => {
+                    const on = projectKeys.includes(p.key);
+                    return (
+                      <label
+                        key={p.key}
+                        className={cx(
+                          'flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[13px] transition',
+                          on ? 'border-blue bg-bluebg' : 'border-line hover:bg-soft',
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          className="size-3.5 cursor-pointer accent-[var(--blue)]"
+                          checked={on}
+                          onChange={() => setProjectKeys(toggle(projectKeys, p.key))}
+                        />
+                        <span className="font-mono text-xs text-sub">{p.key}</span> {p.name}
+                      </label>
+                    );
+                  })}
+              </div>
+            </fieldset>
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line px-3 py-2.5 hover:bg-soft">
+              <input
+                type="checkbox"
+                className={`${cbx} mt-0.5`}
+                checked={includeOwn}
+                onChange={(e) => setIncludeOwn(e.target.checked)}
+              />
+              <span>
+                <span className="block text-sm font-medium">
+                  Wysyłaj też zmiany zrobione przez tego agenta
+                </span>
+                <span className="text-xs text-sub">
+                  Zwykle niepotrzebne: agent wie, co sam zmienił. Uwaga na pętle, gdy reaguje na własne
+                  zdarzenia.
+                </span>
+              </span>
+            </label>
+          </DialogSection>
         </form>
       )}
     </Modal>
@@ -255,6 +392,7 @@ function Deliveries({ hook }: { hook: WebhookDto }) {
 function WebhookRow({ hook, onSecret }: { hook: WebhookDto; onSecret: (s: string) => void }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState<'rotate' | 'remove' | null>(null);
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['webhooks', hook.agentId] });
     qc.invalidateQueries({ queryKey: ['webhook-deliveries', hook.id] });
@@ -272,11 +410,17 @@ function WebhookRow({ hook, onSecret }: { hook: WebhookDto; onSecret: (s: string
   });
   const rotate = useMutation({
     mutationFn: () => api<CreatedWebhookDto>(`/webhooks/${hook.id}/rotate-secret`, { method: 'POST' }),
-    onSuccess: (r) => onSecret(r.secret),
+    onSuccess: (r) => {
+      setConfirm(null);
+      onSecret(r.secret);
+    },
   });
   const remove = useMutation({
     mutationFn: () => api(`/webhooks/${hook.id}`, { method: 'DELETE' }),
-    onSuccess: refresh,
+    onSuccess: () => {
+      setConfirm(null);
+      refresh();
+    },
   });
   const error = ping.error ?? toggle.error ?? rotate.error ?? remove.error;
   const events = hook.eventTypes.length
@@ -318,23 +462,10 @@ function WebhookRow({ hook, onSecret }: { hook: WebhookDto; onSecret: (s: string
           <Button variant="subtle" busy={toggle.isPending} onClick={() => toggle.mutate()}>
             {hook.active ? 'Wyłącz' : 'Włącz'}
           </Button>
-          <Button
-            variant="subtle"
-            busy={rotate.isPending}
-            onClick={() => {
-              if (window.confirm('Wygenerować nowy sekret? Stary przestanie działać od razu.'))
-                rotate.mutate();
-            }}
-          >
+          <Button variant="subtle" busy={rotate.isPending} onClick={() => setConfirm('rotate')}>
             Nowy sekret
           </Button>
-          <Button
-            variant="subtle"
-            busy={remove.isPending}
-            onClick={() => {
-              if (window.confirm(`Usunąć webhook ${hook.url}?`)) remove.mutate();
-            }}
-          >
+          <Button variant="subtle" busy={remove.isPending} onClick={() => setConfirm('remove')}>
             Usuń
           </Button>
         </div>
@@ -345,6 +476,56 @@ function WebhookRow({ hook, onSecret }: { hook: WebhookDto; onSecret: (s: string
           <Deliveries hook={hook} />
         </div>
       ) : null}
+      <ConfirmDialog
+        open={confirm === 'rotate'}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        tone="amber"
+        icon={Icons.refresh}
+        title="Wygenerować nowy sekret?"
+        description="Stary sekret przestanie działać od razu. Żądania podpisane nowym odbiorca odrzuci, dopóki nie zaktualizujesz jego konfiguracji."
+        confirmLabel="Wygeneruj nowy sekret"
+        busy={rotate.isPending}
+        error={rotate.error?.message}
+        onConfirm={() => rotate.mutate()}
+      >
+        <p className="rounded-lg border border-line bg-side px-3.5 py-3 font-mono text-[13px] break-all">
+          {hook.url}
+        </p>
+        <p className="mt-3 text-[13px] text-sub">
+          Zdarzenia, które nie dojdą w międzyczasie, ponowisz z dziennika dostarczeń.
+        </p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={confirm === 'remove'}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        icon={Icons.trash}
+        title="Usunąć webhook?"
+        description="Agent przestanie dostawać zdarzenia na ten adres. Dziennik dostarczeń zostanie usunięty."
+        confirmLabel="Usuń webhook"
+        irreversible
+        busy={remove.isPending}
+        error={remove.error?.message}
+        onConfirm={() => remove.mutate()}
+      >
+        <div className="rounded-lg border border-line bg-side px-3.5 py-3">
+          <SummaryList
+            items={[
+              [
+                'Adres',
+                <span key="url" className="font-mono text-xs break-all">
+                  {hook.url}
+                </span>,
+              ],
+              ['Zdarzenia', events],
+              ['Stan', hook.active ? 'włączony' : 'wyłączony'],
+              ['Ostatnie dostarczenie', hook.lastDelivery ? ago(hook.lastDelivery.at) : 'brak'],
+            ]}
+          />
+        </div>
+        {hook.active ? (
+          <p className="mt-3 text-[13px] text-sub">Żeby tylko wstrzymać wysyłkę, użyj „Wyłącz”.</p>
+        ) : null}
+      </ConfirmDialog>
     </li>
   );
 }
@@ -391,7 +572,11 @@ export function AgentWebhooks({ agentId }: { agentId: string }) {
       <Modal
         open={!!secret}
         onOpenChange={(o) => !o && setSecret(null)}
+        size="lg"
+        tone="green"
+        icon={Icons.checkCircle}
         title="Nowy sekret webhooka"
+        description="Stary sekret już nie działa. Zaktualizuj konfigurację odbiorcy."
         footer={
           <Button variant="primary" onClick={() => setSecret(null)}>
             Gotowe

@@ -9,7 +9,13 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { Response } from 'express';
 import { AgentAuthService } from '../agents/agent-auth.service';
-import { AGENT_ALLOWED, type AuthedRequest, IS_PUBLIC, ROLES_KEY } from '../common/decorators';
+import {
+  AGENT_ALLOWED,
+  ALLOW_DURING_SETUP,
+  type AuthedRequest,
+  IS_PUBLIC,
+  ROLES_KEY,
+} from '../common/decorators';
 import { SESSION_COOKIE, SessionService } from './session.service';
 
 /** Token z nagłówka Authorization: Bearer … albo null. */
@@ -56,6 +62,12 @@ export class AuthGuard implements CanActivate {
     if (!r) throw new UnauthorizedException('Sesja wygasła, zaloguj się ponownie');
     req.user = r.user;
     req.actor = r.user;
+    if (r.user.setup && !this.reflector.getAllAndOverride<boolean>(ALLOW_DURING_SETUP, targets))
+      throw new ForbiddenException(
+        r.user.setup === 'password'
+          ? 'Najpierw ustaw własne hasło w miejsce tymczasowego'
+          : 'Najpierw włącz weryfikację dwuetapową (TOTP)',
+      );
     if (r.renewed) {
       ctx
         .switchToHttp()

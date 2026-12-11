@@ -1,18 +1,32 @@
 'use client';
 
-import { type InvitationDto, ROLE_LABELS, ROLES, type Role, type UserDto } from '@ap/shared';
+import {
+  type CreatedUserDto,
+  type InvitationDto,
+  ROLE_LABELS,
+  ROLES,
+  type Role,
+  type UserDto,
+} from '@ap/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
+import { useCreateIntent } from '@/components/create-menu';
+import { Icons } from '@/components/icons';
+import { Picker } from '@/components/picker';
 import {
   Alert,
   Avatar,
   Button,
+  Callout,
+  ConfirmDialog,
+  CopyButton,
+  DialogSection,
   Field,
   Input,
   Lozenge,
   Modal,
   PageHeader,
-  Select,
+  RadioCards,
   Spinner,
 } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
@@ -38,6 +52,26 @@ function useToast() {
   return { msg, show };
 }
 
+const ROLE_INFO: Record<Role, { description: string; can: string[] }> = {
+  viewer: {
+    description: 'Przegląda projekty, zadania i notatki. Nic nie zmienia.',
+    can: ['Czytanie wszystkiego, co widzi zespół', 'Powiadomienia i wyszukiwanie'],
+  },
+  member: {
+    description: 'Pracuje w projektach: tworzy i zmienia zadania, notatki i komentarze.',
+    can: [
+      'Wszystko, co Viewer',
+      'Tworzenie projektów, zadań i notatek',
+      'Akceptacja propozycji agentów jako lider',
+    ],
+  },
+  admin: {
+    description: 'Pełny dostęp, także do użytkowników, agentów i kluczy API.',
+    can: ['Wszystko, co Member', 'Zapraszanie i blokowanie osób', 'Agenci, klucze API i webhooki'],
+  },
+};
+const INVITE_HOURS = 72;
+
 function InviteDialog({
   open,
   onOpenChange,
@@ -50,6 +84,12 @@ function InviteDialog({
   const qc = useQueryClient();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('member');
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api<UserDto[]>('/users'), enabled: open });
+  const invitations = useQuery({
+    queryKey: ['invitations'],
+    queryFn: () => api<InvitationDto[]>('/invitations'),
+    enabled: open,
+  });
   const m = useMutation({
     mutationFn: () => api<InvitationDto>('/invitations', { body: { email, role } }),
     onSuccess: (inv) => {
@@ -61,6 +101,12 @@ function InviteDialog({
     },
   });
   const err = m.error instanceof ApiError ? m.error : null;
+  const norm = email.trim().toLowerCase();
+  const existing = norm ? users.data?.find((u) => u.email.toLowerCase() === norm) : undefined;
+  const pending = norm
+    ? invitations.data?.find((i) => i.status === 'pending' && i.email.toLowerCase() === norm)
+    : undefined;
+  const expires = new Date(Date.now() + INVITE_HOURS * 3_600_000);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     m.mutate();
@@ -72,55 +118,254 @@ function InviteDialog({
         if (!o) m.reset();
         onOpenChange(o);
       }}
+      size="lg"
+      icon={Icons.mail}
       title="Zaproś użytkownika"
+      description="Osoba dostanie e-mail z linkiem. Po ustawieniu hasła konto będzie od razu aktywne z wybraną rolą."
+      footerNote={`Link ważny ${INVITE_HOURS} h, do ${fmt.format(expires)}`}
       footer={
         <>
           <Button variant="subtle" onClick={() => onOpenChange(false)}>
             Anuluj
           </Button>
-          <Button variant="primary" type="submit" form="invite-form" busy={m.isPending}>
-            Wyślij zaproszenie
+          <Button variant="primary" type="submit" form="invite-form" busy={m.isPending} disabled={!!existing}>
+            {Icons.mail} {pending ? 'Wyślij nowe zaproszenie' : 'Wyślij zaproszenie'}
           </Button>
         </>
       }
     >
       <form id="invite-form" onSubmit={submit} noValidate>
         {err && !Object.keys(err.fieldErrors).length ? <Alert>{err.message}</Alert> : null}
-        <Field label="E-mail *" error={err?.fieldErrors.email}>
-          {(id, d) => (
-            <Input
-              id={id}
-              type="email"
-              autoComplete="off"
-              required
-              autoFocus
-              placeholder="imie@firma.pl"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              aria-invalid={!!err?.fieldErrors.email}
-              aria-describedby={d}
-            />
-          )}
-        </Field>
-        <Field label="Rola" hint="Admin zarządza użytkownikami i agentami. Viewer tylko przegląda.">
-          {(id, d) => (
-            <Select
-              id={id}
-              value={role}
-              onChange={(e) => setRole(e.target.value as Role)}
-              aria-describedby={d}
-            >
-              {ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {ROLE_LABELS[r]}
-                </option>
+        <DialogSection title="Kogo zapraszasz">
+          <Field label="E-mail *" error={err?.fieldErrors.email}>
+            {(id, d) => (
+              <Input
+                id={id}
+                type="email"
+                autoComplete="off"
+                required
+                autoFocus
+                placeholder="imie@firma.pl"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                aria-invalid={!!err?.fieldErrors.email}
+                aria-describedby={d}
+              />
+            )}
+          </Field>
+          {existing ? (
+            <Callout tone="amber" title={`${existing.name} ma już konto`}>
+              Rola: {ROLE_LABELS[existing.role]}
+              {existing.status === 'disabled' ? ', konto zablokowane' : ''}. Zmień ją w tabeli użytkowników
+              zamiast wysyłać zaproszenie.
+            </Callout>
+          ) : pending ? (
+            <Callout tone="blue" title="Na ten adres czeka już zaproszenie">
+              Wysłane {ago(pending.createdAt)} z rolą {ROLE_LABELS[pending.role]}. Nowe zaproszenie unieważni
+              poprzedni link.
+            </Callout>
+          ) : null}
+        </DialogSection>
+        <DialogSection title="Rola" description="Rolę możesz później zmienić w tabeli użytkowników.">
+          <RadioCards
+            legend="Rola"
+            hideLegend
+            columns={3}
+            value={role}
+            onChange={setRole}
+            options={ROLES.map((r) => ({
+              value: r,
+              label: ROLE_LABELS[r],
+              badge: r === 'member' ? <Lozenge tone="blue">Zalecana</Lozenge> : null,
+              description: ROLE_INFO[r].description,
+            }))}
+          />
+          <div className="rounded-lg border border-line bg-side px-3.5 py-3">
+            <p className="mb-1.5 text-xs font-semibold text-sub">Rola {ROLE_LABELS[role]} może:</p>
+            <ul className="grid gap-1 text-[13px]">
+              {ROLE_INFO[role].can.map((c) => (
+                <li key={c} className="flex items-start gap-2">
+                  <span className="mt-0.5 text-green">{Icons.check}</span>
+                  {c}
+                </li>
               ))}
-            </Select>
-          )}
-        </Field>
-        <p className="text-[13px] text-sub">Link w wiadomości jest ważny 72 godziny.</p>
+            </ul>
+          </div>
+        </DialogSection>
       </form>
     </Modal>
+  );
+}
+
+/** Konto bez zaproszenia: administrator przekazuje hasło tymczasowe; przy logowaniu użytkownik ustawi własne i TOTP. */
+function CreateUserDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const qc = useQueryClient();
+  const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
+  const [role, setRole] = useState<Role>('member');
+  const [created, setCreated] = useState<CreatedUserDto | null>(null);
+  const m = useMutation({
+    mutationFn: () => api<CreatedUserDto>('/users', { body: { email, name, role } }),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ['users'] });
+      qc.invalidateQueries({ queryKey: ['invitations'] });
+      setCreated(r);
+    },
+  });
+  const err = m.error instanceof ApiError ? m.error : null;
+  const close = () => {
+    onOpenChange(false);
+    // Hasło znika z pamięci po zamknięciu okna.
+    window.setTimeout(() => {
+      setCreated(null);
+      setEmail('');
+      setName('');
+      setRole('member');
+      m.reset();
+    }, 200);
+  };
+  const login = typeof window === 'undefined' ? '/login' : `${window.location.origin}/login`;
+  const message = created
+    ? `Konto w Agents Project\nAdres: ${login}\nE-mail: ${created.user.email}\nHasło tymczasowe: ${created.password}\n\nPrzy pierwszym logowaniu ustawisz własne hasło i włączysz weryfikację dwuetapową (aplikacja uwierzytelniająca w telefonie).`
+    : '';
+  return (
+    <Modal
+      open={open}
+      onOpenChange={(o) => (o ? onOpenChange(true) : close())}
+      size="lg"
+      icon={Icons.users}
+      tone={created ? 'green' : 'blue'}
+      title={created ? `Konto utworzone: ${created.user.name}` : 'Utwórz konto'}
+      description={
+        created
+          ? 'Przekaż hasło tymczasowe osobiście lub bezpiecznym kanałem. Nie pokażemy go ponownie.'
+          : 'Bez e-maila z zaproszeniem. Dostaniesz losowe hasło tymczasowe do przekazania tej osobie.'
+      }
+      footerNote={
+        created ? 'Hasło zniknie po zamknięciu okna' : 'Przy pierwszym logowaniu: własne hasło i TOTP'
+      }
+      footer={
+        created ? (
+          <Button variant="primary" onClick={close}>
+            Gotowe
+          </Button>
+        ) : (
+          <>
+            <Button variant="subtle" onClick={close}>
+              Anuluj
+            </Button>
+            <Button variant="primary" type="submit" form="create-user-form" busy={m.isPending}>
+              Utwórz konto
+            </Button>
+          </>
+        )
+      }
+    >
+      {created ? (
+        <div>
+          <DialogSection title="Hasło tymczasowe">
+            <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-side px-3.5 py-3">
+              <code className="min-w-0 flex-1 font-mono text-lg tracking-wide select-all">
+                {created.password}
+              </code>
+              <CopyButton text={created.password} label="Kopiuj hasło" />
+            </div>
+            <ul className="grid gap-1.5 text-[13px]">
+              <li className="flex items-start gap-2">
+                <span className="mt-0.5 text-green">{Icons.check}</span>
+                {created.user.email} loguje się tym hasłem na stronie logowania.
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="mt-0.5 text-green">{Icons.check}</span>
+                Najpierw ustawia własne hasło, potem łączy aplikację uwierzytelniającą i zapisuje kody
+                zapasowe.
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="mt-0.5 text-green">{Icons.check}</span>
+                Do tego czasu konto nie ma dostępu do projektów, zadań ani notatek.
+              </li>
+            </ul>
+          </DialogSection>
+          <DialogSection
+            title="Wiadomość do przekazania"
+            description="Gotowy tekst z adresem, e-mailem i hasłem."
+          >
+            <pre className="mb-3 rounded-lg bg-soft p-3 text-[13px] whitespace-pre-wrap">{message}</pre>
+            <CopyButton text={message} label="Kopiuj wiadomość" />
+          </DialogSection>
+        </div>
+      ) : (
+        <form
+          id="create-user-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            m.mutate();
+          }}
+          noValidate
+        >
+          {err && !Object.keys(err.fieldErrors).length ? <Alert>{err.message}</Alert> : null}
+          <DialogSection title="Osoba">
+            <div className="grid gap-x-4 sm:grid-cols-2">
+              <Field label="Imię i nazwisko *" error={err?.fieldErrors.name}>
+                {(id, d) => (
+                  <Input
+                    id={id}
+                    autoComplete="off"
+                    required
+                    autoFocus
+                    placeholder="Anna Nowak"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    aria-invalid={!!err?.fieldErrors.name}
+                    aria-describedby={d}
+                  />
+                )}
+              </Field>
+              <Field label="E-mail *" error={err?.fieldErrors.email}>
+                {(id, d) => (
+                  <Input
+                    id={id}
+                    type="email"
+                    autoComplete="off"
+                    required
+                    placeholder="imie@firma.pl"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    aria-invalid={!!err?.fieldErrors.email}
+                    aria-describedby={d}
+                  />
+                )}
+              </Field>
+            </div>
+          </DialogSection>
+          <DialogSection title="Rola" description="Rolę możesz później zmienić w tabeli użytkowników.">
+            <RadioCards
+              legend="Rola"
+              hideLegend
+              columns={3}
+              value={role}
+              onChange={setRole}
+              options={ROLES.map((r) => ({
+                value: r,
+                label: ROLE_LABELS[r],
+                badge: r === 'member' ? <Lozenge tone="blue">Zalecana</Lozenge> : null,
+                description: ROLE_INFO[r].description,
+              }))}
+            />
+          </DialogSection>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
+/** Stan weryfikacji dwuetapowej w tabeli użytkowników. */
+function TwoFactor({ u }: { u: UserDto }) {
+  if (u.mustChangePassword) return <Lozenge tone="amber">Hasło tymczasowe</Lozenge>;
+  return u.totpEnabled ? (
+    <Lozenge tone="green">Włączona</Lozenge>
+  ) : (
+    <Lozenge tone="amber">Do konfiguracji</Lozenge>
   );
 }
 
@@ -128,6 +373,18 @@ export function UsersAdmin({ meId }: { meId: string }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [resetFor, setResetFor] = useState<UserDto | null>(null);
+  useCreateIntent('invite', () => setInviteOpen(true));
+  useCreateIntent('user', () => setCreateOpen(true));
+  const resetTotp = useMutation({
+    mutationFn: (id: string) => api<void>(`/users/${id}/reset-totp`, { method: 'POST' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['users'] });
+      toast.show(`Zresetowano weryfikację dwuetapową: ${resetFor?.name ?? ''}`);
+      setResetFor(null);
+    },
+  });
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<UserDto[]>('/users') });
   const invitations = useQuery({
     queryKey: ['invitations'],
@@ -165,9 +422,12 @@ export function UsersAdmin({ meId }: { meId: string }) {
         crumb="Administracja"
         title="Użytkownicy"
         actions={
-          <Button variant="primary" onClick={() => setInviteOpen(true)}>
-            Zaproś użytkownika
-          </Button>
+          <>
+            <Button onClick={() => setCreateOpen(true)}>Utwórz konto</Button>
+            <Button variant="primary" onClick={() => setInviteOpen(true)}>
+              Zaproś użytkownika
+            </Button>
+          </>
         }
       />
       {toast.msg ? <Alert tone={toast.msg.tone}>{toast.msg.text}</Alert> : null}
@@ -180,6 +440,7 @@ export function UsersAdmin({ meId }: { meId: string }) {
               <th className={th}>Osoba</th>
               <th className={th}>Rola</th>
               <th className={th}>Status</th>
+              <th className={th}>Weryfikacja 2FA</th>
               <th className={th}>Ostatnie logowanie</th>
               <th className={th}>
                 <span className="sr-only">Akcje</span>
@@ -189,7 +450,7 @@ export function UsersAdmin({ meId }: { meId: string }) {
           <tbody>
             {users.isPending ? (
               <tr>
-                <td className={`${td} py-8 text-center text-sub`} colSpan={5}>
+                <td className={`${td} py-8 text-center text-sub`} colSpan={6}>
                   <Spinner /> Ładowanie…
                 </td>
               </tr>
@@ -209,19 +470,15 @@ export function UsersAdmin({ meId }: { meId: string }) {
                   </div>
                 </td>
                 <td className={td}>
-                  <select
+                  <Picker
+                    variant="inline"
                     aria-label={`Rola: ${u.name}`}
-                    className="h-8 cursor-pointer rounded-[3px] bg-soft px-2 hover:bg-hover"
+                    className="w-auto bg-soft px-2"
                     value={u.role}
                     disabled={update.isPending}
-                    onChange={(e) => update.mutate({ id: u.id, role: e.target.value as Role })}
-                  >
-                    {ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {ROLE_LABELS[r]}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(role: Role) => update.mutate({ id: u.id, role })}
+                    options={ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
+                  />
                 </td>
                 <td className={td}>
                   {u.status === 'active' ? (
@@ -230,13 +487,21 @@ export function UsersAdmin({ meId }: { meId: string }) {
                     <Lozenge tone="red">Zablokowany</Lozenge>
                   )}
                 </td>
+                <td className={td}>
+                  <TwoFactor u={u} />
+                </td>
                 <td
                   className={`${td} whitespace-nowrap`}
                   title={u.lastLoginAt ? fmt.format(new Date(u.lastLoginAt)) : undefined}
                 >
                   {ago(u.lastLoginAt)}
                 </td>
-                <td className={`${td} text-right`}>
+                <td className={`${td} text-right whitespace-nowrap`}>
+                  {u.id !== meId && u.totpEnabled ? (
+                    <Button variant="subtle" onClick={() => setResetFor(u)}>
+                      Resetuj 2FA
+                    </Button>
+                  ) : null}
                   {u.id !== meId ? (
                     <Button
                       variant="subtle"
@@ -315,6 +580,31 @@ export function UsersAdmin({ meId }: { meId: string }) {
         onOpenChange={setInviteOpen}
         onDone={(e) => toast.show(`Zaproszenie wysłane do ${e}`)}
       />
+      <CreateUserDialog open={createOpen} onOpenChange={setCreateOpen} />
+      <ConfirmDialog
+        open={!!resetFor}
+        onOpenChange={(o) => {
+          if (!o) {
+            setResetFor(null);
+            resetTotp.reset();
+          }
+        }}
+        icon={Icons.lock}
+        tone="amber"
+        title={`Zresetować weryfikację dwuetapową: ${resetFor?.name ?? ''}?`}
+        description="Na przykład po zgubieniu telefonu i kodów zapasowych."
+        confirmLabel="Resetuj 2FA"
+        busy={resetTotp.isPending}
+        error={resetTotp.error?.message}
+        onConfirm={() => resetFor && resetTotp.mutate(resetFor.id)}
+      >
+        <ul className="grid gap-1.5 text-[13px]">
+          <li>• Sekret aplikacji i kody zapasowe przestaną działać.</li>
+          <li>• Wszystkie sesje tej osoby zostaną zakończone.</li>
+          <li>• Po zalogowaniu hasłem połączy aplikację od nowa, zanim zobaczy dane.</li>
+          <li>• Upewnij się, że prośba naprawdę pochodzi od tej osoby.</li>
+        </ul>
+      </ConfirmDialog>
     </>
   );
 }

@@ -6,14 +6,17 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Board } from '@/components/board';
 import { HistoryButton } from '@/components/history';
+import { Picker } from '@/components/picker';
 import { Alert, Button, EmptyState, FilterInput, Input, Lozenge, Spinner } from '@/components/ui';
 import {
   Attachments,
   ago,
+  emptyPersonOption,
   MdField,
   Person,
   PersonAvatar,
   PrincipalSelect,
+  principalOptions,
   SectionLabel,
   useCanDelete,
   useCanWrite,
@@ -60,21 +63,21 @@ function BoardTab({ p }: { p: ProjectDto }) {
           onChange={(e) => setQ(e.target.value)}
           aria-label="Filtruj tablicę"
         />
-        <select
+        <Picker
+          variant="filter"
           aria-label="Osoba"
+          prefix="Osoba"
+          searchable
+          searchPlaceholder="Szukaj osoby lub agenta…"
           value={who}
-          onChange={(e) => setWho(e.target.value)}
-          className="h-8 rounded-[3px] border border-line bg-bg px-2"
-        >
-          <option value="">Wszyscy</option>
-          <option value="me">Moje zadania</option>
-          <option value="none">Nieprzypisane</option>
-          {p.members.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </select>
+          onChange={setWho}
+          options={[
+            { value: '', label: 'Wszyscy' },
+            { value: 'me', label: 'Moje zadania' },
+            { ...emptyPersonOption('Nieprzypisane'), value: 'none' },
+            ...principalOptions(p.members),
+          ]}
+        />
         {q || who ? (
           <Button
             variant="subtle"
@@ -220,7 +223,7 @@ function SettingsTab({ p }: { p: ProjectDto }) {
           label="Lider projektu"
           emptyLabel="Bez lidera"
           onChange={(leadId) => update.mutate({ leadId })}
-          className="h-10 w-full rounded-[3px] border-2 border-line bg-bg px-2"
+          variant="field"
         />
         <SectionLabel>Członkowie ({p.members.length})</SectionLabel>
         <ul className="space-y-1">

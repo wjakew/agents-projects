@@ -46,7 +46,8 @@ describe('logowanie i sesje', () => {
   });
 
   it('loguje, ustawia bezpieczne ciasteczko, zwraca /me, wylogowuje', async () => {
-    await t.createUser('anna@firma.pl', PW);
+    // Bez TOTP: logowanie od razu daje sesję (w trybie konfiguracji konta, /me i wylogowanie działają).
+    await t.createUser('anna@firma.pl', PW, 'admin', 'Anna Nowak', { totp: false });
     const res = await t
       .http()
       .post('/api/v1/auth/login')

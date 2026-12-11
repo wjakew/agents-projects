@@ -29,6 +29,7 @@ import { DocsController } from './docs/docs.controller';
 import { InvitationsModule } from './invitations/invitations.module';
 import { MailService } from './mail/mail.service';
 import { McpModule } from './mcp/mcp.module';
+import { OnboardingModule } from './onboarding/onboarding';
 import { RealtimeModule } from './realtime/realtime.module';
 import { RedisModule } from './redis/redis.module';
 import { RedisService } from './redis/redis.service';
@@ -88,6 +89,7 @@ class CommonModule {}
     AgentsModule,
     UsersModule,
     InvitationsModule,
+    OnboardingModule,
     WorkModule,
     McpModule,
     CollabModule,

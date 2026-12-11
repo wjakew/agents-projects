@@ -6,17 +6,23 @@ import { createDb, principals, users } from '@ap/db';
 import { avatarColorFor, type Role } from '@ap/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { inject } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { hashPassword } from '../src/auth/password';
+import { encryptTotpSecret, timeStep, totpAt } from '../src/auth/totp';
+import { loadConfig } from '../src/config';
 import { type MailMessage, MailService } from '../src/mail/mail.service';
 import { RedisService } from '../src/redis/redis.service';
 import { configureApp } from '../src/setup';
 import { WorkerService } from '../src/worker/worker.service';
 
 export const WEB = 'http://localhost:3000';
+/** Wspólny sekret TOTP kont testowych (createUser z domyślnym totp: true). */
+export const TEST_TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+/** Aktualny kod dla sekretu (domyślnie testowego). */
+export const totpNow = (secret = TEST_TOTP_SECRET, offset = 0) => totpAt(secret, timeStep() + offset);
 
 export class FakeMail {
   sent: MailMessage[] = [];
@@ -73,28 +79,58 @@ export async function startApp(env: Record<string, string> = {}) {
       const keys = [
         ...(await redis.client.keys(`${redis.prefix}:rl:*`)),
         ...(await redis.client.keys(`${redis.prefix}:login-fail:*`)),
+        ...(await redis.client.keys(`${redis.prefix}:mfa:*`)),
+        ...(await redis.client.keys(`${redis.prefix}:totp-setup:*`)),
       ];
       if (keys.length) await redis.client.del(...keys);
       await db.execute(
-        sql`TRUNCATE principals, users, sessions, invitations, password_resets, events, counters, projects, project_members, tasks, notes, attachments, agents, agent_projects, api_keys, idempotency_keys, dispatch_state, webhooks, webhook_deliveries, api_usage, api_errors, labels, task_labels, comments, notifications, saved_filters, revisions, change_requests RESTART IDENTITY CASCADE`,
+        sql`TRUNCATE principals, users, recovery_codes, sessions, invitations, password_resets, events, counters, projects, project_members, tasks, notes, attachments, agents, agent_projects, api_keys, idempotency_keys, dispatch_state, webhooks, webhook_deliveries, api_usage, api_errors, labels, task_labels, comments, notifications, saved_filters, revisions, change_requests RESTART IDENTITY CASCADE`,
       );
       if (workerOn) await worker.start();
     },
-    async createUser(email: string, password: string, role: Role = 'admin', name = 'Anna Nowak') {
+    /** Konto testowe; domyślnie z włączonym TOTP (TEST_TOTP_SECRET), żeby sesja nie była w trybie konfiguracji. */
+    async createUser(
+      email: string,
+      password: string,
+      role: Role = 'admin',
+      name = 'Anna Nowak',
+      opts: { totp?: boolean; mustChangePassword?: boolean } = {},
+    ) {
       const [p] = await db
         .insert(principals)
         .values({ kind: 'user', displayName: name, avatarColor: avatarColorFor(email) })
         .returning();
-      await db.insert(users).values({ id: p!.id, email, passwordHash: await hashPassword(password), role });
+      const totp = opts.totp ?? true;
+      await db.insert(users).values({
+        id: p!.id,
+        email,
+        passwordHash: await hashPassword(password),
+        role,
+        mustChangePassword: opts.mustChangePassword ?? false,
+        ...(totp
+          ? {
+              totpSecretEnc: encryptTotpSecret(loadConfig().API_KEY_PEPPER, TEST_TOTP_SECRET),
+              totpEnabledAt: new Date(),
+            }
+          : {}),
+      });
       return p!.id;
     },
-    /** Loguje i zwraca ciasteczko sesji. */
+    /** Loguje (z drugim krokiem TOTP, jeśli konto go ma) i zwraca ciasteczko sesji. */
     async login(email: string, password: string): Promise<string> {
       const res = await request(app.getHttpServer())
         .post('/api/v1/auth/login')
         .send({ email, password })
         .expect(200);
-      return sessionCookie(res.headers['set-cookie']);
+      if (res.body.status !== 'totp_required') return sessionCookie(res.headers['set-cookie']);
+      // Kilka logowań w tym samym oknie 30 s: kasujemy ostatni krok, inaczej ochrona przed powtórką odrzuci kod.
+      await db.update(users).set({ totpLastStep: null }).where(eq(users.email, email));
+      const res2 = await request(app.getHttpServer())
+        .post('/api/v1/auth/login/totp')
+        .set('Cookie', mfaCookie(res.headers['set-cookie']))
+        .send({ code: totpNow() })
+        .expect(200);
+      return sessionCookie(res2.headers['set-cookie']);
     },
     async close() {
       await app.close();
@@ -107,6 +143,13 @@ export function sessionCookie(setCookie: string | string[] | undefined): string 
   const list = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
   const c = list.find((x) => x.startsWith('ap_session='));
   if (!c) throw new Error('Brak ciasteczka sesji');
+  return c.split(';')[0]!;
+}
+
+export function mfaCookie(setCookie: string | string[] | undefined): string {
+  const list = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
+  const c = list.find((x) => x.startsWith('ap_mfa='));
+  if (!c) throw new Error('Brak ciasteczka drugiego kroku logowania');
   return c.split(';')[0]!;
 }
 

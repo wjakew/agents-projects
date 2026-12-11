@@ -1,4 +1,4 @@
-import type { AgentMode, AgentPermissions, AgentScopeMode, Role } from '@ap/shared';
+import type { AccountSetup, AgentMode, AgentPermissions, AgentScopeMode, Role } from '@ap/shared';
 import { createParamDecorator, type ExecutionContext, ForbiddenException, SetMetadata } from '@nestjs/common';
 import type { Request } from 'express';
 
@@ -11,6 +11,8 @@ export interface AuthUser {
   role: Role;
   avatarColor: string;
   sessionId: string;
+  /** Wymagany krok konfiguracji konta (hasło tymczasowe, TOTP); do tego czasu działa tylko część endpointów. */
+  setup: AccountSetup | null;
 }
 
 /** Zakres obiektów agenta, rozwinięty do sprawdzania uprawnień. */
@@ -44,6 +46,10 @@ export type AuthedRequest = Request & { user?: AuthUser; actor?: Actor };
 export const IS_PUBLIC = 'isPublic';
 /** Endpoint dostępny bez sesji. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
+
+export const ALLOW_DURING_SETUP = 'allowDuringSetup';
+/** Endpoint dostępny także przed dokończeniem konfiguracji konta (zmiana hasła tymczasowego, włączenie TOTP). */
+export const AllowDuringSetup = () => SetMetadata(ALLOW_DURING_SETUP, true);
 
 export const ROLES_KEY = 'roles';
 /** Endpoint tylko dla wskazanych ról ludzi. Agentów zawsze odrzuca. */

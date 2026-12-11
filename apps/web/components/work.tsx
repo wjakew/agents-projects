@@ -16,6 +16,7 @@ import { createContext, type ReactNode, useContext, useEffect, useRef, useState 
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { invalidateWork, uploadFile, useDelete, usePrincipals } from '@/lib/queries';
+import { Picker, type PickerOption } from './picker';
 import { Avatar, Button, cx, Lozenge, Spinner } from './ui';
 
 // ---------- Kontekst zalogowanego ----------
@@ -74,11 +75,16 @@ export function StatusLozenge({ status }: { status: TaskStatus }) {
   return <Lozenge tone={STATUS_TONE[status]}>{TASK_STATUS_LABELS[status]}</Lozenge>;
 }
 const STATUS_SELECT = {
-  todo: 'bg-soft text-sub',
-  in_progress: 'bg-bluebg text-blue',
-  in_review: 'bg-amberbg text-amber',
-  done: 'bg-greenbg text-green',
+  todo: 'bg-soft text-sub hover:bg-hover',
+  in_progress: 'bg-bluebg text-blue hover:brightness-95',
+  in_review: 'bg-amberbg text-amber hover:brightness-95',
+  done: 'bg-greenbg text-green hover:brightness-95',
 };
+const STATUS_OPTIONS: PickerOption<TaskStatus>[] = TASK_STATUSES.map((s) => ({
+  value: s,
+  label: TASK_STATUS_LABELS[s],
+  render: <StatusLozenge status={s} />,
+}));
 export function StatusSelect({
   value,
   onChange,
@@ -89,22 +95,15 @@ export function StatusSelect({
   disabled?: boolean;
 }) {
   return (
-    <select
+    <Picker
       aria-label="Status"
+      variant="inline"
       value={value}
       disabled={disabled}
-      onChange={(e) => onChange(e.target.value as TaskStatus)}
-      className={cx(
-        'h-8 cursor-pointer rounded-[3px] px-2 text-xs font-bold uppercase disabled:cursor-default',
-        STATUS_SELECT[value],
-      )}
-    >
-      {TASK_STATUSES.map((s) => (
-        <option key={s} value={s}>
-          {TASK_STATUS_LABELS[s]}
-        </option>
-      ))}
-    </select>
+      onChange={onChange}
+      options={STATUS_OPTIONS}
+      className={cx('w-auto px-2.5 text-xs font-bold uppercase', STATUS_SELECT[value])}
+    />
   );
 }
 
@@ -125,8 +124,6 @@ export function PriorityIcon({ p }: { p: TaskPriority }) {
   );
 }
 
-const inline =
-  'h-8 w-full cursor-pointer rounded-[3px] bg-transparent px-1.5 hover:bg-hover disabled:cursor-default disabled:hover:bg-transparent';
 export function PrioritySelect({
   value,
   onChange,
@@ -137,21 +134,55 @@ export function PrioritySelect({
   disabled?: boolean;
 }) {
   return (
-    <select
+    <Picker
       aria-label="Priorytet"
-      className={inline}
+      variant="inline"
       value={value}
       disabled={disabled}
-      onChange={(e) => onChange(e.target.value as TaskPriority)}
-    >
-      {TASK_PRIORITIES.map((p) => (
-        <option key={p} value={p}>
-          {PRIORITY_LABELS[p]}
-        </option>
-      ))}
-    </select>
+      onChange={onChange}
+      options={TASK_PRIORITIES.map((p) => ({
+        value: p,
+        label: PRIORITY_LABELS[p],
+        icon: <PriorityIcon p={p} />,
+      }))}
+    />
   );
 }
+
+/** Opcje projektów: klucz w znaczku, potem nazwa; szukanie po obu. */
+export function projectOptions(projects: { key: string; name: string }[] | undefined): PickerOption[] {
+  return (projects ?? []).map((p) => ({
+    value: p.key,
+    label: p.name,
+    keywords: p.key,
+    icon: (
+      <span className="shrink-0 rounded-[3px] bg-soft px-1 font-mono text-[11px] leading-[18px] font-semibold text-sub">
+        {p.key}
+      </span>
+    ),
+  }));
+}
+
+/** Opcje osób i agentów z awatarami, do każdego wyboru osoby w aplikacji. */
+export function principalOptions(
+  people: PrincipalRef[] | undefined,
+  { kind }: { kind?: 'user' | 'agent' } = {},
+): PickerOption[] {
+  return (people ?? [])
+    .filter((p) => !kind || p.kind === kind)
+    .map((p) => ({
+      value: p.id,
+      label: p.name,
+      icon: <PersonAvatar p={p} size={20} />,
+      hint: p.kind === 'agent' ? <Lozenge tone="agent">Agent</Lozenge> : undefined,
+    }));
+}
+/** Pusta opcja („Nieprzypisane”, „Brak”) z przerywanym kółkiem zamiast awatara. */
+export const emptyPersonOption = (label: string): PickerOption => ({
+  value: '',
+  label,
+  icon: <PersonAvatar p={null} size={20} />,
+});
 
 export function PrincipalSelect({
   value,
@@ -159,32 +190,36 @@ export function PrincipalSelect({
   disabled,
   label = 'Osoba przypisana',
   emptyLabel = 'Nieprzypisane',
+  variant = 'inline',
+  id,
   className,
+  'aria-describedby': describedBy,
 }: {
   value: string | null;
   onChange: (id: string | null) => void;
   disabled?: boolean;
   label?: string;
   emptyLabel?: string;
+  variant?: 'field' | 'inline' | 'filter';
+  id?: string;
   className?: string;
+  'aria-describedby'?: string;
 }) {
   const people = usePrincipals();
   return (
-    <select
-      aria-label={label}
-      className={className ?? inline}
+    <Picker
+      id={id}
+      aria-label={id ? undefined : label}
+      aria-describedby={describedBy}
+      variant={variant}
+      className={className}
       value={value ?? ''}
       disabled={disabled}
-      onChange={(e) => onChange(e.target.value || null)}
-    >
-      <option value="">{emptyLabel}</option>
-      {people.data?.map((p) => (
-        <option key={p.id} value={p.id}>
-          {p.name}
-          {p.kind === 'agent' ? ' (agent)' : ''}
-        </option>
-      ))}
-    </select>
+      onChange={(v) => onChange(v || null)}
+      searchPlaceholder="Szukaj osoby lub agenta…"
+      searchable
+      options={[emptyPersonOption(emptyLabel), ...principalOptions(people.data)]}
+    />
   );
 }
 

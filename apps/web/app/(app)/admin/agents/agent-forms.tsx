@@ -16,7 +16,10 @@ import {
   KEY_EXPIRY_DAYS,
 } from '@ap/shared';
 import { useEffect, useState } from 'react';
-import { Button, cx, Lozenge, Select } from '@/components/ui';
+import { Icons } from '@/components/icons';
+import { Picker } from '@/components/picker';
+import { Callout, CopyButton, cx, Lozenge, RadioCards } from '@/components/ui';
+import { principalOptions } from '@/components/work';
 import { usePrincipals, useProjects } from '@/lib/queries';
 
 export type ScopeState = {
@@ -29,6 +32,9 @@ export type Expiry = 30 | 90 | 365 | null;
 
 const fmt = new Intl.DateTimeFormat('pl-PL', { dateStyle: 'medium' });
 export const fmtDay = (iso: string | null) => (iso ? fmt.format(new Date(iso)) : 'bezterminowo');
+/** Data wygaśnięcia klucza wydanego teraz. */
+export const expiryLabel = (e: Expiry) =>
+  e === null ? 'bezterminowo' : `do ${fmt.format(new Date(Date.now() + e * 86_400_000))}`;
 
 /** Macierz typ obiektu × akcja. Zapis zaznacza odczyt, odznaczenie odczytu czyści wiersz. */
 export function PermissionMatrix({
@@ -124,29 +130,23 @@ export function ScopeEditor({
   const set = (p: Partial<ScopeState>) => onChange({ ...value, ...p });
   return (
     <fieldset className="mb-4">
-      <legend className="mb-1.5 text-xs font-semibold text-sub">Zakres obiektów</legend>
-      <div className="grid gap-1.5">
-        {MODES.map((m) => (
-          <label key={m.mode} className="flex cursor-pointer items-start gap-2">
-            <input
-              type="radio"
-              name="scope-mode"
-              className="mt-1 accent-[var(--blue)]"
-              checked={value.mode === m.mode}
-              onChange={() => set({ mode: m.mode })}
-            />
-            <span>
-              <span className="font-medium">{m.label}</span>
-              <span className="block text-xs text-sub">{m.hint}</span>
-            </span>
-          </label>
-        ))}
-      </div>
+      <legend className="sr-only">Zakres obiektów</legend>
+      <RadioCards
+        legend="Tryb zakresu"
+        hideLegend
+        columns={3}
+        value={value.mode}
+        onChange={(mode) => set({ mode })}
+        options={MODES.map((m) => ({ value: m.mode, label: m.label, description: m.hint }))}
+      />
       {value.mode === 'projects' ? (
-        <div className="mt-2 max-h-40 overflow-auto rounded-[3px] border border-line p-2">
+        <div className="-mt-2 max-h-44 overflow-auto rounded-lg border border-line p-2">
           {projects.data?.length ? (
             projects.data.map((p) => (
-              <label key={p.key} className="flex cursor-pointer items-center gap-2 py-0.5">
+              <label
+                key={p.key}
+                className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 hover:bg-soft"
+              >
                 <input
                   type="checkbox"
                   className="accent-[var(--blue)]"
@@ -168,22 +168,16 @@ export function ScopeEditor({
         </div>
       ) : null}
       {value.mode === 'lead' ? (
-        <div className="mt-2">
-          <Select
+        <div className="-mt-2">
+          <Picker
             aria-label="Lider projektów"
             aria-invalid={!!error}
+            placeholder="Wybierz osobę…"
+            searchPlaceholder="Szukaj osoby…"
             value={value.leadId ?? ''}
-            onChange={(e) => set({ leadId: e.target.value || null })}
-          >
-            <option value="">Wybierz osobę…</option>
-            {people.data
-              ?.filter((p) => p.kind === 'user')
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-          </Select>
+            onChange={(v) => set({ leadId: v || null })}
+            options={principalOptions(people.data, { kind: 'user' })}
+          />
           {error ? <p className="mt-1 text-xs text-red">{error}</p> : null}
         </div>
       ) : null}
@@ -212,69 +206,111 @@ export function ExpirySelect({
   onChange: (v: Expiry) => void;
 }) {
   return (
-    <Select
+    <Picker
       id={id}
       value={value === null ? 'never' : String(value)}
-      onChange={(e) => onChange(e.target.value === 'never' ? null : (Number(e.target.value) as Expiry))}
-    >
-      {KEY_EXPIRY_DAYS.map((d) => (
-        <option key={d} value={d}>
-          {d} dni
-        </option>
-      ))}
-      <option value="never">Bezterminowo</option>
-    </Select>
+      onChange={(v) => onChange(v === 'never' ? null : (Number(v) as Expiry))}
+      options={[
+        ...KEY_EXPIRY_DAYS.map((d) => ({
+          value: String(d),
+          label: `${d} dni`,
+          hint: expiryLabel(d as Expiry),
+        })),
+        { value: 'never', label: 'Bezterminowo', hint: 'niezalecane' },
+      ]}
+    />
   );
 }
 
-/** Klucz (albo sekret webhooka) pokazany jeden raz, z kopiowaniem i przykładem użycia. */
+/** Klucz (albo sekret webhooka) pokazany jeden raz, z kopiowaniem i przykładami użycia. */
 export function SecretReveal({ secret, kind = 'key' }: { secret: string; kind?: 'key' | 'webhook' }) {
-  const [copied, setCopied] = useState(false);
   const [origin, setOrigin] = useState('');
+  const [tab, setTab] = useState<'mcp' | 'curl'>('mcp');
   useEffect(() => setOrigin(window.location.origin), []);
-  const copy = async () => {
-    await navigator.clipboard.writeText(secret);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2000);
+  const base = origin || 'https://twoja-domena';
+  const snippets = {
+    mcp: JSON.stringify(
+      {
+        mcpServers: {
+          'agents-project': {
+            type: 'http',
+            url: `${base}/api/v1/mcp`,
+            // biome-ignore lint/suspicious/noTemplateCurlyInString: zmienna podstawiana przez klienta MCP, nie przez JS
+            headers: { Authorization: 'Bearer ${AGENTS_PROJECT_KEY}' },
+          },
+        },
+      },
+      null,
+      2,
+    ),
+    curl: `curl -H "Authorization: Bearer $AGENTS_PROJECT_KEY" \\\n  ${base}/api/v1/me`,
   };
   return (
     <div>
-      <div className="mb-3 rounded bg-amberbg px-3 py-2 text-sm">
+      <Callout tone="amber" title={kind === 'key' ? 'Klucz widać tylko teraz' : 'Sekret widać tylko teraz'}>
         {kind === 'key'
-          ? 'Skopiuj klucz teraz. Po zamknięciu okna nie da się go odczytać, w bazie zostaje tylko jego skrót.'
-          : 'Skopiuj sekret teraz i zapisz go w konfiguracji agenta. Po zamknięciu okna nie da się go odczytać.'}
-      </div>
-      <div className="flex items-center gap-2">
-        <code className="min-w-0 flex-1 rounded-[3px] bg-soft px-2 py-2 font-mono text-[13px] break-all select-all">
+          ? 'W bazie zostaje tylko jego skrót. Zapisz go w sekretach agenta (np. jako AGENTS_PROJECT_KEY), nigdy w repozytorium.'
+          : 'Zapisz go w konfiguracji odbiorcy webhooka. Służy do sprawdzania podpisu każdego żądania.'}
+      </Callout>
+      <div className="mb-5 flex items-stretch gap-2 rounded-lg border border-line bg-soft p-1.5 pl-3">
+        <span className="self-center text-sub">{kind === 'key' ? Icons.key : Icons.lock}</span>
+        <code className="min-w-0 flex-1 self-center font-mono text-[13px] break-all select-all">
           {secret}
         </code>
-        <Button variant="primary" onClick={copy}>
-          {copied ? 'Skopiowano' : 'Kopiuj'}
-        </Button>
+        <CopyButton text={secret} variant="primary" />
       </div>
-      {kind === 'webhook' ? (
-        <>
-          <p className="mt-3 mb-1 text-xs font-semibold text-sub">Weryfikacja podpisu u odbiorcy</p>
-          <pre className="overflow-x-auto rounded-[3px] bg-soft px-2 py-2 font-mono text-xs">
-            {`X-AP-Signature: t=<unix>,v1=<hex>\nv1 == HMAC-SHA256(sekret, t + "." + surowe_body)\nodrzuć, gdy |teraz − t| > 5 min`}
-          </pre>
-        </>
-      ) : null}
       {kind === 'key' ? (
         <>
-          <p className="mt-3 mb-1 text-xs font-semibold text-sub">Sprawdzenie klucza</p>
-          <pre className="overflow-x-auto rounded-[3px] bg-soft px-2 py-2 font-mono text-xs">
-            {`curl -H "Authorization: Bearer ${secret.slice(0, 12)}…" \\\n  ${origin}/api/v1/me`}
+          <div className="mb-2 flex items-center gap-1" role="tablist" aria-label="Przykład użycia">
+            {(
+              [
+                ['mcp', 'Klient MCP'],
+                ['curl', 'REST (curl)'],
+              ] as const
+            ).map(([t, l]) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={tab === t}
+                onClick={() => setTab(t)}
+                className={cx(
+                  'cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium',
+                  tab === t ? 'bg-bluebg text-blue' : 'text-sub hover:bg-hover',
+                )}
+              >
+                {l}
+              </button>
+            ))}
+            <span className="flex-1" />
+            <CopyButton text={snippets[tab]} variant="subtle" label="Kopiuj przykład" />
+          </div>
+          <pre
+            role="tabpanel"
+            className="max-h-56 overflow-auto rounded-lg bg-[#172b4d] px-3 py-2.5 font-mono text-xs leading-relaxed text-[#e6edf6]"
+          >
+            {snippets[tab]}
           </pre>
           <p className="mt-2 text-[13px] text-sub">
-            Pełny opis endpointów:{' '}
+            {tab === 'mcp'
+              ? 'Wklej do konfiguracji klienta MCP agenta (format mcpServers). Klucz podaj w zmiennej środowiskowej.'
+              : 'Odpowiedź z danymi agenta i jego uprawnieniami oznacza, że klucz działa.'}{' '}
             <a className="text-blue hover:underline" href="/api/v1/docs" target="_blank" rel="noreferrer">
-              dokumentacja API
+              Dokumentacja API
             </a>
-            .
           </p>
         </>
-      ) : null}
+      ) : (
+        <>
+          <p className="mb-1.5 text-xs font-semibold text-sub">Weryfikacja podpisu u odbiorcy</p>
+          <pre className="overflow-x-auto rounded-lg bg-[#172b4d] px-3 py-2.5 font-mono text-xs leading-relaxed text-[#e6edf6]">
+            {`X-AP-Signature: t=<unix>,v1=<hex>\n\nv1 == HMAC-SHA256(sekret, t + "." + surowe_body)\nodrzuć, gdy |teraz − t| > 5 min`}
+          </pre>
+          <p className="mt-2 text-[13px] text-sub">
+            Odpowiedz kodem 2xx w ciągu 10 s. Nieudane dostarczenia są ponawiane 8 razy przez ok. 24 h.
+          </p>
+        </>
+      )}
     </div>
   );
 }
@@ -294,28 +330,26 @@ export const sectionTitle = cx('mt-8 mb-2 text-base font-semibold');
 /** Tryb zapisu agenta: pełny albo draft (zmiany jako propozycje do akceptacji). */
 export function WriteModeEditor({ value, onChange }: { value: AgentMode; onChange: (m: AgentMode) => void }) {
   return (
-    <fieldset className="mb-4">
-      <legend className="mb-1.5 text-xs font-semibold text-sub">Tryb zapisu</legend>
-      {(
-        [
-          ['full', 'Zmiany wprowadzane od razu, z możliwością cofnięcia w Aktywności.'],
-          ['draft', 'Każdą zmianę agent zgłasza jako propozycję; człowiek ją akceptuje albo odrzuca.'],
-        ] as const
-      ).map(([m, hint]) => (
-        <label key={m} className="mb-1 flex cursor-pointer items-start gap-2">
-          <input
-            type="radio"
-            name="write-mode"
-            className="mt-1 accent-[var(--blue)]"
-            checked={value === m}
-            onChange={() => onChange(m)}
-          />
-          <span>
-            <span className="font-medium">{AGENT_MODE_LABELS[m]}</span>
-            <span className="block text-[13px] text-sub">{hint}</span>
-          </span>
-        </label>
-      ))}
-    </fieldset>
+    <RadioCards
+      legend="Tryb zapisu"
+      hideLegend
+      columns={2}
+      value={value}
+      onChange={onChange}
+      options={[
+        {
+          value: 'full',
+          label: AGENT_MODE_LABELS.full,
+          description: 'Zmiany wchodzą od razu. Każdą można cofnąć w Aktywności.',
+        },
+        {
+          value: 'draft',
+          label: AGENT_MODE_LABELS.draft,
+          badge: <Lozenge tone="agent">Na start</Lozenge>,
+          description:
+            'Agent zgłasza zmiany jako propozycje; akceptuje je właściciel, lider projektu albo admin.',
+        },
+      ]}
+    />
   );
 }

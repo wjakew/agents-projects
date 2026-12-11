@@ -24,6 +24,8 @@
   --viz-1: #257de0;
   --viz-err: #ec4647;
   --on-accent: #ffffff;
+  /* Linie tła ekranów logowania (components/waves.tsx). */
+  --waves: rgba(12, 102, 228, 0.16);
   --lbl-blue: #0055cc;
   --lbl-blue-bg: #e9f2ff;
   --lbl-green: #216e4e;
@@ -62,6 +64,7 @@
   --viz-1: #338ced;
   --viz-err: #eb6263;
   --on-accent: #1d2125;
+  --waves: rgba(87, 157, 255, 0.14);
   --lbl-blue: #85b8ff;
   --lbl-blue-bg: #1c2b41;
   --lbl-green: #7ee2b8;
@@ -99,6 +102,7 @@
     --viz-1: #338ced;
     --viz-err: #eb6263;
     --on-accent: #1d2125;
+    --waves: rgba(87, 157, 255, 0.14);
     --lbl-blue: #85b8ff;
     --lbl-blue-bg: #1c2b41;
     --lbl-green: #7ee2b8;
@@ -243,4 +247,75 @@ body {
 }
 .md input[type="checkbox"] {
   margin-right: 6px;
+}
+
+/* Okna dialogowe: wejście i wyjście (Radix czeka na koniec animacji zamknięcia). */
+@keyframes ap-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ap-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes ap-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes ap-pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes ap-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes ap-sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+.ap-overlay[data-state="open"] {
+  animation: ap-fade-in 0.16s ease-out;
+}
+.ap-overlay[data-state="closed"] {
+  animation: ap-fade-out 0.12s ease-in;
+}
+.ap-dialog[data-state="open"] {
+  animation: ap-sheet-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ap-dialog[data-state="closed"] {
+  animation: ap-sheet-out 0.16s ease-in;
+}
+@media (min-width: 640px) {
+  .ap-dialog[data-state="open"] {
+    animation: ap-pop-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .ap-dialog[data-state="closed"] {
+    animation: ap-pop-out 0.12s ease-in;
+  }
+}
+.ap-palette[data-state="open"] {
+  animation: ap-pop-in 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ap-palette[data-state="closed"] {
+  animation: ap-fade-out 0.1s ease-in;
+}
+
+/* Listy wyboru, kalendarz i menu: krótkie wejście od strony przycisku. */
+.ap-pop {
+  transform-origin: var(--radix-popover-content-transform-origin);
+}
+.ap-pop[data-state="open"] {
+  animation: ap-pop-in 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ap-pop[data-state="closed"] {
+  animation: ap-fade-out 0.08s ease-in;
 }

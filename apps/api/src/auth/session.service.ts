@@ -53,6 +53,8 @@ export class SessionService {
         role: users.role,
         name: principals.displayName,
         avatarColor: principals.avatarColor,
+        mustChangePassword: users.mustChangePassword,
+        totpEnabledAt: users.totpEnabledAt,
       })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
@@ -67,8 +69,10 @@ export class SessionService {
       )
       .limit(1);
     if (!row) return null;
-    const { lastSeenAt, createdAt, ...rest } = row;
-    const user: AuthUser = { kind: 'user', ...rest };
+    const { lastSeenAt, createdAt, mustChangePassword, totpEnabledAt, ...rest } = row;
+    // Kolejność kroków: najpierw własne hasło, potem weryfikacja dwuetapowa (wymagana dla wszystkich).
+    const setup = mustChangePassword ? 'password' : totpEnabledAt ? null : 'totp';
+    const user: AuthUser = { kind: 'user', ...rest, setup };
     if (now.getTime() - lastSeenAt.getTime() < REFRESH_AFTER_MS) return { user };
     // Przedłużenie przy aktywności, ale nie dalej niż bezwzględny limit od zalogowania.
     const renewed = new Date(Math.min(now.getTime() + this.ttlMs(), createdAt.getTime() + this.maxMs()));

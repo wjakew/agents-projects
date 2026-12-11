@@ -1,6 +1,14 @@
 'use client';
 
-import type { TaskDetailDto, TaskPriority, TaskStatus } from '@ap/shared';
+import {
+  PRIORITY_LABELS,
+  TASK_PRIORITIES,
+  TASK_STATUS_LABELS,
+  TASK_STATUSES,
+  type TaskDetailDto,
+  type TaskPriority,
+  type TaskStatus,
+} from '@ap/shared';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -16,8 +24,10 @@ import { ApiError } from '@/lib/api';
 import { useCreateTask, useDelete, useProjects, useTask, useUpdateTask } from '@/lib/queries';
 import { Comments } from './comments';
 import { HistoryButton } from './history';
+import { Icons } from './icons';
 import { LabelsEditor } from './labels';
-import { Alert, Button, Field, Input, Modal, Select, Spinner } from './ui';
+import { DatePicker, Picker } from './picker';
+import { Alert, Button, cx, Field, Input, Kbd, Modal, Spinner } from './ui';
 import {
   Attachments,
   ago,
@@ -25,7 +35,9 @@ import {
   Person,
   PersonAvatar,
   PrincipalSelect,
+  PriorityIcon,
   PrioritySelect,
+  projectOptions,
   SectionLabel,
   StatusLozenge,
   StatusSelect,
@@ -120,23 +132,166 @@ function CreateTaskDialog({ defaults, onClose }: { defaults: CreateDefaults | nu
       },
     );
   };
+  const project = projects.data?.find((p) => p.key === projectKey);
+  const labelList = labels
+    .split(',')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const day = (offset: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const QUICK: [string, number][] = [
+    ['Dziś', 0],
+    ['Jutro', 1],
+    ['Za tydzień', 7],
+  ];
+  const selectCls = 'h-9 text-sm';
   return (
     <Modal
       open={!!defaults}
       onOpenChange={(o) => !o && onClose()}
+      size="xl"
+      icon={Icons.list}
       title="Utwórz zadanie"
+      description={
+        project ? (
+          <>
+            W projekcie <span className="font-medium text-ink">{project.name}</span>. Klucz zadania:{' '}
+            <span className="font-mono">{project.key}-…</span>
+          </>
+        ) : (
+          <>
+            Zadanie bez projektu (klucz <span className="font-mono">T-…</span>). Projekt możesz przypisać
+            później.
+          </>
+        )
+      }
+      aside={
+        <div className="grid gap-0.5">
+          <Field label="Projekt">
+            {(id) => (
+              <Picker
+                id={id}
+                className={selectCls}
+                value={projectKey}
+                onChange={setProjectKey}
+                searchPlaceholder="Szukaj projektu…"
+                options={[
+                  { value: '', label: 'Bez projektu' },
+                  ...projectOptions(projects.data?.filter((p) => p.status === 'active')),
+                ]}
+              />
+            )}
+          </Field>
+          <Field label="Osoba przypisana" hint="Może to być też agent.">
+            {(id, d) => (
+              <PrincipalSelect
+                id={id}
+                aria-describedby={d}
+                variant="field"
+                className={selectCls}
+                value={assigneeId}
+                onChange={setAssigneeId}
+              />
+            )}
+          </Field>
+          <Field label="Status">
+            {(id) => (
+              <Picker
+                id={id}
+                className={selectCls}
+                value={status}
+                onChange={setStatus}
+                options={TASK_STATUSES.map((s) => ({
+                  value: s,
+                  label: TASK_STATUS_LABELS[s],
+                  render: <StatusLozenge status={s} />,
+                }))}
+                renderValue={(o) => (o ? <StatusLozenge status={o.value} /> : null)}
+              />
+            )}
+          </Field>
+          <Field label="Priorytet">
+            {(id) => (
+              <Picker
+                id={id}
+                className={selectCls}
+                value={priority}
+                onChange={setPriority}
+                options={TASK_PRIORITIES.map((p) => ({
+                  value: p,
+                  label: PRIORITY_LABELS[p],
+                  icon: <PriorityIcon p={p} />,
+                }))}
+              />
+            )}
+          </Field>
+          <Field label="Termin" error={err?.fieldErrors.dueDate}>
+            {(id) => (
+              <>
+                <DatePicker id={id} className={selectCls} value={dueDate} onChange={setDueDate} />
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {QUICK.map(([l, o]) => (
+                    <button
+                      key={l}
+                      type="button"
+                      onClick={() => setDueDate(day(o))}
+                      aria-pressed={dueDate === day(o)}
+                      className={cx(
+                        'cursor-pointer rounded-full border px-2 py-0.5 text-xs transition',
+                        dueDate === day(o)
+                          ? 'border-blue bg-bluebg text-blue'
+                          : 'border-line text-sub hover:bg-hover hover:text-ink',
+                      )}
+                    >
+                      {l}
+                    </button>
+                  ))}
+                  {dueDate ? (
+                    <button
+                      type="button"
+                      onClick={() => setDueDate('')}
+                      className="cursor-pointer rounded-full px-2 py-0.5 text-xs text-sub hover:bg-hover"
+                    >
+                      Wyczyść
+                    </button>
+                  ) : null}
+                </div>
+              </>
+            )}
+          </Field>
+        </div>
+      }
+      footerNote={
+        <span className="inline-flex items-center gap-1">
+          <Kbd>⌘/Ctrl</Kbd>
+          <Kbd>↵</Kbd> utworzy zadanie · <Kbd>Esc</Kbd> zamknie bez zapisu
+        </span>
+      }
       footer={
         <>
           <Button variant="subtle" onClick={onClose}>
             Anuluj
           </Button>
           <Button variant="primary" type="submit" form="create-task" busy={create.isPending}>
-            Utwórz
+            Utwórz zadanie
           </Button>
         </>
       }
     >
-      <form id="create-task" onSubmit={submit} noValidate>
+      <form
+        id="create-task"
+        onSubmit={submit}
+        noValidate
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            e.currentTarget.requestSubmit();
+          }
+        }}
+      >
         {err && !Object.keys(err.fieldErrors).length ? <Alert>{err.message}</Alert> : null}
         <Field label="Tytuł *" error={err?.fieldErrors.title}>
           {(id, d) => (
@@ -144,88 +299,55 @@ function CreateTaskDialog({ defaults, onClose }: { defaults: CreateDefaults | nu
               id={id}
               autoFocus
               required
+              placeholder="Co trzeba zrobić?"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               aria-invalid={!!err?.fieldErrors.title}
               aria-describedby={d}
+              className="text-[15px] font-medium"
             />
           )}
         </Field>
-        <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
-          <Field label="Projekt" hint="Zadanie może istnieć bez projektu.">
-            {(id, d) => (
-              <Select
-                id={id}
-                value={projectKey}
-                onChange={(e) => setProjectKey(e.target.value)}
-                aria-describedby={d}
-              >
-                <option value="">Bez projektu</option>
-                {projects.data
-                  ?.filter((p) => p.status === 'active')
-                  .map((p) => (
-                    <option key={p.key} value={p.key}>
-                      {p.key} · {p.name}
-                    </option>
-                  ))}
-              </Select>
-            )}
-          </Field>
-          <Field label="Osoba przypisana">
-            {(id) => (
-              <span id={id}>
-                <PrincipalSelect
-                  value={assigneeId}
-                  onChange={setAssigneeId}
-                  className="h-10 w-full rounded-[3px] border-2 border-line bg-bg px-2 text-base"
-                />
-              </span>
-            )}
-          </Field>
-          <Field label="Status">
-            {(id) => (
-              <Select id={id} value={status} onChange={(e) => setStatus(e.target.value as TaskStatus)}>
-                <option value="todo">Do zrobienia</option>
-                <option value="in_progress">W toku</option>
-                <option value="in_review">Do przeglądu</option>
-                <option value="done">Gotowe</option>
-              </Select>
-            )}
-          </Field>
-          <Field label="Priorytet">
-            {(id) => (
-              <Select id={id} value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)}>
-                <option value="high">Wysoki</option>
-                <option value="medium">Średni</option>
-                <option value="low">Niski</option>
-              </Select>
-            )}
-          </Field>
-          <Field label="Termin" error={err?.fieldErrors.dueDate}>
-            {(id) => (
-              <Input id={id} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-            )}
-          </Field>
-        </div>
         <Field
-          label="Etykiety"
-          hint="Oddziel przecinkami, np. frontend, pilne."
-          error={err?.fieldErrors.labels}
+          label="Opis"
+          hint="Markdown: listy, **pogrubienie**, `kod`, linki. Wspomnij osobę w komentarzu po utworzeniu."
         >
-          {(id, d) => (
-            <Input id={id} value={labels} onChange={(e) => setLabels(e.target.value)} aria-describedby={d} />
-          )}
-        </Field>
-        <Field label="Opis" hint="Obsługuje markdown.">
           {(id, d) => (
             <textarea
               id={id}
-              rows={4}
+              rows={9}
               value={description}
+              placeholder={'Kontekst, kryteria ukończenia, linki…\n\n- [ ] pierwszy krok\n- [ ] drugi krok'}
               onChange={(e) => setDescription(e.target.value)}
               aria-describedby={d}
-              className="w-full rounded-[3px] border-2 border-line bg-bg p-2 text-base outline-none focus:border-blue"
+              className="w-full resize-y rounded-[3px] border-2 border-line bg-bg p-2 text-[14px] leading-relaxed outline-none focus:border-blue"
             />
+          )}
+        </Field>
+        <Field
+          label="Etykiety"
+          hint="Oddziel przecinkami. Nowe etykiety powstaną automatycznie."
+          error={err?.fieldErrors.labels}
+        >
+          {(id, d) => (
+            <>
+              <Input
+                id={id}
+                value={labels}
+                placeholder="frontend, pilne"
+                onChange={(e) => setLabels(e.target.value)}
+                aria-describedby={d}
+              />
+              {labelList.length ? (
+                <div className="mt-2 flex flex-wrap gap-1">
+                  {labelList.map((l) => (
+                    <span key={l} className="rounded-full bg-soft px-2 py-0.5 text-xs font-medium">
+                      {l}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </>
           )}
         </Field>
       </form>
@@ -498,13 +620,13 @@ function TaskDrawer() {
                 </dd>
                 <dt className="text-sub">Termin</dt>
                 <dd>
-                  <input
-                    type="date"
+                  <DatePicker
+                    variant="inline"
                     aria-label="Termin"
+                    placeholder="Brak terminu"
                     value={t.dueDate ?? ''}
                     disabled={!canWrite}
-                    onChange={(e) => set({ key: t.key, dueDate: e.target.value || null })}
-                    className="h-8 w-full rounded-[3px] bg-transparent px-1.5 hover:bg-hover"
+                    onChange={(d) => set({ key: t.key, dueDate: d || null })}
                   />
                 </dd>
                 <dt className="text-sub">Etykiety</dt>

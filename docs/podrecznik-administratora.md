@@ -9,6 +9,9 @@ Dla administratorów aplikacji (rola Admin) i osoby, która ją utrzymuje. Proce
 - **Zaproś**: e-mail i rola. Link jest ważny 72 h; nowe zaproszenie unieważnia poprzednie; niewykorzystane można odwołać.
 - **Rola** (Viewer, Member, Admin) zmienia się od razu. Ostatniego aktywnego administratora nie da się zdegradować ani zablokować.
 - **Zablokuj** kończy wszystkie sesje osoby i blokuje logowanie. Dane i historia zostają.
+- **Utwórz konto** (bez e-maila): imię, e-mail i rola. Dostajesz losowe hasło tymczasowe, pokazane jeden raz; przekaż je osobiście lub bezpiecznym kanałem. Przy pierwszym logowaniu osoba ustawia własne hasło i włącza weryfikację dwuetapową.
+- **Weryfikacja dwuetapowa (TOTP)** jest obowiązkowa dla wszystkich. Kolumna „Weryfikacja 2FA” pokazuje, kto jeszcze jej nie skonfigurował. Konto bez TOTP widzi tylko ekran konfiguracji.
+- **Resetuj 2FA** (zgubiony telefon i kody zapasowe): kasuje sekret i kody, kończy sesje; po zalogowaniu hasłem osoba połączy aplikację od nowa. Upewnij się, że prośba pochodzi od właściciela konta. Własnego TOTP nie zresetujesz: poproś innego administratora.
 - Reset hasła robi sam użytkownik („Nie pamiętasz hasła?”). Reset kończy wszystkie jego sesje.
 
 ## Agenci i klucze API

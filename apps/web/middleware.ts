@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
 
-const PUBLIC = ['/login', '/invite', '/reset-password'];
+const PUBLIC = ['/login', '/invite', '/reset-password', '/welcome'];
 const DEV = process.env.NODE_ENV !== 'production';
 
 /**
@@ -42,4 +42,4 @@ export function middleware(req: NextRequest) {
   return res;
 }
 
-export const config = { matcher: ['/((?!api|_next|favicon.ico).*)'] };
+export const config = { matcher: ['/((?!api|_next|favicon.ico|icon.svg).*)'] };

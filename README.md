@@ -42,7 +42,9 @@ pnpm db:up
 pnpm build && pnpm db:migrate
 ```
 
-Pierwszy administrator (hasło z `ADMIN_PASSWORD` albo wygenerowane i wypisane raz):
+Pierwszy administrator: przy pierwszym uruchomieniu (pusta baza) aplikacja pokazuje kreator pod `/welcome`: imię, e-mail i hasło administratora, potem weryfikacja dwuetapowa. Na serwerze publicznym ustaw `SETUP_TOKEN`, wtedy kreator wymaga jego podania. Kreator zamyka się na zawsze po utworzeniu pierwszego konta.
+
+Albo z wiersza poleceń (hasło z `ADMIN_PASSWORD` albo wygenerowane i wypisane raz):
 
 ```bash
 pnpm admin:create --email anna@firma.pl --name "Anna Nowak"
@@ -60,7 +62,9 @@ Uruchomienie (web na http://localhost:3000, API na :4000, poczta w Mailpit na ht
 pnpm dev
 ```
 
-Przykładowe projekty, zadania i notatki (przy działającym API, konto z `pnpm admin:create:dev`):
+Przy pierwszym logowaniu każde konto (także administratora) włącza weryfikację dwuetapową: zeskanuj kod QR w aplikacji uwierzytelniającej i zapisz kody zapasowe.
+
+Przykładowe projekty, zadania i notatki (przy działającym API, konto z `pnpm admin:create:dev` po konfiguracji TOTP; klucz z kodu QR wpisz jako `DEV_ADMIN_TOTP_SECRET` w `.env` albo uruchom z `TOTP_CODE=123456`):
 
 ```bash
 pnpm seed:dev
@@ -86,10 +90,15 @@ Wszystko pod `/api/v1`, błędy w formacie `application/problem+json` (RFC 9457)
 | Metoda    | Ścieżka                                                         | Dostęp                 |
 | --------- | --------------------------------------------------------------- | ---------------------- |
 | POST      | `/auth/login`, `/auth/logout`                                   | publiczny / zalogowany |
+| POST      | `/auth/login/totp` (kod z aplikacji albo kod zapasowy)          | publiczny (bilet)      |
+| POST      | `/auth/setup/password`, `/auth/totp/setup`, `/auth/totp/enable` | konfiguracja konta     |
+| POST      | `/auth/totp/recovery-codes`                                     | zalogowany             |
 | GET       | `/auth/me`                                                      | zalogowany             |
 | POST      | `/auth/password-reset`, `/auth/password-reset/:token`           | publiczny              |
 | GET       | `/users`                                                        | zalogowany             |
 | PATCH     | `/users/:id` (rola, status)                                     | admin                  |
+| POST      | `/users` (konto z hasłem tymczasowym), `/users/:id/reset-totp`  | admin                  |
+| GET, POST | `/onboarding`, `/onboarding/admin` (tylko gdy brak kont)        | publiczny              |
 | GET, POST | `/invitations`                                                  | admin                  |
 | POST      | `/invitations/:id/resend`, `/invitations/:id/revoke`            | admin                  |
 | GET, POST | `/invitations/token/:token`, `/invitations/token/:token/accept` | publiczny              |
@@ -208,6 +217,8 @@ Konfiguracja Hermesa i 10 scenariuszy testowych: [docs/hermes.md](docs/hermes.md
 
 - Hasła: Argon2id (19 MiB, t=2), minimum 12 znaków. Logowanie liczy hash także dla nieistniejącego konta, żeby czas odpowiedzi nie zdradzał, czy konto istnieje.
 - Sesje: losowy token 256 bitów w ciasteczku `HttpOnly; SameSite=Lax` (`Secure` na produkcji). W bazie przechowywany jest tylko skrót SHA-256. Sesja przedłuża się przy aktywności, wygasa po 14 dniach bezczynności i najpóźniej 30 dni po zalogowaniu. Zmiana hasła (z obecnym hasłem) i „Wyloguj ze wszystkich urządzeń”.
+- Weryfikacja dwuetapowa (TOTP, RFC 6238) obowiązkowa dla wszystkich ludzi: po haśle kod z aplikacji albo jednorazowy kod zapasowy (10 sztuk, HMAC z `API_KEY_PEPPER`). Sekret szyfrowany AES-256-GCM, ten sam kod nie działa dwa razy. Konto bez TOTP (nowe, po resecie) ma dostęp tylko do konfiguracji konta. Administrator resetuje TOTP innym (kończy ich sesje). ADR-014.
+- Konta tworzone przez administratora: losowe hasło tymczasowe pokazane raz, przy pierwszym logowaniu obowiązkowa zmiana hasła i włączenie TOTP.
 - Zaproszenia i reset hasła: jednorazowe tokeny (72 h / 1 h). Nowe zaproszenie unieważnia poprzednie. Reset hasła kończy wszystkie sesje.
 - CSRF: SameSite=Lax oraz odrzucanie żądań zmieniających dane z obcym nagłówkiem `Origin`.
 - Limity: 10 prób na minutę na IP dla logowania, resetu i zaproszeń (`AUTH_RATE_LIMIT`); blokada konta na 15 minut po 10 nieudanych logowaniach (`LOGIN_LOCKOUT_ATTEMPTS`). Popularne i przewidywalne hasła są odrzucane.
