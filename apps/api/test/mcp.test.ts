@@ -329,6 +329,144 @@ describe('Hermes przez MCP: współpraca (faza 5)', () => {
   });
 });
 
+describe('Hermes przez MCP: diagramy', () => {
+  const ARCH = `flowchart LR
+  user((Klient)) -->|HTTPS| web(Next.js)
+  web --> api[API NestJS]
+  subgraph data [Dane]
+    api --> pg[(Postgres)]
+    api --> redis[(Redis)]
+  end
+  %% task: api WEB-1`;
+
+  it('rysuje diagram architektury z Mermaid, czyta go i dopisuje węzły operacjami', async () => {
+    await seed();
+    const c = await connect((await agent()).secret);
+    const tools = (await c.listTools()).tools.map((x) => x.name);
+    expect(tools).toEqual(
+      expect.arrayContaining([
+        'list_diagrams',
+        'get_diagram',
+        'create_diagram',
+        'edit_diagram',
+        'delete_diagram',
+      ]),
+    );
+    const made = await call(c, 'create_diagram', { title: 'Architektura', projectKey: 'web', mermaid: ARCH });
+    expect(made).toMatchObject({ key: 'D-1', version: 1, nodes: 6, edges: 4, warnings: [] });
+    expect(made).not.toHaveProperty('doc');
+
+    const got = await call<{ mermaid: string; version: number; refs: object }>(c, 'get_diagram', {
+      key: 'd-1',
+    });
+    expect(got.mermaid).toContain('api --> pg');
+    expect(got.mermaid).toContain('%% task: api WEB-1');
+    expect(got.refs).toEqual({ 'WEB-1': { type: 'task', title: 'Projekt nagłówka', status: 'todo' } });
+    const json = await call<{ doc: { nodes: { x: number }[] } }>(c, 'get_diagram', {
+      key: 'D-1',
+      format: 'json',
+    });
+    expect(json.doc.nodes.every((n) => typeof n.x === 'number')).toBe(true);
+
+    const edited = await call(c, 'edit_diagram', {
+      key: 'D-1',
+      baseVersion: got.version,
+      ops: [
+        { op: 'add_node', id: 'worker', label: 'Worker BullMQ', parent: 'data', near: 'redis' },
+        { op: 'add_edge', from: 'redis', to: 'worker', style: 'dashed' },
+      ],
+      title: 'Architektura 1.0',
+    });
+    expect(edited).toMatchObject({
+      version: 2,
+      title: 'Architektura 1.0',
+      changes: { nodes: { added: ['worker'] }, edges: { added: ['e5'] } },
+    });
+    expect((await call<unknown[]>(c, 'list_diagrams', { q: 'worker' })).items).toHaveLength(1);
+    expect(await call(c, 'search', { q: 'bullmq' })).toMatchObject({
+      items: [{ type: 'diagram', key: 'D-1' }],
+    });
+    const changes = await call<{ items: { type: string }[] }>(c, 'get_changes_since', {
+      types: ['diagram.updated'],
+    });
+    expect(changes.items.length).toBe(2);
+  });
+
+  it('nieaktualna wersja, błędna operacja i Mermaid bez baseVersion dają czytelne błędy', async () => {
+    await seed();
+    const c = await connect((await agent()).secret);
+    await call(c, 'create_diagram', { title: 'Architektura', projectKey: 'WEB', mermaid: ARCH });
+    // Człowiek zmienia diagram w międzyczasie.
+    await http(admin)
+      .post('/diagrams/D-1/ops', { ops: [{ op: 'remove_node', id: 'redis' }] })
+      .expect(200);
+    expect(
+      await callError(c, 'edit_diagram', {
+        key: 'D-1',
+        baseVersion: 1,
+        ops: [{ op: 'remove_node', id: 'pg' }],
+      }),
+    ).toBe('Błąd 409: Diagram zmienił się od wersji 1 (aktualna: 2). Pobierz go ponownie i powtórz zmianę.');
+    expect(
+      await callError(c, 'edit_diagram', {
+        key: 'D-1',
+        ops: [
+          { op: 'remove_node', id: 'pg' },
+          { op: 'add_edge', from: 'api', to: 'redis' },
+        ],
+      }),
+    ).toBe('Błąd 422: Operacja 2 (add_edge): Nie ma węzła „redis”');
+    expect(await callError(c, 'edit_diagram', { key: 'D-1', mermaid: 'graph LR\n a-->b' })).toContain(
+      'baseVersion',
+    );
+    expect(await callError(c, 'edit_diagram', { key: 'D-1', relayout: true, mermaid: 'graph LR' })).toContain(
+      'jedno z',
+    );
+    expect(await callError(c, 'edit_diagram', { key: 'D-1' })).toContain('Brak zmian');
+    // Zastąpienie całości: id zostają, nowy węzeł dochodzi.
+    const r = await call(c, 'edit_diagram', {
+      key: 'D-1',
+      baseVersion: 2,
+      mermaid: `${ARCH}\n  pg --> bk[Backup S3]`,
+    });
+    expect(r).toMatchObject({ version: 3, changes: { nodes: { added: ['redis', 'bk'] } } });
+    const l = await call(c, 'edit_diagram', { key: 'D-1', relayout: true, direction: 'TB' });
+    expect(l).toMatchObject({ version: 4, direction: 'TB' });
+    expect(await call(c, 'delete_diagram', { key: 'D-1' })).toEqual({ deleted: 'D-1' });
+    expect(await callError(c, 'get_diagram', { key: 'D-1' })).toBe('Błąd 404: Nie znaleziono diagramu D-1');
+  });
+
+  it('w trybie draft zmiany diagramu czekają na akceptację; bez uprawnienia nie ma narzędzi', async () => {
+    await seed();
+    await http(admin)
+      .post('/diagrams', { title: 'Architektura', projectKey: 'WEB', mermaid: ARCH })
+      .expect(201);
+    const c = await connect((await agent({ mode: 'draft', ownerId: adminId })).secret);
+    const p = await call<{ proposed: boolean; changeRequest: { id: string; summary: string } }>(
+      c,
+      'edit_diagram',
+      {
+        key: 'D-1',
+        ops: [{ op: 'add_node', label: 'CDN', near: 'web' }],
+      },
+    );
+    expect(p.proposed).toBe(true);
+    expect(p.changeRequest.summary).toBe('Zmiana D-1: dodanie węzła');
+    await http(admin).post(`/proposals/${p.changeRequest.id}/accept`).expect(200);
+    const got = await call<{ mermaid: string; version: number }>(c, 'get_diagram', { key: 'D-1' });
+    expect(got.version).toBe(2);
+    expect(got.mermaid).toContain('n1["CDN"]');
+
+    const reader = await connect(
+      (await agent({ name: 'Czytelnik', permissions: { ...FULL, diagrams: ['read'] } })).secret,
+    );
+    const names = (await reader.listTools()).tools.map((x) => x.name);
+    expect(names).toEqual(expect.arrayContaining(['list_diagrams', 'get_diagram']));
+    expect(names).not.toContain('edit_diagram');
+    expect(names).not.toContain('create_diagram');
+  });
+});
+
 describe('endpoint MCP', () => {
   it('wymaga klucza agenta, przyjmuje tylko POST', async () => {
     const body = { jsonrpc: '2.0', id: 1, method: 'tools/list' };

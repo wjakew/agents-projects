@@ -22,6 +22,7 @@ import { EventsService } from '../events/events.service';
 import { RedisService } from '../redis/redis.service';
 import { RedisThrottlerStorage } from '../redis/throttler-storage';
 import { AttachmentsService } from '../work/attachments.service';
+import { DiagramsService } from '../work/diagrams.service';
 import { LabelsService } from '../work/labels.service';
 import { NotesService } from '../work/notes.service';
 import { NotificationsService } from '../work/notifications.service';
@@ -47,6 +48,7 @@ export class McpController {
     private readonly projects: ProjectsService,
     private readonly tasks: TasksService,
     private readonly notes: NotesService,
+    private readonly diagrams: DiagramsService,
     private readonly attachments: AttachmentsService,
     private readonly events: EventsService,
     private readonly principals: PrincipalsService,
@@ -74,6 +76,7 @@ export class McpController {
       labels: this.labels,
       proposals: this.proposals,
       notes: this.notes,
+      diagrams: this.diagrams,
       attachments: this.attachments,
       events: this.events,
       principals: this.principals,

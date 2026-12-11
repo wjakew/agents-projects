@@ -61,6 +61,13 @@ Diagram (klucz `D-x`, projekt opcjonalny) to dokument JSON: węzły (`id`, `labe
 - **Konflikty:** z `baseVersion` (wymagane w `PUT /diagrams/:key/doc`) serwer zwraca 409 i `currentVersion`, gdy diagram zmienił się w międzyczasie.
 - **Odczyt:** `GET /diagrams/:key?format=mermaid` zwraca najkrótszy opis (text/plain), `format=svg` obraz do podglądu, domyślnie JSON z `refs` (aktualny tytuł i status powiązanych zadań).
 - **Limity:** 500 węzłów, 1000 połączeń, 200 operacji na żądanie, 512 KB dokumentu.
+- **MCP:** `list_diagrams`, `get_diagram`, `create_diagram`, `edit_diagram`, `delete_diagram` (przykłady w `docs/hermes.md`).
+
+```bash
+curl -X POST https://projekty.example.com/api/v1/diagrams/D-1/ops \
+  -H "Authorization: Bearer $AGENTS_PROJECT_KEY" -H 'Content-Type: application/json' \
+  -d '{"baseVersion": 1, "ops": [{"op": "add_node", "label": "Redis", "shape": "cylinder", "near": "api"}, {"op": "add_edge", "from": "api", "to": "n1"}]}'
+```
 
 ## Zmiany na żywo
 

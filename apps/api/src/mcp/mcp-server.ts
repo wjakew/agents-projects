@@ -3,20 +3,34 @@ import {
   type AgentResource,
   ATTACHMENT_OWNERS,
   createCommentSchema,
+  createDiagramSchema,
   createNoteSchema,
   createProjectSchema,
   createTaskSchema,
+  DIAGRAM_COLORS,
+  DIAGRAM_DIRECTIONS,
+  DIAGRAM_LAYOUTS,
+  DIAGRAM_LIMITS,
+  DIAGRAM_SHAPES,
+  type DiagramDto,
+  type DiagramWriteDto,
+  diagramListQuerySchema,
+  diagramOpSchema,
+  diagramOpsSchema,
   eventListQuerySchema,
   FEED_EVENT_TYPES,
   MAX_ATTACHMENT_BYTES,
   markNotificationsSchema,
   noteListQuerySchema,
   PROJECT_STATUSES,
+  type ProposedDto,
   projectKeySchema,
+  putDiagramDocSchema,
   searchQuerySchema,
   TASK_STATUS_LABELS,
   TASK_STATUSES,
   taskListQuerySchema,
+  updateDiagramSchema,
   updateNoteSchema,
   updateProjectSchema,
   updateTaskSchema,
@@ -33,6 +47,8 @@ import type { SearchService } from '../collab/search.service';
 import type { AgentActor } from '../common/decorators';
 import type { EventsService } from '../events/events.service';
 import type { AttachmentsService } from '../work/attachments.service';
+import type { DiagramsService } from '../work/diagrams.service';
+import { isProposed } from '../work/drafts.service';
 import type { LabelsService } from '../work/labels.service';
 import type { NotesService } from '../work/notes.service';
 import type { NotificationsService } from '../work/notifications.service';
@@ -45,6 +61,7 @@ export interface McpDeps {
   projects: ProjectsService;
   tasks: TasksService;
   notes: NotesService;
+  diagrams: DiagramsService;
   attachments: AttachmentsService;
   events: EventsService;
   principals: PrincipalsService;
@@ -58,9 +75,10 @@ export interface McpDeps {
   consumeWrite: () => Promise<boolean>;
 }
 
-const INSTRUCTIONS = `Agents Project: menedżer projektów (projekty, zadania, notatki, pliki) dla ludzi i agentów.
+const INSTRUCTIONS = `Agents Project: menedżer projektów (projekty, zadania, notatki, diagramy, pliki) dla ludzi i agentów.
 Zacznij od narzędzia whoami: pokazuje Twoje uprawnienia i zakres projektów. Widzisz tylko narzędzia, do których masz uprawnienia.
-Obiekty adresujesz kluczami: projekt WEB, zadanie WEB-12 (albo T-3 bez projektu), notatka N-8.
+Obiekty adresujesz kluczami: projekt WEB, zadanie WEB-12 (albo T-3 bez projektu), notatka N-8, diagram D-4.
+Diagramy rysujesz kodem Mermaid (create_diagram) i zmieniasz operacjami na id węzłów (edit_diagram); pozycje liczy serwer.
 Statusy zadań: todo (Do zrobienia), in_progress (W toku), in_review (Do przeglądu), done (Gotowe).
 Zmiany zrobione przez ludzi pobierasz narzędziem get_changes_since: zapamiętaj next_cursor i podawaj go w kolejnym wywołaniu.
 Obiekty spoza Twojego zakresu nie istnieją (błąd 404). Treści piszesz w markdown, bez HTML.
@@ -96,6 +114,31 @@ class ToolError extends Error {
   ) {
     super(message);
   }
+}
+
+/** Diagram bez dokumentu (pozycji): to, czego agent potrzebuje między wywołaniami. */
+function brief(dg: DiagramDto) {
+  return {
+    key: dg.key,
+    title: dg.title,
+    description: dg.description,
+    project: dg.project,
+    pinned: dg.pinned,
+    version: dg.version,
+    direction: dg.doc.direction,
+    nodes: dg.doc.nodes.length,
+    edges: dg.doc.edges.length,
+    refs: dg.refs,
+    updatedBy: dg.updatedBy,
+    updatedAt: dg.updatedAt,
+    pendingProposals: dg.pendingProposals,
+  };
+}
+
+/** Wynik zapisu bez pełnego dokumentu: wersja, zmienione id i ostrzeżenia. Propozycja bez zmian. */
+function written(r: DiagramWriteDto | ProposedDto) {
+  if (isProposed(r)) return r;
+  return { ...brief(r), changes: r.changes, warnings: r.warnings };
 }
 
 /**
@@ -359,6 +402,162 @@ export function buildMcpServer(actor: AgentActor, d: McpDeps): McpServer {
       }),
     );
 
+  // ---------- Diagramy ----------
+
+  const diagramKey = key('Klucz diagramu', 'D-4');
+  if (can(actor, 'diagrams', 'read')) {
+    server.registerTool(
+      'list_diagrams',
+      {
+        title: 'Lista diagramów',
+        description:
+          'project: klucz albo "none" (diagramy bez projektu); q: tekst w tytule, etykietach węzłów i kluczu.',
+        inputSchema: diagramListQuerySchema,
+        annotations: readOnly,
+      },
+      run('list_diagrams', false, (a: unknown) => d.diagrams.list(actor, parse(diagramListQuerySchema, a))),
+    );
+    server.registerTool(
+      'get_diagram',
+      {
+        title: 'Diagram',
+        description:
+          'Domyślnie kod Mermaid (z id węzłów i dyrektywami %% task/note/shape/color), wersja i aktualny stan powiązanych zadań w refs: najmniej tokenów. format "json" zwraca pełny dokument z pozycjami. Zapamiętaj version: podajesz ją jako baseVersion w edit_diagram.',
+        inputSchema: {
+          key: diagramKey,
+          format: z.enum(['mermaid', 'json']).default('mermaid').describe('mermaid (domyślnie) albo json'),
+        },
+        annotations: readOnly,
+      },
+      run('get_diagram', false, async ({ key: k, format }: { key: string; format?: 'mermaid' | 'json' }) => {
+        const dg = await d.diagrams.get(actor, k);
+        if (format === 'json') return dg;
+        return { ...brief(dg), mermaid: await d.diagrams.render(actor, k, 'mermaid') };
+      }),
+    );
+  }
+  if (can(actor, 'diagrams', 'create'))
+    server.registerTool(
+      'create_diagram',
+      {
+        title: 'Narysuj diagram',
+        description: `Nowy diagram z kodu Mermaid (flowchart) albo z dokumentu doc; projectKey opcjonalnie. Pozycji nie podajesz: serwer układa diagram sam. Obsługiwane: kierunek LR/TB, kształty [prostokąt] (zaokrąglony) {romb} ((koło)) [(baza)], etykiety krawędzi -->|tekst|, linie przerywane -.->, subgraph id [Tytuł] … end jako ramka. Dyrektywy w komentarzach: %% task: id WEB-12, %% note: id N-3, %% shape: id note|task|text, %% color: id ${DIAGRAM_COLORS.join('|')}. Czego nie obsługujemy (style, klasy), wraca w warnings. Przykład:
+flowchart LR
+  user((Klient)) -->|wypełnia| form(Formularz)
+  form --> api[POST /contact]
+  subgraph be [Backend]
+    api --> db[(Baza)]
+  end
+  %% task: api WEB-12
+Limity: ${DIAGRAM_LIMITS.nodes} węzłów, ${DIAGRAM_LIMITS.edges} połączeń.`,
+        inputSchema: createDiagramSchema,
+        annotations: writes,
+      },
+      run('create_diagram', true, async (a: unknown) =>
+        written(await d.diagrams.create(actor, parse(createDiagramSchema, a))),
+      ),
+    );
+  if (can(actor, 'diagrams', 'update'))
+    server.registerTool(
+      'edit_diagram',
+      {
+        title: 'Zmień diagram',
+        description: `Jedno z trzech, plus opcjonalnie tytuł, opis, przypięcie i projekt:
+1) ops: lista operacji na id z get_diagram, wszystkie albo żadna (błąd wskazuje numer operacji). add_node {id?, label, shape?, color?, parent? (id ramki), link? ({task:"WEB-12"} | {note:"N-3"} | {url}), near? (postaw obok tego węzła)}; update_node {id, …pola, null usuwa}; remove_node {id} (usuwa też połączenia); add_edge {id?, from, to, label?, style? (solid|dashed|dotted), arrow? (end|both|none)}; update_edge; remove_edge {id}; set_direction {direction: LR|TB}. Kształty: ${DIAGRAM_SHAPES.join(', ')}. Nowe węzły trafiają obok sąsiadów, reszta układu zostaje (layout "all" układa wszystko od nowa).
+2) mermaid: zastępuje cały diagram, wymaga baseVersion; węzły o tych samych id zachowują pozycje.
+3) relayout: true układa diagram od nowa (opcjonalnie direction).
+Podaj baseVersion z get_diagram, żeby nie nadpisać zmian ludzi: przy nieaktualnej wersji dostaniesz błąd 409 i pobierzesz diagram ponownie. Wynik: nowa version, changes (dodane, zmienione, usunięte id) i warnings.`,
+        inputSchema: z.object({
+          key: diagramKey,
+          ops: z.array(diagramOpSchema).max(DIAGRAM_LIMITS.ops).optional(),
+          mermaid: z.string().max(DIAGRAM_LIMITS.mermaid).optional(),
+          relayout: z.boolean().optional(),
+          direction: z.enum(DIAGRAM_DIRECTIONS).optional().describe('Kierunek przy relayout'),
+          layout: z.enum(DIAGRAM_LAYOUTS).optional().describe('Dla ops: new (domyślnie), all albo none'),
+          baseVersion: z.number().int().min(1).optional(),
+          ...updateDiagramSchema.shape,
+        }),
+        annotations: writes,
+      },
+      run(
+        'edit_diagram',
+        true,
+        async ({
+          key: k,
+          ops,
+          mermaid,
+          relayout,
+          direction,
+          layout,
+          baseVersion,
+          ...meta
+        }: {
+          key: string;
+          ops?: unknown[];
+          mermaid?: string;
+          relayout?: boolean;
+          direction?: string;
+          layout?: string;
+          baseVersion?: number;
+          [f: string]: unknown;
+        }) => {
+          const modes = [ops !== undefined, mermaid !== undefined, !!relayout].filter(Boolean).length;
+          const hasMeta = Object.values(meta).some((v) => v !== undefined);
+          if (modes > 1) throw new ToolError(400, 'Podaj jedno z: ops, mermaid albo relayout');
+          if (!modes && !hasMeta)
+            throw new ToolError(400, 'Brak zmian: podaj ops, mermaid, relayout albo pola do zmiany');
+          if (direction && !relayout && ops === undefined)
+            throw new ToolError(400, 'direction działa z relayout; w ops użyj set_direction');
+          let out: unknown;
+          if (ops !== undefined)
+            out = written(
+              await d.diagrams.ops(actor, k, parse(diagramOpsSchema, { ops, layout, baseVersion })),
+            );
+          else if (mermaid !== undefined) {
+            if (baseVersion === undefined)
+              throw new ToolError(
+                400,
+                'Zastąpienie diagramu kodem Mermaid wymaga baseVersion (version z get_diagram)',
+              );
+            out = written(
+              await d.diagrams.putDoc(
+                actor,
+                k,
+                parse(putDiagramDocSchema, { baseVersion, mermaid, layout: layout ?? 'new' }),
+              ),
+            );
+          } else if (relayout)
+            out = written(
+              await d.diagrams.relayout(actor, k, {
+                baseVersion,
+                direction: direction as 'LR' | 'TB' | undefined,
+              }),
+            );
+          if (hasMeta) {
+            const r = await d.diagrams.update(actor, k, parse(updateDiagramSchema, meta));
+            if (out === undefined) out = isProposed(r) ? r : brief(r);
+            else if (isProposed(r)) out = { ...(out as object), metaProposal: r };
+            else if (!isProposed(out)) out = { ...(out as object), ...brief(r) };
+          }
+          return out;
+        },
+      ),
+    );
+  if (can(actor, 'diagrams', 'delete'))
+    server.registerTool(
+      'delete_diagram',
+      {
+        title: 'Przenieś diagram do kosza',
+        description: 'Diagram trafia do kosza na 30 dni.',
+        inputSchema: { key: diagramKey },
+        annotations: deletes,
+      },
+      run('delete_diagram', true, async ({ key: k }: { key: string }) => {
+        const r = await d.diagrams.remove(actor, k);
+        return r ?? { deleted: k.toUpperCase() };
+      }),
+    );
+
   // ---------- Pliki ----------
 
   if (can(actor, 'files', 'create'))
@@ -417,14 +616,14 @@ export function buildMcpServer(actor: AgentActor, d: McpDeps): McpServer {
       run('list_people', false, () => d.principals.list()),
     );
 
-  const readsAny = (['projects', 'tasks', 'notes'] as const).some((r) => can(actor, r, 'read'));
+  const readsAny = (['projects', 'tasks', 'notes', 'diagrams'] as const).some((r) => can(actor, r, 'read'));
   if (readsAny)
     server.registerTool(
       'get_changes_since',
       {
         title: 'Zmiany od kursora',
         description:
-          'Zmiany projektów, zadań, notatek i plików w Twoim zakresie, także zrobione przez ludzi, od najstarszej. ' +
+          'Zmiany projektów, zadań, notatek, diagramów i plików w Twoim zakresie, także zrobione przez ludzi, od najstarszej. ' +
           'Pierwsze wywołanie bez cursor zwraca najnowsze zdarzenia i bieżący kursor; potem podawaj next_cursor.',
         inputSchema: {
           cursor: z.number().int().min(0).optional().describe('next_cursor z poprzedniego wywołania'),
@@ -520,7 +719,7 @@ export function buildMcpServer(actor: AgentActor, d: McpDeps): McpServer {
       {
         title: 'Szukaj wszędzie',
         description:
-          'Wyszukiwanie pełnotekstowe w zadaniach (tytuł, opis), notatkach (tytuł, treść) i projektach w Twoim zakresie. Dopasowuje początki słów i literówki w tytułach.',
+          'Wyszukiwanie pełnotekstowe w zadaniach (tytuł, opis), notatkach (tytuł, treść), diagramach (tytuł, etykiety węzłów) i projektach w Twoim zakresie. Dopasowuje początki słów i literówki w tytułach.',
         inputSchema: searchQuerySchema.shape,
         annotations: readOnly,
       },

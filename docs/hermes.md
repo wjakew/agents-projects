@@ -53,10 +53,14 @@ Agent widzi tylko narzędzia, do których ma uprawnienia. Jeśli brakuje narzęd
 | `list_labels` | `tasks.read` | etykiety z liczbą zadań |
 | `search_notes`, `get_note` | `notes.read` | |
 | `add_note`, `update_note`, `delete_note` | `notes.create` / `update` / `delete` | treść w markdown |
+| `list_diagrams`, `get_diagram` | `diagrams.read` | `get_diagram` zwraca kod Mermaid, `version` i stan powiązanych zadań (`refs`); `format: "json"` daje pełny dokument z pozycjami |
+| `create_diagram` | `diagrams.create` | diagram z kodu Mermaid (flowchart) albo dokumentu `doc`; układ liczy serwer |
+| `edit_diagram` | `diagrams.update` | `ops` (operacje na id węzłów), `mermaid` (zastępuje całość, wymaga `baseVersion`) albo `relayout`; do tego tytuł, opis, przypięcie, projekt |
+| `delete_diagram` | `diagrams.delete` | diagram do kosza |
 | `attach_file` | `files.create` | plik w base64, do 10 MB |
 | `list_people` | `users.read` | identyfikatory osób do `assigneeId` |
-| `get_changes_since` | odczyt projektów, zadań lub notatek | zmiany od kursora, także ludzi |
-| `search` | odczyt projektów, zadań lub notatek | wyszukiwanie pełnotekstowe z tolerancją literówek, tylko w zakresie agenta |
+| `get_changes_since` | odczyt projektów, zadań, notatek lub diagramów | zmiany od kursora, także ludzi |
+| `search` | odczyt projektów, zadań, notatek lub diagramów | wyszukiwanie pełnotekstowe z tolerancją literówek, tylko w zakresie agenta |
 | `list_comments` | `tasks.read` / `notes.read` | komentarze pod zadaniem lub notatką |
 | `add_comment` | `tasks.update` / `notes.update` | komentarz w markdown, `@Imię Nazwisko` wysyła powiadomienie |
 | `list_notifications`, `mark_notifications_read` | zawsze | @wzmianki, przypisania, komentarze, decyzje o propozycjach |
@@ -66,7 +70,7 @@ Zasób `ap://project/{key}` zwraca kontekst projektu w markdown: opis, zadania w
 
 Zasady, które agent powinien znać (serwer przekazuje je w `instructions`):
 
-- klucze obiektów: projekt `WEB`, zadanie `WEB-12` (albo `T-3` bez projektu), notatka `N-8`;
+- klucze obiektów: projekt `WEB`, zadanie `WEB-12` (albo `T-3` bez projektu), notatka `N-8`, diagram `D-4`;
 - statusy: `todo`, `in_progress`, `in_review`, `done`;
 - obiekt spoza zakresu nie istnieje (błąd 404), brak uprawnienia daje 403;
 - błędy narzędzi wracają jako wynik z `isError` i polskim komunikatem, np. `Błąd 404: Nie znaleziono zadania`;
@@ -74,9 +78,48 @@ Zasady, które agent powinien znać (serwer przekazuje je w `instructions`):
 - @wzmianka (`@Hermes` w komentarzu człowieka) daje powiadomienie; Hermes odpowiada przez `add_comment`, a przeczytane oznacza `mark_notifications_read`;
 - w trybie draft zapis nie zmienia danych: wynik ma `proposed: true` i `changeRequest`, a decyzja przychodzi jako powiadomienie `proposal_decided`.
 
+### Diagramy
+
+Hermes rysuje diagram kodem Mermaid, bez współrzędnych:
+
+```json
+{
+  "name": "create_diagram",
+  "arguments": {
+    "title": "Architektura",
+    "projectKey": "WEB",
+    "mermaid": "flowchart LR\n  user((Klient)) -->|HTTPS| web(Next.js)\n  web --> api[API]\n  subgraph data [Dane]\n    api --> pg[(Postgres)]\n  end\n  %% task: api WEB-12"
+  }
+}
+```
+
+Potem zmienia go operacjami na id z `get_diagram`. Nowe węzły serwer stawia obok sąsiada (albo węzła `near`), a reszty układu, który mógł poprawić człowiek, nie rusza:
+
+```json
+{
+  "name": "edit_diagram",
+  "arguments": {
+    "key": "D-1",
+    "baseVersion": 1,
+    "ops": [
+      { "op": "add_node", "id": "redis", "label": "Redis", "shape": "cylinder", "parent": "data", "near": "pg" },
+      { "op": "add_edge", "from": "api", "to": "redis", "style": "dashed" }
+    ]
+  }
+}
+```
+
+Wynik ma nową `version`, `changes` (dodane, zmienione i usunięte id) i `warnings`, bez pełnego dokumentu. Zasady:
+
+- operacje wchodzą wszystkie albo żadna; błąd wskazuje numer: `Błąd 422: Operacja 2 (add_edge): Nie ma węzła „redis”`;
+- `baseVersion` chroni zmiany ludzi: przy nieaktualnej wersji `Błąd 409`, więc Hermes pobiera diagram ponownie i powtarza zmianę;
+- `mermaid` w `edit_diagram` zastępuje cały diagram i wymaga `baseVersion`; węzły o tych samych id zachowują pozycje;
+- konstrukcje Mermaid, których nie obsługujemy (style, klasy), wracają w `warnings`;
+- w trybie draft `edit_diagram` i `create_diagram` zwracają propozycję jak inne zapisy.
+
 ### Tryb draft
 
-Admin ustawia tryb zapisu agenta w panelu (Administracja → Agenci i klucze API → Tryb zapisu). W trybie draft każde utworzenie, zmiana i usunięcie projektu, zadania lub notatki staje się propozycją (REST zwraca HTTP 202 z `ProposedDto`). Decyduje admin, właściciel agenta albo lider projektu na stronie **Propozycje agentów**. Akceptacja wykonuje zmianę w imieniu agenta (zdarzenie ma `approvedBy` i `changeRequestId`). Jeśli obiekt zmienił się od czasu propozycji, propozycja jest oznaczona jako nieaktualna. Komentarze nie przechodzą przez tryb draft, a agent w trybie draft nie usuwa plików.
+Admin ustawia tryb zapisu agenta w panelu (Administracja → Agenci i klucze API → Tryb zapisu). W trybie draft każde utworzenie, zmiana i usunięcie projektu, zadania, notatki lub diagramu staje się propozycją (REST zwraca HTTP 202 z `ProposedDto`). Decyduje admin, właściciel agenta albo lider projektu na stronie **Propozycje agentów**. Akceptacja wykonuje zmianę w imieniu agenta (zdarzenie ma `approvedBy` i `changeRequestId`). Jeśli obiekt zmienił się od czasu propozycji, propozycja jest oznaczona jako nieaktualna. Komentarze nie przechodzą przez tryb draft, a agent w trybie draft nie usuwa plików.
 
 W trybie pełnym ludzie mogą cofnąć zmianę agenta przyciskiem „Cofnij” w Aktywności (`POST /events/:seq/revert`). Cofnięcie przywraca tylko pola, których od tamtej pory nikt nie zmienił.
 
@@ -164,7 +207,7 @@ Każdy scenariusz jest automatycznym testem w `apps/api/test/mcp.test.ts`, któr
 | 9 | Granice: zadanie z projektu spoza zakresu, narzędzie bez uprawnienia | błąd 404; narzędzia nie ma na liście; błąd widoczny w panelu agenta |
 | 10 | Sprząta: `delete_task` | zadanie w koszu, człowiek może je przywrócić przez 30 dni |
 
-Faza 5 dodaje dwa scenariusze w tym samym pliku: odpowiedź na @wzmiankę (powiadomienie → `list_comments` → `add_comment` → `mark_notifications_read`, wyszukiwanie, etykiety) oraz tryb draft (propozycja zamiast zapisu, akceptacja, powiadomienie z decyzją).
+Faza 5 dodaje dwa scenariusze w tym samym pliku: odpowiedź na @wzmiankę (powiadomienie → `list_comments` → `add_comment` → `mark_notifications_read`, wyszukiwanie, etykiety) oraz tryb draft (propozycja zamiast zapisu, akceptacja, powiadomienie z decyzją). Diagramy mają trzy kolejne: rysowanie architektury z Mermaid i dopisywanie węzłów operacjami, czytelne błędy (409, 422, brak `baseVersion`) oraz tryb draft i narzędzia zależne od uprawnień.
 
 Do tego testy w `apps/api/test/realtime.test.ts` sprawdzają webhooki (podpis, filtry, ponowienia, ping, rotację sekretu), restart workera bez utraty zdarzeń, SSE, rotację kluczy, listę IP, statystyki użycia i zadania konserwacyjne.
 
