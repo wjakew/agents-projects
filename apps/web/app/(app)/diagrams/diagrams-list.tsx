@@ -19,14 +19,14 @@ function Card({ d, dark }: { d: DiagramListItemDto; dark: boolean }) {
       href={`/diagrams/${d.key}`}
       className="group flex flex-col overflow-hidden rounded-lg border border-line bg-bg transition hover:border-sub/50 hover:shadow-[0_4px_12px_-4px_rgba(9,30,66,.25)] focus-visible:outline-2"
     >
-      <div className="grid h-36 place-items-center border-b border-line bg-side p-3">
+      <div className="flex h-36 items-center justify-center overflow-hidden border-b border-line bg-side p-3">
         {d.nodeCount ? (
           // biome-ignore lint/performance/noImgElement: SVG z API, bez optymalizacji Next.js
           <img
             src={diagramSvgUrl(d.key, d.version, dark)}
             alt=""
             loading="lazy"
-            className="max-h-full max-w-full object-contain"
+            className="h-full w-full object-contain"
           />
         ) : (
           <span className="text-xs text-sub">Pusty diagram</span>
