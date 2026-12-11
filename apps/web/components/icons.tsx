@@ -5,6 +5,11 @@ const Svg = ({ children }: { children: React.ReactNode }) => (
   </svg>
 );
 export const Icons = {
+  home: (
+    <Svg>
+      <path d="M2 7.5 8 2.5l6 5V14H10v-4H6v4H2z" {...s} />
+    </Svg>
+  ),
   list: (
     <Svg>
       <path d="M5 4h9M5 8h9M5 12h9" {...s} />

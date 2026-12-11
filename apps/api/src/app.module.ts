@@ -24,6 +24,7 @@ import { ProblemFilter } from './common/problem.filter';
 import { ProposedInterceptor } from './common/proposed.interceptor';
 import { throttlerOptions } from './common/throttle';
 import { type AppConfig, CONFIG } from './config';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { DbModule, InjectDb } from './db/db.module';
 import { DocsController } from './docs/docs.controller';
 import { InvitationsModule } from './invitations/invitations.module';
@@ -93,6 +94,7 @@ class CommonModule {}
     WorkModule,
     McpModule,
     CollabModule,
+    DashboardModule,
     WorkerModule,
   ],
   controllers: [HealthController, DocsController],

@@ -78,6 +78,13 @@
       "when": 1796995243091,
       "tag": "0010_diagram_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796996295062,
+      "tag": "0011_dashboard_visits",
+      "breakpoints": true
     }
   ]
 }

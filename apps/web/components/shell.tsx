@@ -23,6 +23,7 @@ import { MeContext } from './work';
 
 type NavItem = { href: string; label: string; icon: ReactNode };
 const MAIN: NavItem[] = [
+  { href: '/', label: 'Mój dzień', icon: Icons.home },
   { href: '/tasks', label: 'Zadania', icon: Icons.list },
   { href: '/notes', label: 'Notatki', icon: Icons.note },
   { href: '/diagrams', label: 'Diagramy', icon: Icons.diagram },

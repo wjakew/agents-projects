@@ -36,6 +36,8 @@ export function useLiveUpdates(meId: string): LiveState {
     es.addEventListener('change', (m) => {
       const e = JSON.parse((m as MessageEvent<string>).data) as EventDto;
       pending.add('events');
+      // Pulpit zbiera wszystko naraz: terminy, propozycje, wzmianki i zmiany innych.
+      pending.add('dashboard');
       if (e.actor?.kind === 'agent') pending.add('agents');
       if (e.actor?.id !== meId) for (const k of AFFECTS[e.objectType] ?? []) pending.add(k);
       if (e.type.startsWith('comment.')) pending.add('comments');

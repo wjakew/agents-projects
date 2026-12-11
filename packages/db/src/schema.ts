@@ -57,6 +57,9 @@ export const users = pgTable(
     totpEnabledAt: ts('totp_enabled_at'),
     /** Ostatni przyjęty krok czasu TOTP: ten sam kod nie zadziała drugi raz. */
     totpLastStep: integer('totp_last_step'),
+    /** Pulpit: ostatnie otwarcie (przesuwane przy każdym) i koniec poprzedniej wizyty („Co się zmieniło od…”). */
+    dashboardVisitAt: ts('dashboard_visit_at'),
+    dashboardSeenAt: ts('dashboard_seen_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },

@@ -23,6 +23,16 @@ Agents Project to menedżer zadań i notatek dla zespołu, w którym część pr
 
 Usunąć obiekt (do kosza) może jego autor, lider projektu albo administrator.
 
+## Mój dzień
+
+Po zalogowaniu widzisz pulpit „Mój dzień”:
+
+- **Pasek terminów**: zaległe zadania i Twoje terminy na najbliższe 7 dni. Kliknij dzień, żeby zobaczyć tylko jego zadania.
+- **Do zrobienia**: zakładki Na dziś, Ten tydzień i Do przeglądu. Kółko przy zadaniu oznacza je jako zrobione; kliknij je jeszcze raz, żeby cofnąć.
+- **Czeka na Ciebie**: propozycje agentów, które możesz zaakceptować albo odrzucić, oraz nieprzeczytane wzmianki i komentarze.
+- **Co się zmieniło**: cudze zmiany od Twojej ostatniej wizyty. Seria zmian jednego autora w projekcie jest zwinięta do jednego wpisu.
+- **Moje projekty**: postęp projektów, które prowadzisz albo w których jesteś. Administratorzy widzą też stan agentów.
+
 ## Zadania
 
 - **Zadania** pokazuje listę z filtrami: projekt, osoba („Moje zadania”, „Nieprzypisane”), status, etykieta, termin (po terminie, w ciągu 7 dni, bez terminu) i wyszukiwanie. Ustawienie filtrów możesz zapisać jako **zapisany filtr**.

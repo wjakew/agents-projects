@@ -197,6 +197,28 @@ export class TasksService {
     return this.toDtos(rows);
   }
 
+  /**
+   * Zadania na pulpit człowieka: przypisane do niego i niezrobione, po terminie albo z terminem
+   * w ciągu 7 dni (dziś + 6), oraz zadania w przeglądzie: jego własne albo z projektów, które prowadzi.
+   */
+  async forDashboard(userId: string): Promise<TaskDto[]> {
+    const mine = eq(tasks.assigneeId, userId);
+    const rows = await this.select()
+      .where(
+        and(
+          this.visible(),
+          ne(tasks.status, 'done'),
+          or(
+            and(mine, sql`${tasks.dueDate} <= current_date + 6`),
+            and(eq(tasks.status, 'in_review'), or(mine, eq(projects.leadId, userId))),
+          ),
+        ),
+      )
+      .orderBy(sql`${tasks.dueDate} asc nulls last`, desc(tasks.updatedAt))
+      .limit(200);
+    return this.toDtos(rows);
+  }
+
   /** Zadanie widoczne dla aktora (404 poza zakresem). Używane też przez komentarze i historię. */
   async row(actor: Actor, key: string, db: DbOrTx = this.db) {
     const [r] = await this.select(db)

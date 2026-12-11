@@ -65,7 +65,10 @@ export function useMarkRead() {
   return useMutation({
     mutationFn: (b: { ids?: string[]; all?: boolean }) =>
       api<{ unread: number }>('/notifications/read', { body: b }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['notifications'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+    },
   });
 }
 

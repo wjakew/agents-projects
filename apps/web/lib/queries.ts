@@ -61,6 +61,7 @@ export function invalidateWork(qc: QueryClient) {
     'project-files',
     'labels',
     'revisions',
+    'dashboard',
   ])
     qc.invalidateQueries({ queryKey: [k] });
 }
