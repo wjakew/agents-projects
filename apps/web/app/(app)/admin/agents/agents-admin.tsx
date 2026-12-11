@@ -19,8 +19,10 @@ import {
   AsideTitle,
   Avatar,
   Button,
+  cx,
   DialogSection,
   Field,
+  FilterInput,
   Input,
   Lozenge,
   Modal,
@@ -37,6 +39,7 @@ import {
   ExpirySelect,
   expiryLabel,
   PermissionMatrix,
+  PermissionPresets,
   ScopeEditor,
   type ScopeState,
   SecretReveal,
@@ -101,14 +104,15 @@ function CreateAgentDialog({ open, onOpenChange }: { open: boolean; onOpenChange
         tone="green"
         icon={Icons.checkCircle}
         title={`Agent ${m.data.agent.name} jest gotowy`}
-        description="Klucz API został wygenerowany. Skopiuj go przed zamknięciem okna."
+        description="Klucz API został wygenerowany. Pobierz pakiet startowy albo skopiuj klucz przed zamknięciem okna."
         aside={
           <>
             <AsideTitle>Dalej</AsideTitle>
             <ol className="grid gap-3 text-[13px]">
               {[
-                ['Zapisz klucz', 'W sekretach agenta, np. jako AGENTS_PROJECT_KEY.'],
-                ['Podłącz MCP albo REST', 'Przykład konfiguracji obok. Instrukcja: docs/hermes.md.'],
+                ['Pobierz pakiet startowy', 'Zip ze skillem, uprawnieniami agenta, MCP i kluczem w .env.'],
+                ['Wklej prompt startowy', 'Agent przeczyta skill i sprawdzi swoje uprawnienia.'],
+                ['Sprawdź połączenie', 'GET /health/agent; w szczegółach agenta zobaczysz pierwsze użycie.'],
                 ['Dodaj webhook', 'Opcjonalnie, w szczegółach agenta: zmiany od ludzi w kilka sekund.'],
               ].map(([t, d], n) => (
                 <li key={t} className="flex gap-2.5">
@@ -139,7 +143,7 @@ function CreateAgentDialog({ open, onOpenChange }: { open: boolean; onOpenChange
           </>
         }
       >
-        <SecretReveal secret={m.data.secret} />
+        <SecretReveal secret={m.data.secret} agent={m.data.agent} />
       </Modal>
     );
 
@@ -227,6 +231,7 @@ function CreateAgentDialog({ open, onOpenChange }: { open: boolean; onOpenChange
           title="Uprawnienia"
           description="Co agent może robić z każdym typem obiektu. Zapis zaznacza też odczyt."
         >
+          <PermissionPresets value={permissions} onChange={setPermissions} />
           <div className="rounded-lg border border-line px-2 py-1">
             <PermissionMatrix value={permissions} onChange={setPermissions} />
           </div>
@@ -255,10 +260,31 @@ function CreateAgentDialog({ open, onOpenChange }: { open: boolean; onOpenChange
   );
 }
 
+type StatusFilter = 'all' | 'active' | 'suspended';
+const DAY = 86_400_000;
+const expiringSoon = (a: AgentDto) =>
+  a.keys.some(
+    (k) => k.status === 'active' && k.expiresAt && new Date(k.expiresAt).getTime() - Date.now() < 7 * DAY,
+  );
+
 export function AgentsAdmin() {
   const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [status, setStatus] = useState<StatusFilter>('all');
   useCreateIntent('agent', () => setOpen(true));
   const agents = useQuery({ queryKey: ['agents'], queryFn: () => api<AgentDto[]>('/agents') });
+  const all = agents.data ?? [];
+  const needle = q.trim().toLowerCase();
+  const rows = all.filter(
+    (a) =>
+      (status === 'all' || a.status === status) &&
+      (!needle ||
+        a.name.toLowerCase().includes(needle) ||
+        a.description.toLowerCase().includes(needle) ||
+        a.owner?.name.toLowerCase().includes(needle)),
+  );
+  const count = (s: StatusFilter) => (s === 'all' ? all.length : all.filter((a) => a.status === s).length);
+  const waiting = all.filter((a) => a.status === 'active' && !a.lastSeenAt).length;
   return (
     <>
       <PageHeader
@@ -282,9 +308,49 @@ export function AgentsAdmin() {
       />
       <p className="mb-4 max-w-2xl text-sub">
         Agent to tożsamość z własnymi uprawnieniami i zakresem projektów. Klucze API dziedziczą uprawnienia
-        agenta; każdą zmianę zrobioną kluczem widać w Aktywności z plakietką agenta.
+        agenta; każdą zmianę zrobioną kluczem widać w Aktywności z plakietką agenta. Po utworzeniu agenta
+        pobierz pakiet startowy: skill z instrukcjami i uprawnieniami, prompt i konfigurację.
       </p>
       {agents.error ? <Alert>{agents.error.message}</Alert> : null}
+      {waiting ? (
+        <Alert tone="amber">
+          {waiting === 1 ? '1 agent czeka' : `${waiting} agentów czeka`} na pierwsze połączenie. Przekaż mu
+          pakiet startowy ze szczegółów agenta.
+        </Alert>
+      ) : null}
+      {all.length ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <FilterInput
+            placeholder="Szukaj agenta, opisu, właściciela"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            aria-label="Szukaj agentów"
+            className="w-64"
+          />
+          <fieldset className="flex rounded-[3px] border-0 bg-soft p-0.5" aria-label="Status agentów">
+            {(
+              [
+                ['all', 'Wszyscy'],
+                ['active', 'Aktywni'],
+                ['suspended', 'Wstrzymani'],
+              ] as const
+            ).map(([v, l]) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={status === v}
+                onClick={() => setStatus(v)}
+                className={cx(
+                  'h-7 cursor-pointer rounded-[3px] px-2.5 text-xs font-medium',
+                  status === v ? 'bg-bg text-ink shadow-sm' : 'text-sub hover:text-ink',
+                )}
+              >
+                {l} <span className="text-sub tabular-nums">{count(v)}</span>
+              </button>
+            ))}
+          </fieldset>
+        </div>
+      ) : null}
       <div className="overflow-x-auto">
         <table className="w-full border-collapse">
           <thead>
@@ -296,25 +362,40 @@ export function AgentsAdmin() {
               <th className={th}>Ostatnio aktywny</th>
               <th className={`${th} text-right`}>Wywołania 24 h</th>
               <th className={`${th} text-right`}>Zmiany 24 h</th>
+              <th className={`${th} text-right`}>Artefakty</th>
               <th className={th}>Status</th>
             </tr>
           </thead>
           <tbody>
             {agents.isPending ? (
               <tr>
-                <td className={`${td} py-8 text-center text-sub`} colSpan={8}>
+                <td className={`${td} py-8 text-center text-sub`} colSpan={9}>
                   <Spinner /> Ładowanie…
                 </td>
               </tr>
             ) : null}
             {agents.data?.length === 0 ? (
               <tr>
-                <td className={`${td} py-8 text-center text-sub`} colSpan={8}>
-                  Nie ma jeszcze agentów. Utwórz pierwszego, np. Hermesa.
+                <td className={`${td} py-10 text-center`} colSpan={9}>
+                  <p className="font-semibold">Nie ma jeszcze agentów</p>
+                  <p className="mx-auto mt-1 mb-3 max-w-md text-[13px] text-sub">
+                    Utwórz pierwszego, np. Hermesa. Dostaniesz klucz API i pakiet startowy, który nauczy
+                    agenta pracy z projektami, zadaniami, notatkami, diagramami i artefaktami.
+                  </p>
+                  <Button variant="primary" onClick={() => setOpen(true)}>
+                    + Nowy agent
+                  </Button>
                 </td>
               </tr>
             ) : null}
-            {agents.data?.map((a) => {
+            {all.length > 0 && rows.length === 0 ? (
+              <tr>
+                <td className={`${td} py-8 text-center text-sub`} colSpan={9}>
+                  Brak agentów dla tych filtrów.
+                </td>
+              </tr>
+            ) : null}
+            {rows.map((a) => {
               const active = a.keys.filter((k) => k.status === 'active').length;
               return (
                 <tr key={a.id} className="hover:bg-soft">
@@ -333,8 +414,21 @@ export function AgentsAdmin() {
                   <td className={`${td} text-[13px]`}>{scopeSummary(a.scope)}</td>
                   <td className={`${td} whitespace-nowrap`}>
                     {active} {active === 1 ? 'aktywny' : 'aktywne'}
+                    {expiringSoon(a) ? (
+                      <span className="ml-1.5" title="Klucz wygasa w ciągu 7 dni">
+                        <Lozenge tone="amber">Wygasa</Lozenge>
+                      </span>
+                    ) : null}
                   </td>
-                  <td className={`${td} whitespace-nowrap`}>{a.lastSeenAt ? ago(a.lastSeenAt) : 'nigdy'}</td>
+                  <td className={`${td} whitespace-nowrap`}>
+                    {a.lastSeenAt ? (
+                      ago(a.lastSeenAt)
+                    ) : a.status === 'active' ? (
+                      <Lozenge tone="amber">Czeka na połączenie</Lozenge>
+                    ) : (
+                      'nigdy'
+                    )}
+                  </td>
                   <td className={`${td} text-right whitespace-nowrap tabular-nums`}>
                     {a.calls24h}
                     {a.errors24h ? (
@@ -344,6 +438,15 @@ export function AgentsAdmin() {
                     ) : null}
                   </td>
                   <td className={`${td} text-right tabular-nums`}>{a.changes24h}</td>
+                  <td className={`${td} text-right tabular-nums`}>
+                    {a.artifacts ? (
+                      <Link href={`/artifacts?author=${a.id}`} className="text-blue hover:underline">
+                        {a.artifacts}
+                      </Link>
+                    ) : (
+                      <span className="text-sub">0</span>
+                    )}
+                  </td>
                   <td className={td}>
                     <AgentStatus status={a.status} />
                     {a.mode === 'draft' ? (

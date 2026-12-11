@@ -32,6 +32,35 @@ export const Icons = {
       <circle cx="12" cy="4" r="2" {...s} />
     </Svg>
   ),
+  artifact: (
+    <Svg>
+      <rect x="1.5" y="2" width="13" height="12" rx="1.5" {...s} />
+      <path d="M1.5 5h13" {...s} />
+      <path d="M6 8 4.5 9.5 6 11M10 8l1.5 1.5L10 11" {...s} />
+    </Svg>
+  ),
+  download: (
+    <Svg>
+      <path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11" {...s} />
+    </Svg>
+  ),
+  external: (
+    <Svg>
+      <path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v4h-9v-9h4" {...s} />
+    </Svg>
+  ),
+  package: (
+    <Svg>
+      <path d="M8 1.5 14 4.5v7L8 14.5 2 11.5v-7z" {...s} />
+      <path d="M2 4.5 8 7.5l6-3M8 7.5v7M5 3l6 3" {...s} />
+    </Svg>
+  ),
+  terminal: (
+    <Svg>
+      <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" {...s} />
+      <path d="m4.5 6 2 2-2 2M8.5 10.5h3" {...s} />
+    </Svg>
+  ),
   folder: (
     <Svg>
       <path d="M1.5 3.5h5l1.5 2h6.5v8h-13z" {...s} />

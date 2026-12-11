@@ -290,6 +290,51 @@ export const diagrams = pgTable(
   ],
 );
 
+/** Artefakt (ADR-019): strona HTML z wynikiem pracy agenta, wersjonowana; widoczna dla wszystkich ludzi. */
+export const artifacts = pgTable(
+  'artifacts',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    key: text('key').notNull(),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'restrict' }),
+    taskId: uuid('task_id').references(() => tasks.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    /** Numer bieżącej wersji (artifact_versions.version). */
+    version: integer('version').notNull().default(1),
+    /** Rozmiar HTML bieżącej wersji w bajtach. */
+    size: integer('size').notNull().default(0),
+    search: tsvector('search').generatedAlwaysAs(
+      sql`setweight(to_tsvector('simple', coalesce(key, '') || ' ' || coalesce(title, '')), 'A') || setweight(to_tsvector('simple', coalesce(description, '')), 'B')`,
+    ),
+    ...actorCols(),
+  },
+  (t) => [
+    uniqueIndex('artifacts_key_uq').on(t.key),
+    index('artifacts_project_idx').on(t.projectId),
+    index('artifacts_task_idx').on(t.taskId),
+    index('artifacts_created_by_idx').on(t.createdBy),
+    index('artifacts_search_idx').using('gin', t.search),
+    index('artifacts_title_trgm_idx').using('gin', sql`${t.title} gin_trgm_ops`),
+  ],
+);
+
+export const artifactVersions = pgTable(
+  'artifact_versions',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    artifactId: uuid('artifact_id')
+      .notNull()
+      .references(() => artifacts.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    html: text('html').notNull(),
+    size: integer('size').notNull(),
+    createdBy: uuid('created_by').references(() => principals.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('artifact_versions_uq').on(t.artifactId, t.version)],
+);
+
 export const attachments = pgTable(
   'attachments',
   {

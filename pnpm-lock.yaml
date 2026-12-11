@@ -231,6 +231,9 @@ importers:
       '@xyflow/react':
         specifier: 13.1.0
         version: 13.1.0(@types/react-dom@19.1.11(@types/react@19.1.17))(@types/react@19.1.17)(react-dom@19.1.10(react@19.1.10))(react@19.1.10)(use-sync-external-store@1.7.0(react@19.1.10))
+      fflate:
+        specifier: 0.8.4
+        version: 0.8.4
       next:
         specifier: 15.5.29
         version: 15.5.29(@opentelemetry/api@1.9.1)(@types/node@22.20.7)(react-dom@19.1.10(react@19.1.10))(react@19.1.10)
@@ -3937,6 +3940,9 @@ packages:
     peerDependenciesMeta:
       picomatch:
         optional: true
+
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
   file-type@21.3.4:
     resolution: {integrity: sha512-Ievi/yy8DS3ygGvT47PjSfdFoX+2isQueoYP1cntFW1JLYAuS4GD7NUPGg4zv2iZfV52uDyk5w5Z0TdpRS6Q1g==}
@@ -9155,6 +9161,8 @@ snapshots:
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
+
+  fflate@0.8.4: {}
 
   file-type@21.3.4:
     dependencies:

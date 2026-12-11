@@ -5,9 +5,11 @@ import {
   AGENT_ACTIONS,
   AGENT_ALLOWED_ACTIONS,
   AGENT_MODE_LABELS,
+  AGENT_PERMISSION_PRESETS,
   AGENT_RESOURCE_LABELS,
   AGENT_RESOURCES,
   type AgentAction,
+  type AgentDto,
   type AgentMode,
   type AgentPermissions,
   type AgentResource,
@@ -21,6 +23,7 @@ import { Picker } from '@/components/picker';
 import { Callout, CopyButton, cx, Lozenge, RadioCards } from '@/components/ui';
 import { principalOptions } from '@/components/work';
 import { usePrincipals, useProjects } from '@/lib/queries';
+import { StarterKit } from './agent-onboarding';
 
 export type ScopeState = {
   mode: AgentScopeMode;
@@ -35,6 +38,48 @@ export const fmtDay = (iso: string | null) => (iso ? fmt.format(new Date(iso)) :
 /** Data wygaśnięcia klucza wydanego teraz. */
 export const expiryLabel = (e: Expiry) =>
   e === null ? 'bezterminowo' : `do ${fmt.format(new Date(Date.now() + e * 86_400_000))}`;
+
+const samePerms = (a: AgentPermissions, b: AgentPermissions) =>
+  AGENT_RESOURCES.every((r) => (a[r] ?? []).join() === (b[r] ?? []).join());
+
+/** Gotowe zestawy uprawnień nad macierzą (Tylko odczyt / Asystent / Pełny dostęp). */
+export function PermissionPresets({
+  value,
+  onChange,
+}: {
+  value: AgentPermissions;
+  onChange: (p: AgentPermissions) => void;
+}) {
+  return (
+    <fieldset
+      className="mb-2 flex flex-wrap items-center gap-1.5 border-0 p-0"
+      aria-label="Gotowe zestawy uprawnień"
+    >
+      <span className="text-xs text-sub">Zestaw:</span>
+      {AGENT_PERMISSION_PRESETS.map((p) => {
+        const on = samePerms(value, p.permissions);
+        return (
+          <button
+            key={p.id}
+            type="button"
+            aria-pressed={on}
+            title={p.hint}
+            onClick={() => onChange(p.permissions)}
+            className={cx(
+              'cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-medium transition',
+              on ? 'border-blue bg-bluebg text-blue' : 'border-line text-sub hover:border-sub hover:text-ink',
+            )}
+          >
+            {p.label}
+          </button>
+        );
+      })}
+      {AGENT_PERMISSION_PRESETS.some((p) => samePerms(value, p.permissions)) ? null : (
+        <span className="text-xs text-sub italic">własne</span>
+      )}
+    </fieldset>
+  );
+}
 
 /** Macierz typ obiektu × akcja. Zapis zaznacza odczyt, odznaczenie odczytu czyści wiersz. */
 export function PermissionMatrix({
@@ -223,7 +268,16 @@ export function ExpirySelect({
 }
 
 /** Klucz (albo sekret webhooka) pokazany jeden raz, z kopiowaniem i przykładami użycia. */
-export function SecretReveal({ secret, kind = 'key' }: { secret: string; kind?: 'key' | 'webhook' }) {
+export function SecretReveal({
+  secret,
+  kind = 'key',
+  agent,
+}: {
+  secret: string;
+  kind?: 'key' | 'webhook';
+  /** Z agentem: pełny pakiet startowy (zip ze skillem, prompt) zamiast samych przykładów. */
+  agent?: AgentDto;
+}) {
   const [origin, setOrigin] = useState('');
   const [tab, setTab] = useState<'mcp' | 'curl'>('mcp');
   useEffect(() => setOrigin(window.location.origin), []);
@@ -259,7 +313,9 @@ export function SecretReveal({ secret, kind = 'key' }: { secret: string; kind?: 
         </code>
         <CopyButton text={secret} variant="primary" />
       </div>
-      {kind === 'key' ? (
+      {kind === 'key' && agent ? (
+        <StarterKit agent={agent} secret={secret} />
+      ) : kind === 'key' ? (
         <>
           <div className="mb-2 flex items-center gap-1" role="tablist" aria-label="Przykład użycia">
             {(

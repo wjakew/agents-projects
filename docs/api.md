@@ -72,6 +72,22 @@ curl -X POST https://projekty.example.com/api/v1/diagrams/D-1/ops \
   -d '{"baseVersion": 1, "ops": [{"op": "add_node", "label": "Redis", "shape": "cylinder", "near": "api"}, {"op": "add_edge", "from": "api", "to": "n1"}]}'
 ```
 
+## Agent: samosprawdzenie i osoby
+
+- `GET /health/agent`: stan bazy i Redisa, dane klucza (`keyExpiresInDays`) i `warnings`; 503, gdy usługa nie działa. Wymaga uwierzytelnienia i liczy się do limitu.
+- `GET /me/permissions`: macierz, zakres, tryb, limity i `capabilities` (REST i MCP z `allowed`). `?check=tasks:update&object=WEB-12` dodaje `check: { allowed, inScope, reason }`.
+- `GET /me/skill`: instrukcje dla agenta w markdown (SKILL.md i uprawnienia), aktualne po zmianie uprawnień.
+- `GET /principals/search?q=&kind=user|agent&limit=20`: aktywne osoby i agenci, najpierw dopasowania od początku nazwy; `mention` do wzmianek, `id` do `assigneeId`. Wymaga `users.read`; e-maili nie zwraca.
+
+## Artefakty
+
+Artefakt (`A-x`, projekt i zadanie opcjonalne) to strona HTML do 2 MB z wersjami. Uprawnienie agenta: `artifacts`; czytają wszyscy użytkownicy.
+
+- `GET /artifacts?q=&project=&task=&author=&limit=`, `POST /artifacts`, `GET /artifacts/:key` (metadane i wersje; `includeHtml=1`), `PATCH /artifacts/:key` (nowy `html` to nowa wersja, `baseVersion` daje 409), `DELETE /artifacts/:key` (kosz).
+- Nową wersję zapisuje tylko autor albo administrator. Tryb draft nie dotyczy artefaktów.
+- `GET /artifacts/:key/raw?version=n&download=1` zwraca HTML z `Content-Security-Policy: sandbox allow-scripts …; connect-src 'none'`: skrypty działają w nieprzezroczystym originie, bez sieci i bez ciasteczek.
+- Zdarzenia: `artifact.created`, `artifact.updated`, `artifact.deleted`, `artifact.restored`.
+
 ## Zmiany na żywo
 
 | Sposób | Kiedy |

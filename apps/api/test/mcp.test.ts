@@ -101,7 +101,9 @@ describe('Hermes przez MCP', () => {
     expect(tools).toEqual(
       [
         'add_comment',
+        'check_permissions',
         'get_changes_since',
+        'health',
         'get_project',
         'get_task',
         'list_comments',

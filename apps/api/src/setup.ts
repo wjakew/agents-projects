@@ -22,6 +22,8 @@ export function configureApp(app: INestApplication) {
     if (key && looksLikeApiKey(key)) bigJson(req, res, next);
     else next();
   });
+  // Artefakty HTML mają do 2 MB treści (JSON z HTML jako tekstem).
+  x.use('/api/v1/artifacts', json({ limit: '3mb' }));
   // Odpowiedzi API zawierają dane osobowe: bez zapisu w cache przeglądarki i pośredników.
   // Pliki (attachments) i SSE ustawiają własne nagłówki, które to nadpisują.
   x.use('/api/v1', (_req: Request, res: Response, next: NextFunction) => {

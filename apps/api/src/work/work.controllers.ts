@@ -1,5 +1,3 @@
-import type { Db } from '@ap/db';
-import { agents, principals, users } from '@ap/db';
 import {
   type AttachmentDto,
   type CreateNoteInput,
@@ -16,7 +14,10 @@ import {
   noteListQuerySchema,
   PROJECT_STATUSES,
   type PrincipalRef,
+  type PrincipalSearchItemDto,
+  type PrincipalSearchQuery,
   type ProjectDto,
+  principalSearchQuerySchema,
   type TaskDetailDto,
   type TaskDto,
   type TaskListQuery,
@@ -49,16 +50,15 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { asc, eq, or } from 'drizzle-orm';
 import type { Response } from 'express';
 import { type Actor, AgentAllowed, type AuthUser, CurrentActor, CurrentUser } from '../common/decorators';
 import { ZodPipe } from '../common/zod.pipe';
-import { InjectDb } from '../db/db.module';
 import { assertCan } from './access';
 import { AttachmentsService, type UploadedFile as File } from './attachments.service';
-import { KeyPipe, NOTE_KEY, PROJECT_KEY, pref, TASK_KEY } from './common';
+import { KeyPipe, NOTE_KEY, PROJECT_KEY, TASK_KEY } from './common';
 import type { Maybe } from './drafts.service';
 import { NotesService } from './notes.service';
+import { PrincipalsService } from './principals.service';
 import { ProjectsService } from './projects.service';
 import { TasksService } from './tasks.service';
 import { TrashService } from './trash.service';
@@ -242,7 +242,7 @@ export class AttachmentsController {
   }
 }
 
-const TRASH_TYPES = ['project', 'task', 'note', 'diagram', 'attachment'] as const;
+const TRASH_TYPES = ['project', 'task', 'note', 'diagram', 'artifact', 'attachment'] as const;
 
 @Controller('trash')
 export class TrashController {
@@ -269,17 +269,20 @@ export class TrashController {
 @AgentAllowed()
 @Controller('principals')
 export class PrincipalsController {
-  constructor(@InjectDb() private readonly db: Db) {}
+  constructor(private readonly svc: PrincipalsService) {}
 
   @Get()
-  async list(@CurrentActor() u: Actor): Promise<PrincipalRef[]> {
+  list(@CurrentActor() u: Actor): Promise<PrincipalRef[]> {
     assertCan(u, 'users', 'read');
-    return this.db
-      .select(pref(principals))
-      .from(principals)
-      .leftJoin(users, eq(users.id, principals.id))
-      .leftJoin(agents, eq(agents.id, principals.id))
-      .where(or(eq(agents.status, 'active'), eq(users.status, 'active')))
-      .orderBy(asc(principals.displayName));
+    return this.svc.list();
+  }
+
+  /** Wyszukiwanie osób i agentów do @wzmianek i przypisań. */
+  @Get('search')
+  search(
+    @CurrentActor() u: Actor,
+    @Query(new ZodPipe(principalSearchQuerySchema)) q: PrincipalSearchQuery,
+  ): Promise<PrincipalSearchItemDto[]> {
+    return this.svc.search(u, q);
   }
 }

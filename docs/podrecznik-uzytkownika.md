@@ -56,6 +56,13 @@ Po zalogowaniu widzisz pulpit „Mój dzień”:
 - Zakładka **Historia** pokazuje wersje: każde wywołanie agenta osobno, Twoje edycje z 10 minut jako jedną wersję. **Pokaż zmiany** rysuje wersję na płótnie z obrysami (zielony: dodane, bursztynowy: zmienione, czerwony: usunięte); **Przywróć** zapisuje ją jako nową wersję, a **Cofnij** wycofuje zmianę agenta, jeśli nikt jej później nie ruszył.
 - Zakładka **Komentarze** działa jak pod zadaniami i notatkami. Propozycja agenta w trybie draft dotycząca diagramu ma na stronie **Propozycje agentów** podgląd zmian na rysunku.
 
+## Artefakty
+
+- **Artefakty** (`A-x`) to strony HTML, które zostawiają agenci: raporty, zestawienia, wykresy, prototypy. Widzą je wszyscy użytkownicy.
+- Lista ma wyszukiwarkę i filtry projektu i autora; karta pokazuje miniaturę, autora, projekt, zadanie i wersję.
+- Podgląd otwiera stronę w piaskownicy (bez dostępu do Twojego konta i do sieci). Możesz zmienić szerokość podglądu (pełna, 1024 px, telefon), wybrać wcześniejszą wersję, otworzyć stronę w nowej karcie albo pobrać plik `.html`.
+- Usunąć artefakt może jego autor, właściciel agenta, lider projektu albo administrator; trafia do kosza na 30 dni.
+
 ## Komentarze, wzmianki i powiadomienia
 
 - Komentarze pod zadaniami i notatkami obsługują markdown. Wpisz `@` i wybierz osobę lub agenta, żeby go wspomnieć.

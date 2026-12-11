@@ -5,6 +5,8 @@ import { EventsService } from '../events/events.service';
 import { StreamController } from '../realtime/stream.controller';
 import { WebhooksController } from '../webhooks/webhooks.controller';
 import { WebhooksService } from '../webhooks/webhooks.service';
+import { ArtifactsController } from './artifacts.controller';
+import { ArtifactsService } from './artifacts.service';
 import { AttachmentsService } from './attachments.service';
 import { DiagramsController } from './diagrams.controller';
 import { DiagramsService } from './diagrams.service';
@@ -12,6 +14,7 @@ import { DraftsService } from './drafts.service';
 import { LabelsService } from './labels.service';
 import { NotesService } from './notes.service';
 import { NotificationsService } from './notifications.service';
+import { PrincipalsService } from './principals.service';
 import { ProjectsService } from './projects.service';
 import { RevisionsService } from './revisions.service';
 import { StorageService } from './storage.service';
@@ -33,6 +36,7 @@ import {
     TasksController,
     NotesController,
     DiagramsController,
+    ArtifactsController,
     AttachmentsController,
     TrashController,
     PrincipalsController,
@@ -47,6 +51,7 @@ import {
     TasksService,
     NotesService,
     DiagramsService,
+    ArtifactsService,
     TrashService,
     EventsService,
     WebhooksService,
@@ -54,6 +59,7 @@ import {
     RevisionsService,
     NotificationsService,
     DraftsService,
+    PrincipalsService,
   ],
   exports: [
     StorageService,
@@ -61,12 +67,14 @@ import {
     TasksService,
     NotesService,
     DiagramsService,
+    ArtifactsService,
     AttachmentsService,
     EventsService,
     LabelsService,
     RevisionsService,
     NotificationsService,
     DraftsService,
+    PrincipalsService,
   ],
 })
 export class WorkModule {}

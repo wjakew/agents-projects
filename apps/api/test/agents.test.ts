@@ -289,6 +289,16 @@ describe('macierz uprawnień: brak uprawnienia zawsze daje 403', () => {
       update: (h) => h.post('/diagrams/D-1/ops', { ops: [{ op: 'add_node', label: 'X' }] }),
       delete: (h) => h.del('/diagrams/D-1'),
     },
+    artifacts: {
+      read: (h) => h.get('/artifacts/A-1'),
+      create: (h) => h.post('/artifacts', { title: 'Raport', projectKey: 'WEB', html: '<p>x</p>' }),
+      // Nową wersję zapisuje tylko autor: agent tworzy własny artefakt i go zmienia.
+      update: async (h) => {
+        const own = await h.post('/artifacts', { title: 'Mój', projectKey: 'WEB', html: '<p>1</p>' });
+        return h.patch(`/artifacts/${own.body.key ?? 'A-1'}`, { html: '<p>2</p>' });
+      },
+      delete: (h) => h.del('/artifacts/A-1'),
+    },
     users: { read: (h) => h.get('/principals') },
   };
   const cases = AGENT_RESOURCES.flatMap((r) => AGENT_ALLOWED_ACTIONS[r].map((a) => [r, a] as const));
@@ -302,6 +312,7 @@ describe('macierz uprawnień: brak uprawnienia zawsze daje 403', () => {
     await as(admin).post('/tasks', { title: 'Zadanie', projectKey: 'WEB' }).expect(201);
     await as(admin).post('/notes', { title: 'Notatka', projectKey: 'WEB' }).expect(201);
     await as(admin).post('/diagrams', { title: 'Diagram', projectKey: 'WEB' }).expect(201);
+    await as(admin).post('/artifacts', { title: 'Raport', projectKey: 'WEB', html: '<p>r</p>' }).expect(201);
     const file = await t
       .http()
       .post('/api/v1/attachments')
@@ -411,6 +422,16 @@ describe('dokumentacja OpenAPI', () => {
     expect(routes.sort()).toEqual(
       [
         'GET /me',
+        'GET /me/permissions',
+        'GET /me/skill',
+        'GET /health/agent',
+        'GET /artifacts',
+        'POST /artifacts',
+        'GET /artifacts/{key}',
+        'PATCH /artifacts/{key}',
+        'DELETE /artifacts/{key}',
+        'GET /artifacts/{key}/raw',
+        'GET /principals/search',
         'GET /projects',
         'POST /projects',
         'GET /projects/{key}',
@@ -508,7 +529,9 @@ describe('dokumentacja OpenAPI', () => {
             ? 'N-1'
             : p.startsWith('/diagrams')
               ? 'D-1'
-              : 'WEB-1',
+              : p.startsWith('/artifacts')
+                ? 'A-1'
+                : 'WEB-1',
       );
       // /stream to strumień bez końca: sprawdza go test SSE.
       if (path.includes('{id}') || path === '/stream') continue;

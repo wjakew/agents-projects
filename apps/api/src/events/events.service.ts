@@ -22,7 +22,7 @@ export class EventsService {
   async list(actor: Actor, q: EventListQuery): Promise<EventPageDto> {
     let types = FEED_OBJECT_TYPES;
     if (actor.kind === 'agent')
-      types = types.filter((t) => actor.permissions[FEED_RESOURCE[t]].includes('read'));
+      types = types.filter((t) => actor.permissions[FEED_RESOURCE[t]]?.includes('read'));
     if (!types.length) assertCan(actor, 'tasks', 'read'); // agent bez żadnego odczytu: 403
     const where: (SQL | undefined)[] = [
       inArray(events.objectType, types),

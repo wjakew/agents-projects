@@ -4,13 +4,22 @@ import { type PrincipalRef, type ProjectRef, projectKeySchema } from './domain';
 
 // ---------- Macierz uprawnień agenta ----------
 
-export const AGENT_RESOURCES = ['projects', 'tasks', 'notes', 'diagrams', 'files', 'users'] as const;
+export const AGENT_RESOURCES = [
+  'projects',
+  'tasks',
+  'notes',
+  'diagrams',
+  'artifacts',
+  'files',
+  'users',
+] as const;
 export type AgentResource = (typeof AGENT_RESOURCES)[number];
 export const AGENT_RESOURCE_LABELS: Record<AgentResource, string> = {
   projects: 'Projekty',
   tasks: 'Zadania',
   notes: 'Notatki',
   diagrams: 'Diagramy',
+  artifacts: 'Artefakty',
   files: 'Pliki',
   users: 'Użytkownicy',
 };
@@ -30,6 +39,7 @@ export const AGENT_ALLOWED_ACTIONS: Record<AgentResource, readonly AgentAction[]
   tasks: AGENT_ACTIONS,
   notes: AGENT_ACTIONS,
   diagrams: AGENT_ACTIONS,
+  artifacts: AGENT_ACTIONS,
   files: ['read', 'create', 'delete'],
   users: ['read'],
 };
@@ -50,6 +60,7 @@ export const agentPermissionsSchema = z
       tasks: actions('tasks'),
       notes: actions('notes'),
       diagrams: actions('diagrams'),
+      artifacts: actions('artifacts'),
       files: actions('files'),
       users: actions('users'),
     },
@@ -71,9 +82,44 @@ export const DEFAULT_AGENT_PERMISSIONS: AgentPermissions = {
   tasks: ['read', 'create', 'update'],
   notes: ['read', 'create', 'update'],
   diagrams: ['read', 'create', 'update'],
+  artifacts: ['read', 'create', 'update'],
   files: ['read', 'create'],
   users: ['read'],
 };
+
+/** Gotowe zestawy uprawnień w formularzu agenta. */
+export const AGENT_PERMISSION_PRESETS: {
+  id: string;
+  label: string;
+  hint: string;
+  permissions: AgentPermissions;
+}[] = [
+  {
+    id: 'read',
+    label: 'Tylko odczyt',
+    hint: 'Czyta wszystko, nic nie zmienia',
+    permissions: Object.fromEntries(AGENT_RESOURCES.map((r) => [r, ['read']])) as unknown as AgentPermissions,
+  },
+  {
+    id: 'assistant',
+    label: 'Asystent',
+    hint: 'Tworzy i edytuje, nie usuwa',
+    permissions: DEFAULT_AGENT_PERMISSIONS,
+  },
+  {
+    id: 'full',
+    label: 'Pełny dostęp',
+    hint: 'Wszystkie akcje, także usuwanie',
+    permissions: Object.fromEntries(
+      AGENT_RESOURCES.map((r) => [r, [...AGENT_ALLOWED_ACTIONS[r]]]),
+    ) as unknown as AgentPermissions,
+  },
+];
+
+/** Uprawnienia dopełnione pustymi listami (agenci sprzed dodania nowego zasobu). */
+export function normalizePermissions(p: Partial<Record<AgentResource, AgentAction[]>>): AgentPermissions {
+  return Object.fromEntries(AGENT_RESOURCES.map((r) => [r, p[r] ?? []])) as AgentPermissions;
+}
 
 /** Skrót do tabel: „Projekty RW · Pliki R”. */
 export function permissionsSummary(p: AgentPermissions): string {
@@ -228,6 +274,8 @@ export interface AgentDto {
   calls24h: number;
   errors24h: number;
   webhooks: number;
+  /** Artefakty utworzone przez agenta (bez kosza). */
+  artifacts: number;
   createdAt: string;
 }
 export interface CreatedAgentDto {
@@ -288,7 +336,7 @@ export interface EventDto {
   type: string;
   at: string;
   actor: PrincipalRef | null;
-  objectType: 'project' | 'task' | 'note' | 'diagram';
+  objectType: 'project' | 'task' | 'note' | 'diagram' | 'artifact';
   objectId: string;
   /** Klucz obiektu w chwili zdarzenia (WEB-12, N-3, WEB). */
   objectKey: string | null;
@@ -299,4 +347,101 @@ export interface EventPageDto {
   items: EventDto[];
   /** Podaj jako ?after= w następnym wywołaniu, żeby dostać tylko nowe zmiany. */
   nextCursor: number;
+}
+
+// ---------- Samosprawdzenie agenta (GET /me/permissions, GET /health/agent) ----------
+
+/** ?check=tasks:update&object=WEB-12 */
+export const permissionCheckQuerySchema = z.object({
+  check: z
+    .string()
+    .trim()
+    .regex(/^[a-z]+:[a-z]+$/, 'Podaj sprawdzenie w formacie zasób:akcja, np. tasks:update')
+    .refine((v) => {
+      const [r, a] = v.split(':');
+      return (
+        (AGENT_RESOURCES as readonly string[]).includes(r!) &&
+        (AGENT_ACTIONS as readonly string[]).includes(a!)
+      );
+    }, 'Nieznany zasób lub akcja, np. tasks:update')
+    .optional(),
+  object: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z][A-Z0-9]{0,9}(-\d{1,9})?$/, 'Podaj klucz obiektu, np. WEB-12, N-3, D-4, A-5 albo WEB')
+    .optional(),
+});
+export type PermissionCheckQuery = z.infer<typeof permissionCheckQuerySchema>;
+
+export interface PermissionCheckDto {
+  resource: AgentResource;
+  action: AgentAction;
+  /** Macierz uprawnień pozwala na akcję. */
+  allowed: boolean;
+  /** Dla ?object=: obiekt istnieje i jest w zakresie (null, gdy nie podano obiektu). */
+  inScope: boolean | null;
+  reason: string;
+}
+
+export interface CapabilityDto {
+  id: string;
+  kind: 'rest' | 'mcp';
+  /** REST: "GET /api/v1/tasks"; MCP: nazwa narzędzia. */
+  call: string;
+  resource: AgentResource | null;
+  action: AgentAction | null;
+  summary: string;
+  allowed: boolean;
+}
+
+export interface PermissionsReportDto {
+  kind: 'agent' | 'user';
+  id: string;
+  name: string;
+  /** Ludzie: rola; agenci: null. */
+  role: 'admin' | 'member' | 'viewer' | null;
+  permissions: AgentPermissions;
+  scope: AgentScopeDto | null;
+  mode: AgentMode | null;
+  limits: { requestsPerMinute: number; writesPerMinute: number } | null;
+  key: { prefix: string; expiresAt: string | null } | null;
+  /** Czytelne podsumowanie, np. „Projekty RW · Pliki R”. */
+  summary: string;
+  capabilities: CapabilityDto[];
+  check: PermissionCheckDto | null;
+}
+
+export interface AgentHealthDto {
+  status: 'ok' | 'degraded';
+  version: string;
+  time: string;
+  checks: { database: boolean; redis: boolean };
+  auth: {
+    kind: 'agent' | 'user';
+    id: string;
+    name: string;
+    keyPrefix: string | null;
+    keyExpiresAt: string | null;
+    keyExpiresInDays: number | null;
+    mode: AgentMode | null;
+  };
+  /** Rzeczy do uwagi, np. klucz wygasa za 3 dni. */
+  warnings: string[];
+}
+
+// ---------- Wyszukiwanie osób (wzmianki, przypisania) ----------
+
+export const principalSearchQuerySchema = z.object({
+  q: z.string().trim().max(80, 'Zapytanie może mieć najwyżej 80 znaków').default(''),
+  kind: z.enum(['user', 'agent']).optional(),
+  limit: z.coerce.number().int().min(1).max(50, 'Limit to najwyżej 50').default(20),
+});
+export type PrincipalSearchQuery = z.infer<typeof principalSearchQuerySchema>;
+
+export interface PrincipalSearchItemDto extends PrincipalRef {
+  /** Gotowa wzmianka do wklejenia w komentarzu, np. „@Anna Nowak”. */
+  mention: string;
+  /** Można przypisać zadanie (assigneeId) albo uczynić liderem (leadId, tylko ludzie). */
+  assignable: boolean;
 }

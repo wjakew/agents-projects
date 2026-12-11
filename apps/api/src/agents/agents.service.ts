@@ -4,6 +4,7 @@ import {
   apiErrors,
   apiKeys,
   apiUsage,
+  artifacts,
   changeRequests,
   type Db,
   type DbOrTx,
@@ -26,6 +27,7 @@ import {
   type CreatedAgentDto,
   type CreatedKeyDto,
   type CreateKeyInput,
+  normalizePermissions,
   type RotateKeyInput,
   type UpdateAgentInput,
   type UpdateKeyInput,
@@ -80,7 +82,7 @@ export class AgentsService {
     const ids = rows.map((r) => r.id);
     if (!ids.length) return [];
     const day = new Date(Date.now() - 86_400_000);
-    const [projs, keys, changes, usage, hooks, proposals] = await Promise.all([
+    const [projs, keys, changes, usage, hooks, proposals, arts] = await Promise.all([
       this.db
         .select({ agentId: agentProjects.agentId, key: projects.key, name: projects.name })
         .from(agentProjects)
@@ -117,6 +119,11 @@ export class AgentsService {
         .from(changeRequests)
         .where(and(inArray(changeRequests.agentId, ids), eq(changeRequests.status, 'pending')))
         .groupBy(changeRequests.agentId),
+      this.db
+        .select({ agentId: artifacts.createdBy, n: sql<number>`count(*)::int` })
+        .from(artifacts)
+        .where(and(inArray(artifacts.createdBy, ids), isNull(artifacts.deletedAt)))
+        .groupBy(artifacts.createdBy),
     ]);
     return rows.map((r) => ({
       id: r.id,
@@ -125,7 +132,7 @@ export class AgentsService {
       description: r.description,
       status: r.status,
       owner: asRef(r.owner),
-      permissions: r.permissions as AgentPermissions,
+      permissions: normalizePermissions(r.permissions as AgentPermissions),
       scope: {
         mode: r.scopeMode,
         projects: projs.filter((p) => p.agentId === r.id).map(({ key, name }) => ({ key, name })),
@@ -140,6 +147,7 @@ export class AgentsService {
       calls24h: usage.find((u) => u.agentId === r.id)?.calls ?? 0,
       errors24h: usage.find((u) => u.agentId === r.id)?.errors ?? 0,
       webhooks: hooks.find((h) => h.agentId === r.id)?.n ?? 0,
+      artifacts: arts.find((a) => a.agentId === r.id)?.n ?? 0,
       createdAt: iso(r.createdAt),
     }));
   }

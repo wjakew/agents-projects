@@ -13,6 +13,15 @@ Jeśli agent nie może przyjmować połączeń przychodzących, zamiast webhook�
 1. Administrator otwiera **Administracja → Agenci i klucze API → + Nowy agent**.
 2. Ustawia uprawnienia (macierz typ obiektu × akcja) i zakres: wszystkie projekty, wybrane projekty albo projekty lidera, opcjonalnie zadania i notatki bez projektu.
 3. Kopiuje klucz `ap_live_…`, bo pokazuje się tylko raz. Klucz trzymaj w sekretach agenta, nigdy w repozytorium.
+4. W tym samym oknie pobiera **pakiet startowy (.zip)** i kopiuje **prompt startowy**. Pakiet to skill w formacie Agent Skills (`agents-project/SKILL.md` i `references/`) z opisem pracy z systemem i uprawnieniami tego agenta, a do tego `config/mcp.json`, `.env` (adres i klucz) i `START_PROMPT.md`. Zip powstaje w przeglądarce, więc klucz nie wraca na serwer; plik zawiera sekret.
+
+Skill bez klucza (np. po zmianie uprawnień) pobierzesz w szczegółach agenta, w sekcji **Połączenie i instrukcje**. Agent może też sam pobrać aktualne instrukcje: `GET /api/v1/me/skill` (markdown).
+
+### Pierwsze kroki agenta
+
+1. `GET /api/v1/health/agent` (MCP `health`): stan bazy i Redisa, ważność klucza, ostrzeżenia (klucz wygasa za mniej niż 7 dni, tryb draft, puste uprawnienia lub zakres). 503, gdy usługa nie działa.
+2. `GET /api/v1/me/permissions` (MCP `check_permissions`): macierz, zakres, tryb, limity i lista możliwych wywołań z `allowed`. Pojedyncze pytanie: `?check=tasks:update&object=WEB-12` zwraca `check.allowed`, `check.inScope` i `check.reason`.
+3. Przed wzmianką albo przypisaniem: `GET /api/v1/principals/search?q=anna&kind=user` (MCP `search_people`). Wynik ma `id` do `assigneeId` i gotowe `mention`, np. `@Anna Nowak`. Wymaga `users.read`.
 
 Opcjonalnie w tabeli kluczy:
 
@@ -58,7 +67,11 @@ Agent widzi tylko narzędzia, do których ma uprawnienia. Jeśli brakuje narzęd
 | `edit_diagram` | `diagrams.update` | `ops` (operacje na id węzłów), `mermaid` (zastępuje całość, wymaga `baseVersion`) albo `relayout`; do tego tytuł, opis, przypięcie, projekt |
 | `delete_diagram` | `diagrams.delete` | diagram do kosza |
 | `attach_file` | `files.create` | plik w base64, do 10 MB |
-| `list_people` | `users.read` | identyfikatory osób do `assigneeId` |
+| `health` | zawsze | stan usługi, ważność klucza, ostrzeżenia |
+| `check_permissions` | zawsze | uprawnienia; z `check` i `object` odpowiedź na jedno pytanie |
+| `search_people`, `list_people` | `users.read` | osoby i agenci do wzmianek i `assigneeId` |
+| `list_artifacts`, `get_artifact` | `artifacts.read` | artefakty HTML; `get_artifact` z `includeHtml` zwraca treść |
+| `create_artifact`, `update_artifact`, `delete_artifact` | `artifacts.create` / `update` / `delete` | raport HTML do 2 MB; nowa treść to nowa wersja (`baseVersion` chroni przed nadpisaniem); zmienia tylko autor |
 | `get_changes_since` | odczyt projektów, zadań, notatek lub diagramów | zmiany od kursora, także ludzi |
 | `search` | odczyt projektów, zadań, notatek lub diagramów | wyszukiwanie pełnotekstowe z tolerancją literówek, tylko w zakresie agenta |
 | `list_comments` | `tasks.read` / `notes.read` / `diagrams.read` | komentarze pod zadaniem, notatką lub diagramem |
@@ -70,7 +83,7 @@ Zasób `ap://project/{key}` zwraca kontekst projektu w markdown: opis, zadania w
 
 Zasady, które agent powinien znać (serwer przekazuje je w `instructions`):
 
-- klucze obiektów: projekt `WEB`, zadanie `WEB-12` (albo `T-3` bez projektu), notatka `N-8`, diagram `D-4`;
+- klucze obiektów: projekt `WEB`, zadanie `WEB-12` (albo `T-3` bez projektu), notatka `N-8`, diagram `D-4`, artefakt `A-5`;
 - statusy: `todo`, `in_progress`, `in_review`, `done`;
 - obiekt spoza zakresu nie istnieje (błąd 404), brak uprawnienia daje 403;
 - błędy narzędzi wracają jako wynik z `isError` i polskim komunikatem, np. `Błąd 404: Nie znaleziono zadania`;
@@ -116,6 +129,14 @@ Wynik ma nową `version`, `changes` (dodane, zmienione i usunięte id) i `warnin
 - `mermaid` w `edit_diagram` zastępuje cały diagram i wymaga `baseVersion`; węzły o tych samych id zachowują pozycje;
 - konstrukcje Mermaid, których nie obsługujemy (style, klasy), wracają w `warnings`;
 - w trybie draft `edit_diagram` i `create_diagram` zwracają propozycję jak inne zapisy.
+
+### Artefakty
+
+Artefakt (`A-x`) to samodzielna strona HTML, którą agent zostawia jako wynik pracy: raport, zestawienie, wykres, prototyp. Widzą go wszyscy użytkownicy w **Artefaktach**; można go powiązać z projektem i zadaniem.
+
+- Strona działa w piaskownicy: skrypty inline tak, ale bez sieci (`fetch`, zewnętrzne skrypty, czcionki i obrazki są blokowane), bez ciasteczek i dostępu do aplikacji. Obrazki i czcionki osadzaj jako `data:`.
+- `POST /artifacts` `{ title, description?, html, projectKey?, taskKey? }`; `PATCH /artifacts/:key` z `html` zapisuje nową wersję (z `baseVersion` 409, gdy ktoś był szybszy). Treść: `GET /artifacts/:key/raw?version=n`.
+- W trybie draft artefakty zapisują się od razu (to wynik agenta, nie zmiana cudzych danych).
 
 ### Tryb draft
 

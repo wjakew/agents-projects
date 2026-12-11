@@ -390,7 +390,14 @@ describe('konserwacja', () => {
     await as(admin).del('/projects/OLD').expect(204);
     await as(admin).del('/tasks/T-1').expect(204);
     const m = t.moduleRef.get(MaintenanceService);
-    expect(await m.purgeTrash()).toEqual({ projects: 0, tasks: 0, notes: 0, diagrams: 0, files: 0 });
+    expect(await m.purgeTrash()).toEqual({
+      projects: 0,
+      tasks: 0,
+      notes: 0,
+      diagrams: 0,
+      artifacts: 0,
+      files: 0,
+    });
     const later = new Date(Date.now() + 31 * 86_400_000);
     expect(await m.purgeTrash(later)).toMatchObject({ projects: 1, tasks: 2 });
     expect(await t.db.select().from(projects)).toHaveLength(0);

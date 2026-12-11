@@ -15,15 +15,21 @@ const config: NextConfig = {
     return [{ source: '/api/:path*', destination: `${api}/api/:path*` }];
   },
   async headers() {
+    const common = [
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
+    ];
     return [
       {
-        source: '/:path*',
-        headers: [
-          { key: 'X-Frame-Options', value: 'DENY' },
-          { key: 'X-Content-Type-Options', value: 'nosniff' },
-          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
-        ],
+        // Wszystko poza artefaktami: bez osadzania w ramkach.
+        source: '/((?!api/v1/artifacts/).*)',
+        headers: [{ key: 'X-Frame-Options', value: 'DENY' }, ...common],
+      },
+      {
+        // HTML artefaktu osadza tylko aplikacja (API ustawia SAMEORIGIN i CSP sandbox, ADR-019).
+        source: '/api/v1/artifacts/:path*',
+        headers: [{ key: 'X-Content-Type-Options', value: 'nosniff' }],
       },
     ];
   },

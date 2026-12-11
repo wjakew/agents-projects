@@ -1,7 +1,10 @@
 import {
   type AgentAction,
   type AgentResource,
+  ARTIFACT_LIMITS,
   ATTACHMENT_OWNERS,
+  artifactListQuerySchema,
+  createArtifactSchema,
   createCommentSchema,
   createDiagramSchema,
   createNoteSchema,
@@ -24,12 +27,15 @@ import {
   noteListQuerySchema,
   PROJECT_STATUSES,
   type ProposedDto,
+  permissionCheckQuerySchema,
+  principalSearchQuerySchema,
   projectKeySchema,
   putDiagramDocSchema,
   searchQuerySchema,
   TASK_STATUS_LABELS,
   TASK_STATUSES,
   taskListQuerySchema,
+  updateArtifactSchema,
   updateDiagramSchema,
   updateNoteSchema,
   updateProjectSchema,
@@ -46,15 +52,17 @@ import type { ProposalsService } from '../collab/proposals.service';
 import type { SearchService } from '../collab/search.service';
 import type { AgentActor } from '../common/decorators';
 import type { EventsService } from '../events/events.service';
+import type { SelfService } from '../self/self.service';
+import type { ArtifactsService } from '../work/artifacts.service';
 import type { AttachmentsService } from '../work/attachments.service';
 import type { DiagramsService } from '../work/diagrams.service';
 import { isProposed } from '../work/drafts.service';
 import type { LabelsService } from '../work/labels.service';
 import type { NotesService } from '../work/notes.service';
 import type { NotificationsService } from '../work/notifications.service';
+import type { PrincipalsService } from '../work/principals.service';
 import type { ProjectsService } from '../work/projects.service';
 import type { TasksService } from '../work/tasks.service';
-import type { PrincipalsService } from './principals';
 
 export interface McpDeps {
   agents: AgentsService;
@@ -62,6 +70,8 @@ export interface McpDeps {
   tasks: TasksService;
   notes: NotesService;
   diagrams: DiagramsService;
+  artifacts: ArtifactsService;
+  self: SelfService;
   attachments: AttachmentsService;
   events: EventsService;
   principals: PrincipalsService;
@@ -75,9 +85,11 @@ export interface McpDeps {
   consumeWrite: () => Promise<boolean>;
 }
 
-const INSTRUCTIONS = `Agents Project: menedżer projektów (projekty, zadania, notatki, diagramy, pliki) dla ludzi i agentów.
-Zacznij od narzędzia whoami: pokazuje Twoje uprawnienia i zakres projektów. Widzisz tylko narzędzia, do których masz uprawnienia.
-Obiekty adresujesz kluczami: projekt WEB, zadanie WEB-12 (albo T-3 bez projektu), notatka N-8, diagram D-4.
+const INSTRUCTIONS = `Agents Project: menedżer projektów (projekty, zadania, notatki, diagramy, artefakty HTML, pliki) dla ludzi i agentów.
+Zacznij od narzędzi health (stan usługi i klucza) oraz whoami albo check_permissions (uprawnienia i zakres). Widzisz tylko narzędzia, do których masz uprawnienia.
+Obiekty adresujesz kluczami: projekt WEB, zadanie WEB-12 (albo T-3 bez projektu), notatka N-8, diagram D-4, artefakt A-5.
+Osoby do przypisania (assigneeId) i @wzmianek znajdziesz narzędziem search_people: pole mention wstaw do komentarza.
+Dłuższe wyniki pracy (raporty, analizy, wykresy) zapisuj jako artefakt (create_artifact): samodzielna strona HTML ze stylami i skryptami inline, bez zasobów z sieci; widzą ją wszyscy użytkownicy.
 Diagramy rysujesz kodem Mermaid (create_diagram) i zmieniasz operacjami na id węzłów (edit_diagram); pozycje liczy serwer.
 Statusy zadań: todo (Do zrobienia), in_progress (W toku), in_review (Do przeglądu), done (Gotowe).
 Zmiany zrobione przez ludzi pobierasz narzędziem get_changes_since: zapamiętaj next_cursor i podawaj go w kolejnym wywołaniu.
@@ -190,6 +202,29 @@ export function buildMcpServer(actor: AgentActor, d: McpDeps): McpServer {
       annotations: readOnly,
     },
     run('whoami', false, () => d.agents.whoami(actor)),
+  );
+  server.registerTool(
+    'health',
+    {
+      title: 'Stan usługi',
+      description:
+        'Czy usługa działa (baza, Redis), ważność Twojego klucza API i ostrzeżenia (np. klucz wygasa, tryb draft). Wywołaj na początku sesji.',
+      annotations: readOnly,
+    },
+    run('health', false, () => d.self.health(actor)),
+  );
+  server.registerTool(
+    'check_permissions',
+    {
+      title: 'Sprawdź uprawnienia',
+      description:
+        'Pełna macierz uprawnień, zakres, limity i lista możliwości. Podaj check (zasób:akcja, np. tasks:update) i opcjonalnie object (klucz, np. WEB-12), żeby sprawdzić konkretną akcję przed jej wykonaniem.',
+      inputSchema: permissionCheckQuerySchema.shape,
+      annotations: readOnly,
+    },
+    run('check_permissions', false, (a: unknown) =>
+      d.self.permissions(actor, parse(permissionCheckQuerySchema, a)),
+    ),
   );
 
   // ---------- Projekty ----------
@@ -614,6 +649,94 @@ Podaj baseVersion z get_diagram, żeby nie nadpisać zmian ludzi: przy nieaktual
         annotations: readOnly,
       },
       run('list_people', false, () => d.principals.list()),
+    );
+  if (can(actor, 'users', 'read'))
+    server.registerTool(
+      'search_people',
+      {
+        title: 'Szukaj osób',
+        description:
+          'Szukaj aktywnych ludzi i agentów po nazwie (q), opcjonalnie tylko kind: user albo agent. Wynik: id (do assigneeId / leadId) i mention (gotowa @wzmianka do komentarza).',
+        inputSchema: principalSearchQuerySchema.shape,
+        annotations: readOnly,
+      },
+      run('search_people', false, (a: unknown) =>
+        d.principals.search(actor, parse(principalSearchQuerySchema, a)),
+      ),
+    );
+
+  // ---------- Artefakty ----------
+
+  if (can(actor, 'artifacts', 'read')) {
+    server.registerTool(
+      'list_artifacts',
+      {
+        title: 'Lista artefaktów',
+        description:
+          'Artefakty HTML (raporty agentów) w Twoim zakresie. Filtry: q, project (klucz albo none), task, author (id).',
+        inputSchema: artifactListQuerySchema.shape,
+        annotations: readOnly,
+      },
+      run('list_artifacts', false, (a: unknown) =>
+        d.artifacts.list(actor, parse(artifactListQuerySchema, a)),
+      ),
+    );
+    server.registerTool(
+      'get_artifact',
+      {
+        title: 'Artefakt',
+        description:
+          'Metadane i lista wersji artefaktu. include_html: true dołącza HTML (bieżącej albo wskazanej wersji).',
+        inputSchema: {
+          key: key('Klucz artefaktu', 'A-5'),
+          include_html: z.boolean().default(false),
+          version: z.number().int().min(1).optional(),
+        },
+        annotations: readOnly,
+      },
+      run('get_artifact', false, (a: { key: string; include_html?: boolean; version?: number }) =>
+        d.artifacts.get(actor, a.key, { includeHtml: a.include_html ?? false, version: a.version }),
+      ),
+    );
+  }
+  if (can(actor, 'artifacts', 'create'))
+    server.registerTool(
+      'create_artifact',
+      {
+        title: 'Nowy artefakt HTML',
+        description: `Zapisz wynik pracy jako samodzielną stronę HTML, którą zobaczą wszyscy użytkownicy. Style, skrypty i obrazy (data:) inline: zasoby z sieci i fetch są zablokowane. Do ${ARTIFACT_LIMITS.bytes / 1024 / 1024} MB. Powiąż z projektem (projectKey) albo zadaniem (taskKey). Tryb draft nie dotyczy artefaktów.`,
+        inputSchema: createArtifactSchema.shape,
+        annotations: writes,
+      },
+      run('create_artifact', true, (a: unknown) => d.artifacts.create(actor, parse(createArtifactSchema, a))),
+    );
+  if (can(actor, 'artifacts', 'update'))
+    server.registerTool(
+      'update_artifact',
+      {
+        title: 'Nowa wersja artefaktu',
+        description:
+          'Nowy html tworzy kolejną wersję (podaj baseVersion z get_artifact: przy 409 ktoś zapisał nowszą). Możesz też zmienić title, description, taskKey. Tylko własne artefakty.',
+        inputSchema: z.object({ key: key('Klucz artefaktu', 'A-5'), ...updateArtifactSchema.shape }),
+        annotations: writes,
+      },
+      run('update_artifact', true, ({ key: k, ...rest }: { key: string }) =>
+        d.artifacts.update(actor, k, parse(updateArtifactSchema, rest)),
+      ),
+    );
+  if (can(actor, 'artifacts', 'delete'))
+    server.registerTool(
+      'delete_artifact',
+      {
+        title: 'Usuń artefakt',
+        description: 'Artefakt do kosza (do przywrócenia przez 30 dni).',
+        inputSchema: { key: key('Klucz artefaktu', 'A-5') },
+        annotations: deletes,
+      },
+      run('delete_artifact', true, async ({ key: k }: { key: string }) => {
+        await d.artifacts.remove(actor, k);
+        return { deleted: k };
+      }),
     );
 
   const readsAny = (['projects', 'tasks', 'notes', 'diagrams'] as const).some((r) => can(actor, r, 'read'));

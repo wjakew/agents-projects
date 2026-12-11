@@ -46,12 +46,14 @@ import {
   fmtDay,
   KeyStatus,
   PermissionMatrix,
+  PermissionPresets,
   ScopeEditor,
   type ScopeState,
   SecretReveal,
   sectionTitle,
   WriteModeEditor,
 } from '../agent-forms';
+import { AgentConnectPanel } from '../agent-onboarding';
 import { AgentUsage } from './agent-usage';
 import { AgentWebhooks } from './agent-webhooks';
 
@@ -127,7 +129,7 @@ function NewKeyDialog({
       }
     >
       {m.data ? (
-        <SecretReveal secret={m.data.secret} />
+        <SecretReveal secret={m.data.secret} agent={agent} />
       ) : (
         <form id="key-form" onSubmit={submit} noValidate>
           {m.error ? <Alert>{m.error.message}</Alert> : null}
@@ -236,7 +238,7 @@ function RotateKeyDialog({
       }
     >
       {m.data ? (
-        <SecretReveal secret={m.data.secret} />
+        <SecretReveal secret={m.data.secret} agent={agent} />
       ) : (
         <>
           {m.error ? <Alert>{m.error.message}</Alert> : null}
@@ -565,6 +567,7 @@ export function AgentDetail({ id }: { id: string }) {
         </Alert>
       ) : null}
 
+      <AgentConnectPanel agent={a} onNewKey={() => setKeyOpen(true)} />
       <AgentUsage agentId={a.id} />
       <h2 className={sectionTitle}>Ustawienia</h2>
 
@@ -610,6 +613,7 @@ export function AgentDetail({ id }: { id: string }) {
         </Field>
         <p className="mb-1.5 text-xs font-semibold text-sub">Uprawnienia</p>
         <div className="mb-4">
+          <PermissionPresets value={permissions} onChange={setPermissions} />
           <PermissionMatrix value={permissions} onChange={setPermissions} />
         </div>
         <ScopeEditor value={scope} onChange={setScope} error={err?.fieldErrors['scope.leadId']} />

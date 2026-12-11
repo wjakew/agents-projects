@@ -1,6 +1,8 @@
 import {
   AGENT_ACTIONS,
   AGENT_RESOURCES,
+  ARTIFACT_LIMITS,
+  createArtifactSchema,
   createCommentSchema,
   createDiagramSchema,
   createNoteSchema,
@@ -21,6 +23,7 @@ import {
   putDiagramDocSchema,
   TASK_PRIORITIES,
   TASK_STATUSES,
+  updateArtifactSchema,
   updateDiagramSchema,
   updateNoteSchema,
   updateProjectSchema,
@@ -270,6 +273,108 @@ const schemas: Record<string, Json> = {
     updatedBy: nullable(ref('PrincipalRef')),
     updatedAt: dateTime,
   }),
+  CreateArtifact: input(createArtifactSchema),
+  UpdateArtifact: input(updateArtifactSchema),
+  ArtifactListItem: obj({
+    id: str(undefined, { format: 'uuid' }),
+    key: str(undefined, { examples: ['A-5'] }),
+    title: str(),
+    description: str('Markdown'),
+    project: nullable(ref('ProjectRef')),
+    task: nullable(obj({ key: str(), title: str() })),
+    version: { type: 'integer' },
+    size: { type: 'integer', description: 'Rozmiar HTML bieżącej wersji (bajty)' },
+    createdBy: nullable(ref('PrincipalRef')),
+    updatedBy: nullable(ref('PrincipalRef')),
+    createdAt: dateTime,
+    updatedAt: dateTime,
+  }),
+  Artifact: {
+    allOf: [
+      ref('ArtifactListItem'),
+      obj(
+        {
+          versions: arr(
+            obj({
+              version: { type: 'integer' },
+              size: { type: 'integer' },
+              createdBy: nullable(ref('PrincipalRef')),
+              createdAt: dateTime,
+            }),
+          ),
+          rawUrl: str('Ścieżka do HTML w piaskownicy'),
+          canEdit: { type: 'boolean' },
+          canDelete: { type: 'boolean' },
+          html: str('Tylko z includeHtml=1'),
+        },
+        ['versions', 'rawUrl', 'canEdit', 'canDelete'],
+      ),
+    ],
+  },
+  PermissionsReport: obj(
+    {
+      kind: str(undefined, { enum: ['agent', 'user'] }),
+      id: str(undefined, { format: 'uuid' }),
+      name: str(),
+      role: nullable(str(undefined, { enum: ['admin', 'member', 'viewer'] })),
+      permissions: {
+        type: 'object',
+        description: 'Macierz zasób → akcje',
+        additionalProperties: arr(str(undefined, { enum: [...AGENT_ACTIONS] })),
+      },
+      scope: nullable({ type: 'object' }),
+      mode: nullable(str(undefined, { enum: ['full', 'draft'] })),
+      limits: nullable(obj({ requestsPerMinute: { type: 'integer' }, writesPerMinute: { type: 'integer' } })),
+      key: nullable(obj({ prefix: str(), expiresAt: nullable(dateTime) })),
+      summary: str(),
+      capabilities: arr(
+        obj({
+          id: str(),
+          kind: str(undefined, { enum: ['rest', 'mcp'] }),
+          call: str(),
+          resource: nullable(str()),
+          action: nullable(str()),
+          summary: str(),
+          allowed: { type: 'boolean' },
+        }),
+      ),
+      check: nullable(
+        obj({
+          resource: str(),
+          action: str(),
+          allowed: { type: 'boolean' },
+          inScope: nullable({ type: 'boolean' }),
+          reason: str(),
+        }),
+      ),
+    },
+    ['kind', 'id', 'name', 'permissions', 'summary', 'capabilities', 'check'],
+  ),
+  AgentHealth: obj({
+    status: str(undefined, { enum: ['ok', 'degraded'] }),
+    version: str(),
+    time: dateTime,
+    checks: obj({ database: { type: 'boolean' }, redis: { type: 'boolean' } }),
+    auth: obj(
+      {
+        kind: str(undefined, { enum: ['agent', 'user'] }),
+        id: str(),
+        name: str(),
+        keyPrefix: nullable(str()),
+        keyExpiresAt: nullable(dateTime),
+        keyExpiresInDays: nullable({ type: 'integer' }),
+        mode: nullable(str()),
+      },
+      ['kind', 'id', 'name'],
+    ),
+    warnings: arr(str()),
+  }),
+  PrincipalSearchItem: {
+    allOf: [
+      ref('PrincipalRef'),
+      obj({ mention: str('Gotowa @wzmianka, np. @Anna Nowak'), assignable: { type: 'boolean' } }),
+    ],
+  },
   CreateDiagram: input(createDiagramSchema),
   UpdateDiagram: input(updateDiagramSchema),
   PutDiagramDoc: input(putDiagramDocSchema),
@@ -303,7 +408,7 @@ const schemas: Record<string, Json> = {
     type: str('np. task.created, task.status_changed, task.assigned, note.updated, attachment.added'),
     at: dateTime,
     actor: nullable(ref('PrincipalRef')),
-    objectType: str(undefined, { enum: ['project', 'task', 'note', 'diagram'] }),
+    objectType: str(undefined, { enum: ['project', 'task', 'note', 'diagram', 'artifact'] }),
     objectId: str(),
     objectKey: nullable(str(undefined, { examples: ['WEB-12'] })),
     project: nullable(ref('ProjectRef')),
@@ -440,7 +545,10 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
         '- Uprawnienia: macierz typ obiektu × akcja (`projects.read`, `tasks.create`…). Brak uprawnienia: **403**.',
         '- Zakres: wszystkie projekty, wybrane projekty albo projekty danego lidera, opcjonalnie obiekty',
         '  bez projektu. Obiekty spoza zakresu nie istnieją dla agenta: **404**.',
-        '- Zacznij od `GET /me`, żeby sprawdzić tożsamość, uprawnienia i zakres.',
+        '- Zacznij od `GET /health/agent` (stan usługi i klucza) oraz `GET /me/permissions` (uprawnienia,',
+        '  zakres i lista możliwości; `?check=tasks:update&object=WEB-12` sprawdza konkretną akcję).',
+        '- Osoby do przypisania i @wzmianek: `GET /principals/search?q=…`.',
+        '- Artefakty: raporty HTML (`POST /artifacts`), widoczne dla wszystkich użytkowników.',
         '- Zmiany zrobione przez ludzi: webhooki (`POST /webhooks`), strumień `GET /stream` (SSE)',
         '  albo odpytywanie `GET /events?after=<kursor>`.',
         '- Serwer MCP (Streamable HTTP): `POST /api/v1/mcp` z tym samym kluczem; narzędzia odpowiadają uprawnieniom.',
@@ -459,6 +567,7 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
       { name: 'Zadania' },
       { name: 'Notatki' },
       { name: 'Diagramy' },
+      { name: 'Artefakty' },
       { name: 'Pliki' },
       { name: 'Zdarzenia' },
       { name: 'Osoby' },
@@ -495,6 +604,105 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
         get: op('Kim jestem i co mogę', {
           tags: ['Tożsamość'],
           responses: { ...ok(ref('WhoAmI')), ...errors },
+        }),
+      },
+      '/me/permissions': {
+        get: op('Moje uprawnienia, zakres, limity i możliwości', {
+          tags: ['Tożsamość'],
+          description:
+            'Pełna macierz uprawnień i lista wywołań REST/MCP z flagą `allowed`. `check=zasób:akcja` (np. `tasks:update`) sprawdza akcję, a z `object=WEB-12` także to, czy obiekt jest w zakresie (artefakty: czy jesteś autorem).',
+          parameters: [
+            q('check', 'zasób:akcja, np. tasks:update, artifacts:create'),
+            q('object', 'Klucz obiektu: WEB, WEB-12, T-3, N-8, D-4, A-5'),
+          ],
+          responses: { ...ok(ref('PermissionsReport')), ...errors },
+        }),
+      },
+      '/me/skill': {
+        get: op('Skill agenta (markdown)', {
+          tags: ['Tożsamość'],
+          description:
+            'Aktualne instrukcje pracy z systemem wygenerowane dla Twoich uprawnień (SKILL.md, uprawnienia, artefakty).',
+          responses: {
+            '200': { description: 'OK', content: { 'text/markdown': { schema: str() } } },
+            ...errors,
+          },
+        }),
+      },
+      '/health/agent': {
+        get: op('Stan usługi z perspektywy agenta', {
+          tags: ['Tożsamość'],
+          description:
+            'Baza i Redis, wersja, ważność klucza i ostrzeżenia (klucz wygasa za < 7 dni, tryb draft, brak uprawnień). 503, gdy usługa działa częściowo.',
+          responses: {
+            ...ok(ref('AgentHealth')),
+            ...errors,
+            '503': {
+              description: 'Usługa działa częściowo',
+              content: { 'application/problem+json': { schema: ref('Problem') } },
+            },
+          },
+        }),
+      },
+      '/artifacts': {
+        get: op('Lista artefaktów', {
+          tags: ['Artefakty'],
+          description: scope('artifacts.read'),
+          parameters: [
+            q('q', 'Szukaj w tytule, opisie i kluczu'),
+            q('project', 'Klucz projektu albo `none`'),
+            q('task', 'Klucz zadania'),
+            q('author', 'id autora (człowiek albo agent)'),
+            q('limit', 'Domyślnie 100, najwyżej 200', { type: 'integer' }),
+          ],
+          responses: { ...ok(arr(ref('ArtifactListItem'))), ...errors },
+        }),
+        post: op('Utwórz artefakt HTML', {
+          tags: ['Artefakty'],
+          description: `${scope('artifacts.create')}. Samodzielna strona HTML (do ${ARTIFACT_LIMITS.bytes / 1024 / 1024} MB) wyświetlana w piaskownicy: style, skrypty i obrazy inline (\`data:\`), bez zasobów z sieci i bez \`fetch\`. Widzą ją wszyscy użytkownicy. Tryb draft nie dotyczy artefaktów.`,
+          parameters: [idem],
+          requestBody: body('CreateArtifact'),
+          responses: { ...ok(ref('Artifact'), 'Utworzono', '201'), ...errors },
+        }),
+      },
+      '/artifacts/{key}': {
+        parameters: [keyParam('key', 'A-5')],
+        get: op('Artefakt z listą wersji', {
+          tags: ['Artefakty'],
+          description: scope('artifacts.read'),
+          parameters: [
+            q('includeHtml', '1 = dołącz HTML', { type: 'string', enum: ['0', '1'] }),
+            q('version', 'Wersja HTML dla includeHtml', { type: 'integer' }),
+          ],
+          responses: { ...ok(ref('Artifact')), ...errors },
+        }),
+        patch: op('Nowa wersja HTML albo zmiana tytułu, opisu, zadania', {
+          tags: ['Artefakty'],
+          description: `${scope('artifacts.update')}. Tylko autor (albo administrator). Nowy \`html\` tworzy kolejną wersję; \`baseVersion\` chroni przed nadpisaniem (409).`,
+          parameters: [idem],
+          requestBody: body('UpdateArtifact'),
+          responses: { ...ok(ref('Artifact')), ...errors, '409': problem('Ktoś zapisał nowszą wersję') },
+        }),
+        delete: op('Przenieś artefakt do kosza (30 dni)', {
+          tags: ['Artefakty'],
+          description: scope('artifacts.delete'),
+          parameters: [idem],
+          responses: { '204': { description: 'Przeniesiono do kosza' }, ...errors },
+        }),
+      },
+      '/artifacts/{key}/raw': {
+        parameters: [keyParam('key', 'A-5')],
+        get: op('HTML artefaktu', {
+          tags: ['Artefakty'],
+          description: `${scope('artifacts.read')}. Odpowiedź ma CSP \`sandbox allow-scripts\` i \`connect-src 'none'\`. \`download=1\` zwraca plik do pobrania.`,
+          parameters: [
+            q('version', 'Wersja (domyślnie bieżąca)', { type: 'integer' }),
+            q('download', '1 = pobierz jako plik', { type: 'string', enum: ['0', '1'] }),
+          ],
+          responses: {
+            '200': { description: 'OK', content: { 'text/html': { schema: str() } } },
+            ...errors,
+          },
         }),
       },
       '/projects': {
@@ -1032,6 +1240,18 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
           tags: ['Osoby'],
           description: scope('users.read'),
           responses: { ...ok(arr(ref('PrincipalRef'))), ...errors },
+        }),
+      },
+      '/principals/search': {
+        get: op('Szukaj osób i agentów (wzmianki, przypisania)', {
+          tags: ['Osoby'],
+          description: `${scope('users.read')}. Najpierw dopasowania od początku nazwy. \`mention\` wstaw do komentarza, \`id\` do \`assigneeId\` / \`leadId\`.`,
+          parameters: [
+            q('q', 'Fragment nazwy (można z @)'),
+            q('kind', 'user albo agent', { type: 'string', enum: ['user', 'agent'] }),
+            q('limit', 'Domyślnie 20, najwyżej 50', { type: 'integer' }),
+          ],
+          responses: { ...ok(arr(ref('PrincipalSearchItem'))), ...errors },
         }),
       },
     },

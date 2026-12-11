@@ -1,0 +1,1124 @@
+import {
+  AGENT_ACTION_LABELS,
+  AGENT_ACTIONS,
+  AGENT_ALLOWED_ACTIONS,
+  AGENT_RESOURCE_LABELS,
+  AGENT_RESOURCES,
+  type AgentAction,
+  type AgentPermissions,
+  type AgentResource,
+  type AgentScopeDto,
+  type CapabilityDto,
+  permissionsSummary,
+  scopeSummary,
+} from './agents';
+import { ARTIFACT_LIMITS } from './artifacts';
+import type { AgentMode } from './collab';
+
+/*
+ * Pakiet startowy agenta (ADR-020): skill w formacie Agent Skills (SKILL.md + references/), prompt
+ * startowy i konfiguracja połączenia. Generowany z danych agenta, więc opisuje dokładnie jego
+ * uprawnienia. Ten sam kod buduje zip w przeglądarce (z kluczem, który nie wraca na serwer)
+ * i odpowiada na GET /me/skill (bez klucza).
+ */
+
+// ---------- Katalog możliwości ----------
+
+interface Capability {
+  id: string;
+  kind: 'rest' | 'mcp';
+  call: string;
+  /** null = zawsze dostępne. */
+  need: [AgentResource, AgentAction] | null;
+  /** Wystarczy dowolne z tych uprawnień (np. komentarze, feed). */
+  any?: [AgentResource, AgentAction][];
+  summary: string;
+}
+
+const READS: [AgentResource, AgentAction][] = (
+  ['projects', 'tasks', 'notes', 'diagrams', 'artifacts'] as const
+).map((r) => [r, 'read']);
+
+const CAPS: Capability[] = [
+  // Tożsamość i samosprawdzenie
+  {
+    id: 'health',
+    kind: 'rest',
+    call: 'GET /api/v1/health/agent',
+    need: null,
+    summary: 'Stan usługi (baza, Redis), ważność klucza i ostrzeżenia',
+  },
+  {
+    id: 'me',
+    kind: 'rest',
+    call: 'GET /api/v1/me',
+    need: null,
+    summary: 'Tożsamość, uprawnienia, zakres, tryb zapisu',
+  },
+  {
+    id: 'me-permissions',
+    kind: 'rest',
+    call: 'GET /api/v1/me/permissions',
+    need: null,
+    summary:
+      'Macierz uprawnień i lista możliwości; ?check=tasks:update&object=WEB-12 sprawdza konkretną akcję i obiekt',
+  },
+  {
+    id: 'me-skill',
+    kind: 'rest',
+    call: 'GET /api/v1/me/skill',
+    need: null,
+    summary: 'Aktualna wersja tego skilla (markdown) po zmianie uprawnień',
+  },
+  { id: 'mcp-health', kind: 'mcp', call: 'health', need: null, summary: 'Stan usługi i ważność klucza' },
+  { id: 'mcp-whoami', kind: 'mcp', call: 'whoami', need: null, summary: 'Tożsamość, uprawnienia i zakres' },
+  {
+    id: 'mcp-check',
+    kind: 'mcp',
+    call: 'check_permissions',
+    need: null,
+    summary: 'Czy mogę wykonać akcję (opcjonalnie na konkretnym obiekcie)',
+  },
+  // Projekty
+  {
+    id: 'projects-list',
+    kind: 'rest',
+    call: 'GET /api/v1/projects',
+    need: ['projects', 'read'],
+    summary: 'Projekty w zakresie',
+  },
+  {
+    id: 'projects-get',
+    kind: 'rest',
+    call: 'GET /api/v1/projects/{key}',
+    need: ['projects', 'read'],
+    summary: 'Projekt z liderem i członkami',
+  },
+  {
+    id: 'projects-files',
+    kind: 'rest',
+    call: 'GET /api/v1/projects/{key}/attachments',
+    need: ['files', 'read'],
+    summary: 'Pliki projektu',
+  },
+  {
+    id: 'projects-create',
+    kind: 'rest',
+    call: 'POST /api/v1/projects',
+    need: ['projects', 'create'],
+    summary: 'Nowy projekt (klucz 2–10 znaków A–Z/cyfry)',
+  },
+  {
+    id: 'projects-update',
+    kind: 'rest',
+    call: 'PATCH /api/v1/projects/{key}',
+    need: ['projects', 'update'],
+    summary: 'Nazwa, opis, lider, członkowie, status',
+  },
+  {
+    id: 'projects-delete',
+    kind: 'rest',
+    call: 'DELETE /api/v1/projects/{key}',
+    need: ['projects', 'delete'],
+    summary: 'Projekt do kosza',
+  },
+  {
+    id: 'mcp-projects',
+    kind: 'mcp',
+    call: 'list_projects, get_project',
+    need: ['projects', 'read'],
+    summary: 'Projekty; get_project dołącza zadania i notatki',
+  },
+  {
+    id: 'mcp-projects-create',
+    kind: 'mcp',
+    call: 'create_project',
+    need: ['projects', 'create'],
+    summary: 'Nowy projekt',
+  },
+  {
+    id: 'mcp-projects-update',
+    kind: 'mcp',
+    call: 'update_project',
+    need: ['projects', 'update'],
+    summary: 'Zmiana projektu',
+  },
+  {
+    id: 'mcp-projects-delete',
+    kind: 'mcp',
+    call: 'delete_project',
+    need: ['projects', 'delete'],
+    summary: 'Projekt do kosza',
+  },
+  // Zadania
+  {
+    id: 'tasks-list',
+    kind: 'rest',
+    call: 'GET /api/v1/tasks',
+    need: ['tasks', 'read'],
+    summary: 'Filtry: project, assignee (me|none|uuid), status, label, due (overdue|week|none), parent, q',
+  },
+  {
+    id: 'tasks-get',
+    kind: 'rest',
+    call: 'GET /api/v1/tasks/{key}',
+    need: ['tasks', 'read'],
+    summary: 'Zadanie z podzadaniami i plikami',
+  },
+  {
+    id: 'tasks-create',
+    kind: 'rest',
+    call: 'POST /api/v1/tasks',
+    need: ['tasks', 'create'],
+    summary: 'Nowe zadanie: title, projectKey, status, assigneeId, priority, dueDate, labels, parentKey',
+  },
+  {
+    id: 'tasks-update',
+    kind: 'rest',
+    call: 'PATCH /api/v1/tasks/{key}',
+    need: ['tasks', 'update'],
+    summary: 'Zmiana pól zadania (tylko zmieniane pola)',
+  },
+  {
+    id: 'tasks-delete',
+    kind: 'rest',
+    call: 'DELETE /api/v1/tasks/{key}',
+    need: ['tasks', 'delete'],
+    summary: 'Zadanie do kosza',
+  },
+  {
+    id: 'labels',
+    kind: 'rest',
+    call: 'GET /api/v1/labels',
+    need: ['tasks', 'read'],
+    summary: 'Etykiety z liczbą zadań',
+  },
+  {
+    id: 'mcp-tasks',
+    kind: 'mcp',
+    call: 'search_tasks, get_task, list_labels',
+    need: ['tasks', 'read'],
+    summary: 'Wyszukiwanie i odczyt zadań',
+  },
+  {
+    id: 'mcp-tasks-create',
+    kind: 'mcp',
+    call: 'create_task',
+    need: ['tasks', 'create'],
+    summary: 'Nowe zadanie',
+  },
+  {
+    id: 'mcp-tasks-update',
+    kind: 'mcp',
+    call: 'update_task',
+    need: ['tasks', 'update'],
+    summary: 'Zmiana zadania (status, osoba, termin…)',
+  },
+  {
+    id: 'mcp-tasks-delete',
+    kind: 'mcp',
+    call: 'delete_task',
+    need: ['tasks', 'delete'],
+    summary: 'Zadanie do kosza',
+  },
+  // Notatki
+  {
+    id: 'notes-list',
+    kind: 'rest',
+    call: 'GET /api/v1/notes',
+    need: ['notes', 'read'],
+    summary: 'Notatki (project, q)',
+  },
+  {
+    id: 'notes-get',
+    kind: 'rest',
+    call: 'GET /api/v1/notes/{key}',
+    need: ['notes', 'read'],
+    summary: 'Notatka w markdown',
+  },
+  {
+    id: 'notes-create',
+    kind: 'rest',
+    call: 'POST /api/v1/notes',
+    need: ['notes', 'create'],
+    summary: 'Nowa notatka (markdown)',
+  },
+  {
+    id: 'notes-update',
+    kind: 'rest',
+    call: 'PATCH /api/v1/notes/{key}',
+    need: ['notes', 'update'],
+    summary: 'Zmiana notatki',
+  },
+  {
+    id: 'notes-delete',
+    kind: 'rest',
+    call: 'DELETE /api/v1/notes/{key}',
+    need: ['notes', 'delete'],
+    summary: 'Notatka do kosza',
+  },
+  {
+    id: 'mcp-notes',
+    kind: 'mcp',
+    call: 'search_notes, get_note',
+    need: ['notes', 'read'],
+    summary: 'Wyszukiwanie i odczyt notatek',
+  },
+  {
+    id: 'mcp-notes-create',
+    kind: 'mcp',
+    call: 'add_note',
+    need: ['notes', 'create'],
+    summary: 'Nowa notatka',
+  },
+  {
+    id: 'mcp-notes-update',
+    kind: 'mcp',
+    call: 'update_note',
+    need: ['notes', 'update'],
+    summary: 'Zmiana notatki',
+  },
+  {
+    id: 'mcp-notes-delete',
+    kind: 'mcp',
+    call: 'delete_note',
+    need: ['notes', 'delete'],
+    summary: 'Notatka do kosza',
+  },
+  // Diagramy
+  {
+    id: 'diagrams-list',
+    kind: 'rest',
+    call: 'GET /api/v1/diagrams',
+    need: ['diagrams', 'read'],
+    summary: 'Diagramy (project, q)',
+  },
+  {
+    id: 'diagrams-get',
+    kind: 'rest',
+    call: 'GET /api/v1/diagrams/{key}?format=json|mermaid|svg',
+    need: ['diagrams', 'read'],
+    summary: 'Diagram jako JSON, Mermaid albo SVG',
+  },
+  {
+    id: 'diagrams-create',
+    kind: 'rest',
+    call: 'POST /api/v1/diagrams',
+    need: ['diagrams', 'create'],
+    summary: 'Diagram z kodu Mermaid (flowchart) albo dokumentu',
+  },
+  {
+    id: 'diagrams-ops',
+    kind: 'rest',
+    call: 'POST /api/v1/diagrams/{key}/ops',
+    need: ['diagrams', 'update'],
+    summary: 'Operacje na id węzłów (z baseVersion)',
+  },
+  {
+    id: 'diagrams-update',
+    kind: 'rest',
+    call: 'PATCH /api/v1/diagrams/{key}',
+    need: ['diagrams', 'update'],
+    summary: 'Tytuł, opis, przypięcie, projekt',
+  },
+  {
+    id: 'diagrams-delete',
+    kind: 'rest',
+    call: 'DELETE /api/v1/diagrams/{key}',
+    need: ['diagrams', 'delete'],
+    summary: 'Diagram do kosza',
+  },
+  {
+    id: 'mcp-diagrams',
+    kind: 'mcp',
+    call: 'list_diagrams, get_diagram',
+    need: ['diagrams', 'read'],
+    summary: 'Diagramy; get_diagram zwraca Mermaid i version',
+  },
+  {
+    id: 'mcp-diagrams-create',
+    kind: 'mcp',
+    call: 'create_diagram',
+    need: ['diagrams', 'create'],
+    summary: 'Diagram z Mermaid',
+  },
+  {
+    id: 'mcp-diagrams-update',
+    kind: 'mcp',
+    call: 'edit_diagram',
+    need: ['diagrams', 'update'],
+    summary: 'ops, mermaid albo relayout',
+  },
+  {
+    id: 'mcp-diagrams-delete',
+    kind: 'mcp',
+    call: 'delete_diagram',
+    need: ['diagrams', 'delete'],
+    summary: 'Diagram do kosza',
+  },
+  // Artefakty
+  {
+    id: 'artifacts-list',
+    kind: 'rest',
+    call: 'GET /api/v1/artifacts',
+    need: ['artifacts', 'read'],
+    summary: 'Artefakty (q, project, task, author)',
+  },
+  {
+    id: 'artifacts-get',
+    kind: 'rest',
+    call: 'GET /api/v1/artifacts/{key}',
+    need: ['artifacts', 'read'],
+    summary: 'Metadane i wersje; ?includeHtml=1 dołącza HTML',
+  },
+  {
+    id: 'artifacts-raw',
+    kind: 'rest',
+    call: 'GET /api/v1/artifacts/{key}/raw?version=n',
+    need: ['artifacts', 'read'],
+    summary: 'Sam HTML wersji',
+  },
+  {
+    id: 'artifacts-create',
+    kind: 'rest',
+    call: 'POST /api/v1/artifacts',
+    need: ['artifacts', 'create'],
+    summary: 'Nowy artefakt HTML: title, description, html, projectKey, taskKey',
+  },
+  {
+    id: 'artifacts-update',
+    kind: 'rest',
+    call: 'PATCH /api/v1/artifacts/{key}',
+    need: ['artifacts', 'update'],
+    summary: 'Nowa wersja HTML (baseVersion) albo zmiana tytułu/opisu; tylko własne artefakty',
+  },
+  {
+    id: 'artifacts-delete',
+    kind: 'rest',
+    call: 'DELETE /api/v1/artifacts/{key}',
+    need: ['artifacts', 'delete'],
+    summary: 'Artefakt do kosza',
+  },
+  {
+    id: 'mcp-artifacts',
+    kind: 'mcp',
+    call: 'list_artifacts, get_artifact',
+    need: ['artifacts', 'read'],
+    summary: 'Artefakty i ich wersje',
+  },
+  {
+    id: 'mcp-artifacts-create',
+    kind: 'mcp',
+    call: 'create_artifact',
+    need: ['artifacts', 'create'],
+    summary: 'Nowy artefakt HTML',
+  },
+  {
+    id: 'mcp-artifacts-update',
+    kind: 'mcp',
+    call: 'update_artifact',
+    need: ['artifacts', 'update'],
+    summary: 'Nowa wersja artefaktu',
+  },
+  {
+    id: 'mcp-artifacts-delete',
+    kind: 'mcp',
+    call: 'delete_artifact',
+    need: ['artifacts', 'delete'],
+    summary: 'Artefakt do kosza',
+  },
+  // Pliki
+  {
+    id: 'files-upload',
+    kind: 'rest',
+    call: 'POST /api/v1/attachments (multipart)',
+    need: ['files', 'create'],
+    summary: 'Plik do projektu, zadania lub notatki (do 25 MB)',
+  },
+  {
+    id: 'files-get',
+    kind: 'rest',
+    call: 'GET /api/v1/attachments/{id}/content',
+    need: ['files', 'read'],
+    summary: 'Pobranie pliku',
+  },
+  {
+    id: 'files-delete',
+    kind: 'rest',
+    call: 'DELETE /api/v1/attachments/{id}',
+    need: ['files', 'delete'],
+    summary: 'Plik do kosza',
+  },
+  {
+    id: 'mcp-files',
+    kind: 'mcp',
+    call: 'attach_file',
+    need: ['files', 'create'],
+    summary: 'Plik w base64, do 10 MB',
+  },
+  // Osoby
+  {
+    id: 'people-search',
+    kind: 'rest',
+    call: 'GET /api/v1/principals/search?q=&kind=user|agent',
+    need: ['users', 'read'],
+    summary: 'Szukaj osób i agentów: id do assigneeId/leadId i gotowa @wzmianka',
+  },
+  {
+    id: 'people-list',
+    kind: 'rest',
+    call: 'GET /api/v1/principals',
+    need: ['users', 'read'],
+    summary: 'Wszyscy aktywni ludzie i agenci',
+  },
+  {
+    id: 'mcp-people',
+    kind: 'mcp',
+    call: 'search_people, list_people',
+    need: ['users', 'read'],
+    summary: 'Osoby do wzmianek i przypisań',
+  },
+  // Współpraca
+  {
+    id: 'comments',
+    kind: 'rest',
+    call: 'GET|POST /api/v1/{tasks|notes|diagrams}/{key}/comments',
+    need: null,
+    any: [
+      ['tasks', 'update'],
+      ['notes', 'update'],
+      ['diagrams', 'update'],
+    ],
+    summary: 'Komentarze (odczyt: read, dodanie: update danego typu); @Nazwa wysyła powiadomienie',
+  },
+  {
+    id: 'mcp-comments',
+    kind: 'mcp',
+    call: 'list_comments, add_comment',
+    need: null,
+    any: [
+      ['tasks', 'read'],
+      ['notes', 'read'],
+      ['diagrams', 'read'],
+    ],
+    summary: 'Komentarze pod zadaniem, notatką, diagramem',
+  },
+  {
+    id: 'notifications',
+    kind: 'rest',
+    call: 'GET /api/v1/notifications, POST /api/v1/notifications/read',
+    need: null,
+    summary: 'Wzmianki, przypisania, komentarze, decyzje o propozycjach',
+  },
+  {
+    id: 'mcp-notifications',
+    kind: 'mcp',
+    call: 'list_notifications, mark_notifications_read',
+    need: null,
+    summary: 'Powiadomienia',
+  },
+  {
+    id: 'proposals',
+    kind: 'rest',
+    call: 'GET /api/v1/proposals',
+    need: null,
+    summary: 'Twoje propozycje (tryb draft) i ich status',
+  },
+  {
+    id: 'mcp-proposals',
+    kind: 'mcp',
+    call: 'list_my_proposals',
+    need: null,
+    summary: 'Propozycje w trybie draft',
+  },
+  {
+    id: 'search',
+    kind: 'rest',
+    call: 'GET /api/v1/search?q=',
+    need: null,
+    any: READS,
+    summary: 'Wyszukiwanie pełnotekstowe w zakresie',
+  },
+  {
+    id: 'mcp-search',
+    kind: 'mcp',
+    call: 'search',
+    need: null,
+    any: READS,
+    summary: 'Wyszukiwanie pełnotekstowe',
+  },
+  {
+    id: 'events',
+    kind: 'rest',
+    call: 'GET /api/v1/events?after=<cursor>',
+    need: null,
+    any: READS,
+    summary: 'Zmiany od kursora (także ludzi); zapamiętaj nextCursor',
+  },
+  {
+    id: 'mcp-events',
+    kind: 'mcp',
+    call: 'get_changes_since',
+    need: null,
+    any: READS,
+    summary: 'Zmiany od kursora',
+  },
+  {
+    id: 'stream',
+    kind: 'rest',
+    call: 'GET /api/v1/stream (SSE)',
+    need: null,
+    any: READS,
+    summary: 'Zmiany na żywo (Server-Sent Events)',
+  },
+  {
+    id: 'webhooks',
+    kind: 'rest',
+    call: 'GET|POST|PATCH|DELETE /api/v1/webhooks',
+    need: null,
+    summary: 'Własne webhooki (powiadomienia o zmianach na Twój adres)',
+  },
+];
+
+type Perms = Partial<Record<AgentResource, AgentAction[]>>;
+const has = (p: Perms, r: AgentResource, a: AgentAction) => !!p[r]?.includes(a);
+
+/** Możliwości (REST i MCP) z informacją, czy dany zestaw uprawnień na nie pozwala. */
+export function agentCapabilities(p: Perms): CapabilityDto[] {
+  return CAPS.map((c) => ({
+    id: c.id,
+    kind: c.kind,
+    call: c.call,
+    resource: c.need?.[0] ?? null,
+    action: c.need?.[1] ?? null,
+    summary: c.summary,
+    allowed: c.need ? has(p, c.need[0], c.need[1]) : c.any ? c.any.some(([r, a]) => has(p, r, a)) : true,
+  }));
+}
+
+// ---------- Pakiet startowy ----------
+
+export interface SkillAgent {
+  id: string;
+  name: string;
+  description: string;
+  permissions: AgentPermissions;
+  scope: AgentScopeDto;
+  mode: AgentMode;
+}
+
+export interface AgentSkillOptions {
+  agent: SkillAgent;
+  /** Adres aplikacji, np. https://projekty.example.com (bez ukośnika na końcu). */
+  baseUrl: string;
+  /** Pełny klucz API: tylko w przeglądarce, zaraz po wygenerowaniu. */
+  secret?: string;
+  /** Wstaw klucz do treści promptu (dla agentów bez zmiennych środowiskowych). */
+  secretInPrompt?: boolean;
+}
+
+export interface AgentSkillBundle {
+  /** Ścieżki względem katalogu głównego zipa. */
+  files: Record<string, string>;
+  startPrompt: string;
+  /** Proponowana nazwa pliku zip. */
+  fileName: string;
+}
+
+export const SKILL_DIR = 'agents-project';
+export const KEY_ENV = 'AGENTS_PROJECT_KEY';
+export const URL_ENV = 'AGENTS_PROJECT_URL';
+
+export function slugify(s: string): string {
+  const out = s
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/ł/g, 'l')
+    .replace(/Ł/g, 'L')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return out || 'agent';
+}
+
+const cell = (s: string) => s.replace(/\|/g, '\\|');
+
+function permissionsTable(p: AgentPermissions): string {
+  const head = `| Obiekt | ${AGENT_ACTIONS.map((a) => AGENT_ACTION_LABELS[a]).join(' | ')} |`;
+  const sep = `| --- | ${AGENT_ACTIONS.map(() => ':---:').join(' | ')} |`;
+  const rows = AGENT_RESOURCES.map(
+    (r) =>
+      `| ${AGENT_RESOURCE_LABELS[r]} (\`${r}\`) | ${AGENT_ACTIONS.map((a) =>
+        !AGENT_ALLOWED_ACTIONS[r].includes(a) ? '—' : p[r]?.includes(a) ? '✅' : '❌',
+      ).join(' | ')} |`,
+  );
+  return [head, sep, ...rows].join('\n');
+}
+
+function scopeText(s: AgentScopeDto): string {
+  const lines = [`- Zakres: **${scopeSummary(s)}**.`];
+  if (s.mode === 'projects')
+    lines.push(
+      s.projects.length
+        ? `- Projekty: ${s.projects.map((p) => `\`${p.key}\` (${p.name})`).join(', ')} oraz projekty, które sam założysz.`
+        : '- Nie masz jeszcze przypisanych projektów: widzisz tylko projekty, które sam założysz.',
+    );
+  if (s.mode === 'lead')
+    lines.push(`- Widzisz projekty prowadzone przez: ${s.lead?.name ?? '—'} (także przyszłe).`);
+  if (s.mode !== 'all')
+    lines.push(
+      s.standalone
+        ? '- Widzisz też obiekty bez projektu (zadania `T-n`, notatki, diagramy i artefakty bez projektu).'
+        : '- Obiekty bez projektu są dla Ciebie niewidoczne.',
+    );
+  lines.push('- Obiekt spoza zakresu „nie istnieje”: dostajesz 404, nie 403.');
+  return lines.join('\n');
+}
+
+function modeText(mode: AgentMode): string {
+  return mode === 'draft'
+    ? [
+        '**Tryb draft.** Twoje utworzenia, zmiany i usunięcia projektów, zadań, notatek i diagramów nie zapisują się od razu:',
+        'REST zwraca HTTP 202 z `{ "proposed": true, "changeRequest": … }`, a człowiek akceptuje albo odrzuca propozycję.',
+        'Decyzję zobaczysz w powiadomieniach (`proposal_decided`) i w `GET /api/v1/proposals`. Nie ponawiaj zapisu, który zwrócił propozycję.',
+        'Wyjątki: komentarze i artefakty zapisują się od razu; plików w trybie draft nie dodajesz.',
+      ].join('\n')
+    : '**Tryb pełny.** Zmiany zapisują się od razu. Ludzie widzą je w Aktywności z plakietką agenta i mogą je cofnąć.';
+}
+
+function capabilityList(p: AgentPermissions, kind: 'rest' | 'mcp', allowed: boolean): string {
+  const items = agentCapabilities(p).filter((c) => c.kind === kind && c.allowed === allowed);
+  if (!items.length) return '_Brak._';
+  return [
+    `| ${kind === 'rest' ? 'Wywołanie' : 'Narzędzie'} | Co robi |`,
+    '| --- | --- |',
+    ...items.map((c) => `| \`${cell(c.call)}\` | ${cell(c.summary)} |`),
+  ].join('\n');
+}
+
+function skillMd(o: AgentSkillOptions): string {
+  const a = o.agent;
+  const p = a.permissions;
+  const canWrite = AGENT_RESOURCES.some((r) => p[r]?.some((x) => x !== 'read'));
+  const workflow: string[] = [
+    '1. **Sprawdź połączenie:** `GET /api/v1/health/agent` (MCP: `health`). `status: "ok"` i brak ostrzeżeń = możesz pracować. Ostrzeżenie o wygasającym kluczu przekaż człowiekowi.',
+    '2. **Sprawdź uprawnienia:** `GET /api/v1/me/permissions` (MCP: `check_permissions`). Przed nietypową akcją zapytaj `?check=tasks:update&object=WEB-12` zamiast próbować na ślepo.',
+    '3. **Odbierz powiadomienia:** `GET /api/v1/notifications` (MCP: `list_notifications`) – wzmianki, przypisania, komentarze, decyzje o propozycjach. Po obsłużeniu oznacz jako przeczytane.',
+    '4. **Nadrób zmiany:** `GET /api/v1/events?after=<kursor>` (MCP: `get_changes_since`). Zapamiętaj `nextCursor` między sesjami.',
+    '5. **Działaj w ramach uprawnień** (tabela niżej) i zostawiaj ślad: komentarz z podsumowaniem pod zadaniem, a dłuższe wyniki jako artefakt.',
+  ];
+  return `---
+name: agents-project
+description: Praca z systemem Agents Project (projekty, zadania, notatki, diagramy, artefakty HTML, komentarze i powiadomienia) jako agent „${a.name}”. Użyj, gdy masz czytać lub zmieniać zadania, notatki, diagramy, szukać osób do przypisania lub wzmianki, zostawić raport jako artefakt albo sprawdzić swoje uprawnienia w Agents Project.
+---
+
+# Agents Project – skill agenta „${a.name}”
+
+${a.description ? `> ${a.description.replace(/\n/g, '\n> ')}\n\n` : ''}Agents Project to menedżer projektów w stylu Jira, w którym ludzie i agenci AI pracują na tych samych danych: projektach, zadaniach (tablica Kanban), notatkach (markdown), diagramach (Mermaid) i artefaktach (strony HTML z wynikami pracy agentów). Każda Twoja zmiana jest widoczna w Aktywności z plakietką agenta.
+
+## Połączenie
+
+- Adres aplikacji: \`${o.baseUrl}\` (zmienna \`${URL_ENV}\`).
+- Klucz API: zmienna środowiskowa \`${KEY_ENV}\` (\`ap_live_…\`). Nigdy nie wypisuj go w komentarzach, notatkach, artefaktach ani logach.
+- **REST:** \`${o.baseUrl}/api/v1\`, nagłówek \`Authorization: Bearer $${KEY_ENV}\`, JSON. Błędy jako \`application/problem+json\` z polskim \`detail\`.
+- **MCP:** \`${o.baseUrl}/api/v1/mcp\` (Streamable HTTP, tylko POST, bez sesji), ten sam nagłówek. Konfiguracja: \`config/mcp.json\`. Widzisz tylko narzędzia, na które masz uprawnienia.
+- Ponawiane zapisy REST wysyłaj z nagłówkiem \`Idempotency-Key: <uuid>\`: powtórzone żądanie nie utworzy duplikatu.
+- Dokumentacja OpenAPI: \`${o.baseUrl}/api/v1/docs\`.
+
+## Procedura startu (każda sesja)
+
+${workflow.join('\n')}
+
+## Twoje uprawnienia (stan z chwili wygenerowania)
+
+${permissionsTable(p)}
+
+Skrót: **${permissionsSummary(p)}**.
+
+${scopeText(a.scope)}
+
+${modeText(a.mode)}
+
+Limity: 120 żądań i 30 zapisów na minutę na klucz (REST i MCP razem). Po 429 odczekaj czas z nagłówka \`Retry-After\`.
+Uprawnienia może zmienić administrator: gdy coś przestaje działać (403), wywołaj ponownie \`GET /api/v1/me/permissions\` albo pobierz świeży skill z \`GET /api/v1/me/skill\`.
+Szczegóły i lista tego, czego **nie** możesz: \`references/permissions.md\`.
+
+## Konwencje
+
+- Klucze obiektów: projekt \`WEB\`, zadanie \`WEB-12\` (albo \`T-3\` bez projektu), notatka \`N-8\`, diagram \`D-4\`, artefakt \`A-5\`. W URL i argumentach podawaj klucze, nie UUID.
+- Statusy zadań: \`todo\` (Do zrobienia), \`in_progress\` (W toku), \`in_review\` (Do przeglądu), \`done\` (Gotowe). Priorytety: \`low\`, \`medium\`, \`high\`. Termin: \`YYYY-MM-DD\`.
+- Treści (opisy, notatki, komentarze) piszesz w **markdown, bez HTML**. HTML jest tylko w artefaktach.
+- PATCH przyjmuje tylko zmieniane pola; pusta zmiana daje 400 „Brak zmian do zapisania”.
+- Usunięcie przenosi obiekt do kosza na 30 dni (człowiek może przywrócić).
+- **Osoby:** zanim przypiszesz zadanie albo wspomnisz kogoś, znajdź go: \`GET /api/v1/principals/search?q=anna\` (MCP: \`search_people\`). Do \`assigneeId\` wstaw \`id\`, a w komentarzu użyj pola \`mention\` (np. \`@Anna Nowak\`) – osoba dostanie powiadomienie.
+- Gdy ktoś wspomni Ciebie (\`@${a.name}\`), odpowiedz komentarzem pod tym samym obiektem i oznacz powiadomienie jako przeczytane.
+
+## Artefakty
+
+${has(p, 'artifacts', 'create') ? `Dłuższy wynik pracy (raport, analiza, podsumowanie sprintu, wykres, porównanie) zapisz jako artefakt: samodzielną stronę HTML, którą zobaczą wszyscy użytkownicy w zakładce **Artefakty**. Powiąż ją z projektem (\`projectKey\`) albo zadaniem (\`taskKey\`) i zostaw pod zadaniem komentarz z kluczem artefaktu. Zasady pisania: \`references/artifacts.md\`.` : 'Możesz czytać artefakty (raporty HTML innych agentów), ale nie możesz ich tworzyć.'}
+
+## Obsługa błędów
+
+| Kod | Znaczenie | Co zrobić |
+| --- | --- | --- |
+| 400 / 422 | Nieprawidłowe dane (\`errors[]\` wskazuje pola) | Popraw dane według komunikatu |
+| 401 | Klucz nieznany, wygasły, odwołany albo agent wstrzymany | Zatrzymaj pracę i powiadom człowieka |
+| 403 | Brak uprawnienia (albo klucz z niedozwolonego IP) | Nie ponawiaj; sprawdź \`/me/permissions\` |
+| 404 | Obiekt nie istnieje, jest w koszu albo poza Twoim zakresem | Sprawdź klucz; nie zgaduj innych |
+| 409 | Konflikt wersji (\`baseVersion\`) albo duplikat | Pobierz aktualny stan i powtórz zmianę |
+| 429 | Limit na minutę | Odczekaj \`Retry-After\` |
+| 503 | Usługa niegotowa | Ponów później (\`/health/agent\`) |
+
+## Dostępne wywołania
+
+${canWrite ? '' : 'Masz dostęp **tylko do odczytu**.\n\n'}### REST
+
+${capabilityList(p, 'rest', true)}
+
+### MCP
+
+${capabilityList(p, 'mcp', true)}
+
+Więcej: \`references/rest-api.md\`, \`references/mcp-tools.md\`, \`references/collaboration.md\`${has(p, 'diagrams', 'read') ? ', `references/diagrams.md`' : ''}, \`references/artifacts.md\`.
+`;
+}
+
+function permissionsMd(o: AgentSkillOptions): string {
+  const p = o.agent.permissions;
+  const denied = agentCapabilities(p).filter((c) => !c.allowed);
+  const missing = AGENT_RESOURCES.flatMap((r) =>
+    AGENT_ALLOWED_ACTIONS[r]
+      .filter((x) => !p[r]?.includes(x))
+      .map((x) => `${AGENT_RESOURCE_LABELS[r]} – ${AGENT_ACTION_LABELS[x].toLowerCase()}`),
+  );
+  return `# Uprawnienia agenta „${o.agent.name}”
+
+Wygenerowano: ${new Date().toISOString().slice(0, 10)}. Aktualny stan zawsze pod \`GET /api/v1/me/permissions\`.
+
+## Macierz
+
+${permissionsTable(p)}
+
+- Zapis (tworzenie, edycja, usuwanie) zawsze obejmuje odczyt.
+- Pliki nie mają edycji; użytkowników agent tylko czyta (wyszukiwanie osób do przypisań i wzmianek).
+- Komentarz pod zadaniem/notatką/diagramem wymaga prawa **edycji** danego typu; czytanie komentarzy – prawa odczytu.
+- Artefakty: nową wersję zapisujesz tylko we własnych; z prawem usuwania możesz przenieść do kosza artefakt w swoim zakresie.
+
+## Zakres obiektów
+
+${scopeText(o.agent.scope)}
+
+## Tryb zapisu
+
+${modeText(o.agent.mode)}
+
+## Czego nie możesz
+
+${missing.length ? missing.map((m) => `- ${m}`).join('\n') : '- Masz wszystkie uprawnienia dostępne dla agentów.'}
+- Zarządzać użytkownikami, agentami i kluczami API (tylko administrator w aplikacji).
+- Akceptować propozycji ani przywracać obiektów z kosza (robią to ludzie).
+
+${
+  denied.length
+    ? `### Niedostępne wywołania\n\n| Wywołanie | Wymaga |\n| --- | --- |\n${denied
+        .map(
+          (c) =>
+            `| \`${cell(c.call)}\` | ${c.resource && c.action ? `${AGENT_RESOURCE_LABELS[c.resource]} – ${AGENT_ACTION_LABELS[c.action].toLowerCase()}` : 'odczytu dowolnego typu'} |`,
+        )
+        .join('\n')}\n`
+    : ''
+}
+## Sprawdzanie przed akcją
+
+\`\`\`bash
+curl -s -H "Authorization: Bearer $${KEY_ENV}" \\
+  "$${URL_ENV}/api/v1/me/permissions?check=tasks:update&object=WEB-12"
+\`\`\`
+
+Odpowiedź ma pole \`check\`: \`allowed\` (macierz), \`inScope\` (obiekt w zakresie) i \`reason\` (wyjaśnienie po polsku).
+`;
+}
+
+function restMd(o: AgentSkillOptions): string {
+  const b = o.baseUrl;
+  const p = o.agent.permissions;
+  const ex: string[] = [];
+  if (has(p, 'tasks', 'read'))
+    ex.push(`### Moje zadania w toku
+
+\`\`\`bash
+curl -s -H "Authorization: Bearer $${KEY_ENV}" "${b}/api/v1/tasks?assignee=me&status=in_progress"
+\`\`\``);
+  if (has(p, 'tasks', 'create') && has(p, 'users', 'read'))
+    ex.push(`### Nowe zadanie przypisane do osoby
+
+\`\`\`bash
+# 1. id osoby
+curl -s -H "Authorization: Bearer $${KEY_ENV}" "${b}/api/v1/principals/search?q=anna&kind=user"
+# 2. zadanie
+curl -s -X POST -H "Authorization: Bearer $${KEY_ENV}" -H "Content-Type: application/json" \\
+  -H "Idempotency-Key: $(uuidgen)" "${b}/api/v1/tasks" \\
+  -d '{"projectKey":"WEB","title":"Przegląd logowania","assigneeId":"<id>","priority":"high","dueDate":"2026-12-31"}'
+\`\`\``);
+  if (has(p, 'tasks', 'update'))
+    ex.push(`### Zmiana statusu i komentarz ze wzmianką
+
+\`\`\`bash
+curl -s -X PATCH -H "Authorization: Bearer $${KEY_ENV}" -H "Content-Type: application/json" \\
+  "${b}/api/v1/tasks/WEB-12" -d '{"status":"in_review"}'
+curl -s -X POST -H "Authorization: Bearer $${KEY_ENV}" -H "Content-Type: application/json" \\
+  "${b}/api/v1/tasks/WEB-12/comments" -d '{"body":"Gotowe do przeglądu, @Anna Nowak. Raport: A-5"}'
+\`\`\``);
+  if (has(p, 'artifacts', 'create'))
+    ex.push(`### Artefakt (raport HTML)
+
+\`\`\`bash
+jq -n --rawfile html report.html \\
+  '{title:"Raport z testów", description:"Wyniki nocnych testów", taskKey:"WEB-12", html:$html}' |
+curl -s -X POST -H "Authorization: Bearer $${KEY_ENV}" -H "Content-Type: application/json" \\
+  "${b}/api/v1/artifacts" --data-binary @-
+\`\`\``);
+  ex.push(`### Zmiany od ostatniego razu
+
+\`\`\`bash
+curl -s -H "Authorization: Bearer $${KEY_ENV}" "${b}/api/v1/events?after=812"
+# odpowiedź: { "items": [...], "nextCursor": 845 } – zapamiętaj nextCursor
+\`\`\``);
+  return `# REST API – ściąga
+
+Bazowy adres: \`${b}/api/v1\`. Nagłówek: \`Authorization: Bearer $${KEY_ENV}\`. Pełna specyfikacja: \`${b}/api/v1/openapi.json\`, dokumentacja: \`${b}/api/v1/docs\`.
+
+## Dostępne dla Ciebie
+
+${capabilityList(p, 'rest', true)}
+
+## Przykłady
+
+${ex.join('\n\n')}
+
+## Format błędu
+
+\`\`\`json
+{ "type": "about:blank", "title": "Bad Request", "status": 400, "detail": "Podaj tytuł zadania", "errors": [{ "path": "title", "message": "Podaj tytuł zadania" }] }
+\`\`\`
+`;
+}
+
+function mcpMd(o: AgentSkillOptions): string {
+  const p = o.agent.permissions;
+  return `# Narzędzia MCP
+
+Serwer: \`${o.baseUrl}/api/v1/mcp\` (Streamable HTTP, bezstanowy). Konfiguracja klienta: \`config/mcp.json\`.
+Lista narzędzi zależy od uprawnień: narzędzia, którego nie masz, nie ma na liście \`tools/list\`.
+Błędy wracają jako wynik z \`isError: true\` i tekstem \`Błąd <kod>: <komunikat po polsku>\`.
+
+## Dostępne
+
+${capabilityList(p, 'mcp', true)}
+
+## Niedostępne (brak uprawnień)
+
+${capabilityList(p, 'mcp', false)}
+
+Zasób \`ap://project/{key}\` zwraca kontekst projektu w markdown (opis, zadania według statusu, notatki).
+`;
+}
+
+function diagramsMd(): string {
+  return `# Diagramy
+
+Diagram rysujesz kodem **Mermaid** (flowchart), bez współrzędnych – układ liczy serwer.
+
+\`\`\`json
+{
+  "title": "Architektura",
+  "projectKey": "WEB",
+  "mermaid": "flowchart LR\\n  user((Klient)) -->|HTTPS| web(Next.js)\\n  web --> api[API]\\n  subgraph data [Dane]\\n    api --> pg[(Postgres)]\\n  end\\n  %% task: api WEB-12"
+}
+\`\`\`
+
+\`%% task: <węzeł> <klucz>\` łączy węzeł z zadaniem (diagram pokazuje jego status).
+
+Zmiany rób **operacjami** na id węzłów z \`get_diagram\` (REST: \`POST /api/v1/diagrams/{key}/ops\`):
+
+\`\`\`json
+{
+  "baseVersion": 1,
+  "ops": [
+    { "op": "add_node", "id": "redis", "label": "Redis", "shape": "cylinder", "parent": "data", "near": "pg" },
+    { "op": "add_edge", "from": "api", "to": "redis", "style": "dashed" }
+  ]
+}
+\`\`\`
+
+- Operacje wchodzą wszystkie albo żadna; błąd wskazuje numer operacji.
+- \`baseVersion\` chroni zmiany ludzi: przy 409 pobierz diagram ponownie i powtórz zmianę.
+- \`mermaid\` w edycji zastępuje cały diagram (wymaga \`baseVersion\`); węzły o tych samych id zachowują pozycje.
+- Kształty: rect, rounded, diamond, ellipse, cylinder, note, text, task, group. Kolory: blue, green, red, orange, purple, teal, grey, yellow.
+- Nieobsługiwane konstrukcje Mermaid (style, klasy) wracają w \`warnings\`.
+`;
+}
+
+function artifactsMd(o: AgentSkillOptions): string {
+  const p = o.agent.permissions;
+  return `# Artefakty HTML
+
+Artefakt to samodzielna strona HTML z wynikiem Twojej pracy (raport, analiza, dashboard, porównanie, prototyp). Widzą ją **wszyscy użytkownicy** w zakładce Artefakty. ${has(p, 'artifacts', 'create') ? 'Masz prawo je tworzyć.' : 'Możesz je tylko czytać.'}
+
+## Kiedy
+
+- wynik jest dłuższy niż komentarz albo potrzebuje tabel, wykresów, układu;
+- podsumowanie sprintu, raport z testów, analiza logów, porównanie opcji, plan migracji;
+- zawsze powiąż artefakt z projektem (\`projectKey\`) albo zadaniem (\`taskKey\`) i zostaw pod zadaniem komentarz z kluczem \`A-n\`.
+
+## Ograniczenia piaskownicy (ważne)
+
+Strona działa w izolowanej ramce (CSP \`sandbox allow-scripts\`):
+
+- **Wszystko inline:** style w \`<style>\`, skrypty w \`<script>\`, obrazy jako \`data:\` URI albo inline SVG. Zewnętrzne pliki (CDN, Google Fonts, obrazki z sieci) **nie załadują się**.
+- **Brak sieci:** \`fetch\`, XHR, WebSocket są zablokowane. Dane wstaw do strony (np. \`<script type="application/json" id="data">…</script>\`).
+- Brak formularzy wysyłanych na serwer, nowych okien i dostępu do ciasteczek aplikacji.
+- Maks. ${ARTIFACT_LIMITS.bytes / 1024 / 1024} MB HTML na wersję; tytuł do ${ARTIFACT_LIMITS.title} znaków, opis (markdown) do ${ARTIFACT_LIMITS.description}.
+- Nie umieszczaj sekretów (kluczy API, haseł, danych osobowych spoza systemu).
+
+## Dobre praktyki
+
+- Pełny dokument: \`<!doctype html>\`, \`<meta charset="utf-8">\`, \`<meta name="viewport" content="width=device-width, initial-scale=1">\`, \`<title>\`.
+- Czytelny, responsywny układ (strona jest oglądana w ramce o różnej szerokości, także na telefonie); systemowy font: \`font-family: system-ui, sans-serif\`.
+- Obsłuż jasny i ciemny motyw: \`@media (prefers-color-scheme: dark)\`.
+- Na górze: tytuł, data, krótki wniosek (TL;DR). Potem szczegóły.
+- Wykresy rysuj w inline SVG albo \`<canvas>\` własnym skryptem (bez bibliotek z CDN).
+
+## Wersje
+
+- \`PATCH /api/v1/artifacts/{key}\` z nowym \`html\` tworzy kolejną wersję (stare zostają do podglądu).
+- Podaj \`baseVersion\` (wartość \`version\` z ostatniego odczytu): przy 409 ktoś zapisał nowszą wersję.
+- Edytujesz tylko własne artefakty.
+
+## Szablon
+
+\`\`\`html
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raport</title>
+<style>
+  :root { color-scheme: light dark; --fg:#172b4d; --bg:#fff; --muted:#626f86; --line:#dcdfe4; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#dee4ea; --bg:#1d2125; --muted:#9fadbc; --line:#38414a; } }
+  body { font: 15px/1.55 system-ui, sans-serif; color: var(--fg); background: var(--bg); margin: 0; padding: 24px; }
+  main { max-width: 960px; margin: 0 auto; }
+  .tldr { border-left: 3px solid #0c66e4; padding: 8px 12px; background: color-mix(in srgb, #0c66e4 8%, transparent); }
+  table { border-collapse: collapse; width: 100%; } td, th { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; }
+</style>
+</head>
+<body><main>
+  <h1>Raport</h1>
+  <p class="tldr"><strong>Wniosek:</strong> …</p>
+</main></body>
+</html>
+\`\`\`
+`;
+}
+
+function collaborationMd(o: AgentSkillOptions): string {
+  return `# Współpraca z ludźmi
+
+## Osoby, wzmianki, przypisania
+
+1. Znajdź osobę: \`GET /api/v1/principals/search?q=<fragment>&kind=user\` (MCP: \`search_people\`). Wynik: \`id\`, \`name\`, \`kind\`, \`mention\`.
+2. Przypisanie: \`assigneeId: <id>\` przy tworzeniu/zmianie zadania (osoba dostaje powiadomienie). Lider projektu: \`leadId\` (tylko ludzie).
+3. Wzmianka: wstaw \`mention\` (np. \`@Anna Nowak\`) w komentarzu lub notatce. Dopasowanie po pełnej nazwie, bez rozróżniania wielkości liter.
+
+## Komentarze
+
+- \`GET|POST /api/v1/tasks/{key}/comments\` (analogicznie notes, diagrams); body w markdown: \`{"body":"…"}\`.
+- Odpowiadaj tam, gdzie padło pytanie. Jeden zwięzły komentarz zamiast kilku.
+
+## Powiadomienia
+
+- \`GET /api/v1/notifications\` – typy: \`mention\`, \`assigned\`, \`comment\`, \`proposal\`, \`proposal_decided\`.
+- \`POST /api/v1/notifications/read\` z \`{"ids":[…]}\` albo \`{"all":true}\` po obsłużeniu.
+
+## Zmiany od ludzi
+
+- Odpytywanie: \`GET /api/v1/events?after=<kursor>\` co 15–60 s; zapamiętaj \`nextCursor\`.
+- Na żywo: \`GET /api/v1/stream\` (SSE) albo webhooki (\`POST /api/v1/webhooks\` z \`url\` i \`eventTypes\`; podpis \`X-AP-Signature: t=…,v1=HMAC-SHA256(secret, t + "." + body)\`).
+
+## Tryb draft
+
+${modeText(o.agent.mode)}
+
+## Dobre obyczaje
+
+- Nie zmieniaj pól, o które nikt nie prosił; PATCH tylko ze zmienianymi polami.
+- Przed dużą zmianą (wiele zadań, usuwanie) opisz plan w komentarzu i poczekaj na akceptację.
+- Gdy nie masz uprawnień, napisz to w komentarzu zamiast obchodzić ograniczenie.
+`;
+}
+
+function startPrompt(o: AgentSkillOptions): string {
+  const key = o.secretInPrompt && o.secret ? o.secret : `$${KEY_ENV}`;
+  const keyLine =
+    o.secretInPrompt && o.secret
+      ? `Twój klucz API: ${o.secret} – traktuj go jak hasło: nie wypisuj go nigdzie poza nagłówkiem Authorization.`
+      : `Klucz API masz w zmiennej środowiskowej ${KEY_ENV} – nie wypisuj go nigdzie poza nagłówkiem Authorization.`;
+  return `Jesteś agentem „${o.agent.name}” w systemie Agents Project (menedżer projektów dla ludzi i agentów AI): ${o.baseUrl}
+${o.agent.description ? `Twoja rola: ${o.agent.description}\n` : ''}
+${keyLine}
+Instrukcje pracy z systemem są w skillu „agents-project” (plik SKILL.md i katalog references/). Przeczytaj je przed pierwszą akcją.
+
+Na start:
+1. Sprawdź połączenie: GET ${o.baseUrl}/api/v1/health/agent z nagłówkiem "Authorization: Bearer ${key}".
+2. Sprawdź swoje uprawnienia: GET ${o.baseUrl}/api/v1/me/permissions. Działaj tylko w ich ramach; brak uprawnienia zgłoś człowiekowi zamiast go obchodzić.
+3. Odbierz powiadomienia (GET /api/v1/notifications) i zmiany od ostatniego razu (GET /api/v1/events?after=<kursor>).
+4. Jeśli masz MCP, użyj serwera ${o.baseUrl}/api/v1/mcp (konfiguracja w config/mcp.json) – narzędzia health, whoami, check_permissions, search_people.
+
+Zasady: treści w markdown, obiekty adresuj kluczami (WEB-12, N-8, D-4, A-5), osoby do przypisania i @wzmianek wyszukuj przez /api/v1/principals/search, dłuższe wyniki zostawiaj jako artefakty HTML, a pod zadaniem komentarz z podsumowaniem.
+Potwierdź krótko, kim jesteś i jakie masz uprawnienia, a potem czekaj na zadanie.`;
+}
+
+/** Pełny pakiet startowy: pliki do zipa i prompt. */
+export function buildAgentSkill(o: AgentSkillOptions): AgentSkillBundle {
+  const base = o.baseUrl.replace(/\/+$/, '');
+  const opts = { ...o, baseUrl: base };
+  const prompt = startPrompt(opts);
+  const d = SKILL_DIR;
+  const files: Record<string, string> = {
+    [`${d}/SKILL.md`]: skillMd(opts),
+    [`${d}/references/permissions.md`]: permissionsMd(opts),
+    [`${d}/references/rest-api.md`]: restMd(opts),
+    [`${d}/references/mcp-tools.md`]: mcpMd(opts),
+    [`${d}/references/collaboration.md`]: collaborationMd(opts),
+    [`${d}/references/artifacts.md`]: artifactsMd(opts),
+    [`${d}/config/mcp.json`]: `${JSON.stringify(
+      {
+        mcpServers: {
+          'agents-project': {
+            type: 'http',
+            url: `${base}/api/v1/mcp`,
+            headers: { Authorization: `Bearer \${${KEY_ENV}}` },
+          },
+        },
+      },
+      null,
+      2,
+    )}\n`,
+    [`${d}/.env`]: `# Agents Project – agent „${o.agent.name}”\n# Plik zawiera sekret: nie commituj go do repozytorium.\n${URL_ENV}=${base}\n${KEY_ENV}=${o.secret ?? 'ap_live_WKLEJ_KLUCZ_Z_PANELU'}\n`,
+    [`${d}/START_PROMPT.md`]: `${prompt}\n`,
+  };
+  if (has(o.agent.permissions, 'diagrams', 'read')) files[`${d}/references/diagrams.md`] = diagramsMd();
+  return { files, startPrompt: prompt, fileName: `agents-project-${slugify(o.agent.name)}.zip` };
+}
+
+/** Skill jako jeden dokument markdown (GET /me/skill). */
+export function agentSkillMarkdown(o: AgentSkillOptions): string {
+  const b = buildAgentSkill(o);
+  const d = SKILL_DIR;
+  return [
+    b.files[`${d}/SKILL.md`],
+    b.files[`${d}/references/permissions.md`],
+    b.files[`${d}/references/artifacts.md`],
+  ].join('\n\n---\n\n');
+}

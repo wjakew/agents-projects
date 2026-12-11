@@ -18,7 +18,9 @@ Dla administratorów aplikacji (rola Admin) i osoby, która ją utrzymuje. Proce
 
 **Administracja → Agenci i klucze API.** Szczegóły integracji: [docs/hermes.md](hermes.md), dokumentacja API: `/api/v1/docs`.
 
-- **Uprawnienia**: macierz zasób × akcja (projekty, zadania, notatki, pliki, użytkownicy × odczyt, tworzenie, zmiana, usuwanie). Nadawaj minimum potrzebne do pracy.
+- **Uprawnienia**: macierz zasób × akcja (projekty, zadania, notatki, diagramy, artefakty, pliki, użytkownicy × odczyt, tworzenie, zmiana, usuwanie). Gotowe zestawy nad macierzą: **Tylko odczyt**, **Asystent** (domyślny), **Pełny dostęp**. Nadawaj minimum potrzebne do pracy.
+- **Pakiet startowy**: po utworzeniu agenta, wydaniu nowego klucza i rotacji okno z kluczem ma zakładki **Pakiet startowy** (zip ze skillem, `.env` z kluczem, `mcp.json` i promptem), **Prompt startowy** (do skopiowania; opcjonalnie z kluczem w treści), **Klient MCP** i **REST (curl)**. Zip powstaje w przeglądarce i zawiera sekret: przekaż go agentowi bezpiecznym kanałem. W szczegółach agenta sekcja **Połączenie i instrukcje** pokazuje listę kontrolną (klucz, pierwsze połączenie, webhook, pierwszy artefakt), skill do pobrania bez klucza i listę możliwości agenta.
+- **Lista agentów**: wyszukiwarka, filtr statusu, oznaczenia „Czeka na pierwsze połączenie” i „Klucz wygasa”, liczba artefaktów agenta.
 - **Zakres**: wszystkie projekty, wybrane projekty albo projekty danego lidera; osobno obiekty bez projektu. Poza zakresem agent nie widzi obiektów (dostaje 404), nie dostaje o nich powiadomień, zdarzeń ani etykiet.
 - **Tryb**: „pełny” albo „draft” (każda zmiana jest propozycją do akceptacji człowieka; w trybie draft agent nie może też dodawać ani usuwać plików).
 - **Właściciel agenta** rozpatruje jego propozycje i może cofać jego zmiany.

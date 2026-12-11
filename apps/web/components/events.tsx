@@ -26,12 +26,14 @@ const OBJECT: Record<EventDto['objectType'], string> = {
   task: 'Zadanie',
   note: 'Notatka',
   diagram: 'Diagram',
+  artifact: 'Artefakt',
 };
 const RESTORED: Record<EventDto['objectType'], string> = {
   project: 'Projekt przywrócony z kosza',
   task: 'Zadanie przywrócone z kosza',
   note: 'Notatka przywrócona z kosza',
   diagram: 'Diagram przywrócony z kosza',
+  artifact: 'Artefakt przywrócony z kosza',
 };
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const q = (s: string) => (s ? ` „${s}”` : '');
@@ -74,6 +76,10 @@ export function describeEvent(e: EventDto): string {
       return `Odrzucona propozycja${q(str(d.summary))}`;
     case 'proposal.failed':
       return `Nieudana propozycja${q(str(d.summary))}`;
+    case 'artifact.created':
+      return `Nowy artefakt${q(str(d.title))}`;
+    case 'artifact.updated':
+      return typeof d.version === 'number' ? `Nowa wersja artefaktu (v${d.version})` : 'Zmiana artefaktu';
     case 'attachment.added':
       return `Dodany plik${q(str(d.fileName))}`;
     case 'attachment.deleted':

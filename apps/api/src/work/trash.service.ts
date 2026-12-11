@@ -1,4 +1,4 @@
-import { attachments, type Db, diagrams, notes, principals, projects, tasks } from '@ap/db';
+import { artifacts, attachments, type Db, diagrams, notes, principals, projects, tasks } from '@ap/db';
 import { TRASH_RETENTION_DAYS, type TrashItemDto, type TrashType } from '@ap/shared';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, type Column, eq, gt, isNotNull } from 'drizzle-orm';
@@ -20,6 +20,7 @@ const TRASH_RESOURCE = {
   task: 'tasks',
   note: 'notes',
   diagram: 'diagrams',
+  artifact: 'artifacts',
   attachment: 'files',
 } as const;
 
@@ -35,7 +36,7 @@ export class TrashService {
     const since = new Date(Date.now() - TRASH_RETENTION_DAYS * DAY);
     const recent = (c: Column) => and(isNotNull(c), gt(c, since));
     const by = pref(principals);
-    const [p, t, n, d, a] = await Promise.all([
+    const [p, t, n, d, ar, a] = await Promise.all([
       this.db
         .select({
           id: projects.id,
@@ -68,6 +69,17 @@ export class TrashService {
         .from(diagrams)
         .leftJoin(principals, eq(principals.id, diagrams.deletedBy))
         .where(recent(diagrams.deletedAt)),
+      this.db
+        .select({
+          id: artifacts.id,
+          key: artifacts.key,
+          title: artifacts.title,
+          deletedAt: artifacts.deletedAt,
+          by,
+        })
+        .from(artifacts)
+        .leftJoin(principals, eq(principals.id, artifacts.deletedBy))
+        .where(recent(artifacts.deletedAt)),
       this.db
         .select({
           id: attachments.id,
@@ -106,14 +118,20 @@ export class TrashService {
       ...map('task', t),
       ...map('note', n),
       ...map('diagram', d),
+      ...map('artifact', ar),
       ...map('attachment', a),
     ].sort((x, y) => y.deletedAt.localeCompare(x.deletedAt));
   }
 
   async restore(user: AuthUser, type: TrashType, id: string): Promise<void> {
-    const t = { project: projects, task: tasks, note: notes, diagram: diagrams, attachment: attachments }[
-      type
-    ];
+    const t = {
+      project: projects,
+      task: tasks,
+      note: notes,
+      diagram: diagrams,
+      artifact: artifacts,
+      attachment: attachments,
+    }[type];
     if (!t) throw new NotFoundException('Nieznany typ obiektu');
     let owner: {
       createdBy: string | null;
@@ -136,7 +154,8 @@ export class TrashService {
       if (!r) throw new NotFoundException('Nie ma tego obiektu w koszu');
       owner = { createdBy: r.uploadedBy, ...(await this.files.ownerScope(r.ownerType, r.ownerId)) };
     } else {
-      const tbl = type === 'task' ? tasks : type === 'note' ? notes : diagrams;
+      const tbl =
+        type === 'task' ? tasks : type === 'note' ? notes : type === 'artifact' ? artifacts : diagrams;
       const [r] = await this.db
         .select({
           createdBy: tbl.createdBy,

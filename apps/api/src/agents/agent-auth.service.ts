@@ -1,6 +1,6 @@
 import { BlockList, isIP } from 'node:net';
 import { agentProjects, agents, apiKeys, type Db, principals } from '@ap/db';
-import type { AgentPermissions } from '@ap/shared';
+import { type AgentPermissions, normalizePermissions } from '@ap/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, gt, isNull, lt, or } from 'drizzle-orm';
 import type { AgentActor } from '../common/decorators';
@@ -66,7 +66,7 @@ export class AgentAuthService {
       keyId: row.keyId,
       keyPrefix: row.keyPrefix,
       keyExpiresAt: row.keyExpiresAt,
-      permissions: row.permissions as AgentPermissions,
+      permissions: normalizePermissions(row.permissions as AgentPermissions),
       scope: { mode: row.scopeMode, projectIds, leadId: row.scopeLeadId, standalone: row.standalone },
       mode: row.mode,
     };
@@ -107,7 +107,7 @@ export class AgentAuthService {
       keyId: '',
       keyPrefix: '',
       keyExpiresAt: null,
-      permissions: row.permissions as AgentPermissions,
+      permissions: normalizePermissions(row.permissions as AgentPermissions),
       scope: {
         mode: row.scopeMode,
         projectIds: await this.scopeProjects(row.id, row.scopeMode),

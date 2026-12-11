@@ -21,15 +21,17 @@ import { type AppConfig, CONFIG } from '../config';
 import { EventsService } from '../events/events.service';
 import { RedisService } from '../redis/redis.service';
 import { RedisThrottlerStorage } from '../redis/throttler-storage';
+import { SelfService } from '../self/self.service';
+import { ArtifactsService } from '../work/artifacts.service';
 import { AttachmentsService } from '../work/attachments.service';
 import { DiagramsService } from '../work/diagrams.service';
 import { LabelsService } from '../work/labels.service';
 import { NotesService } from '../work/notes.service';
 import { NotificationsService } from '../work/notifications.service';
+import { PrincipalsService } from '../work/principals.service';
 import { ProjectsService } from '../work/projects.service';
 import { TasksService } from '../work/tasks.service';
 import { buildMcpServer } from './mcp-server';
-import { PrincipalsService } from './principals';
 
 /**
  * Serwer MCP (Streamable HTTP, tryb bezstanowy): każde żądanie JSON-RPC to osobny serwer
@@ -58,6 +60,8 @@ export class McpController {
     private readonly notifications: NotificationsService,
     private readonly labels: LabelsService,
     private readonly proposals: ProposalsService,
+    private readonly artifacts: ArtifactsService,
+    private readonly self: SelfService,
   ) {
     this.limiter = new RedisThrottlerStorage(redis);
   }
@@ -77,6 +81,8 @@ export class McpController {
       proposals: this.proposals,
       notes: this.notes,
       diagrams: this.diagrams,
+      artifacts: this.artifacts,
+      self: this.self,
       attachments: this.attachments,
       events: this.events,
       principals: this.principals,
