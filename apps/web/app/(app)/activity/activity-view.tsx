@@ -100,7 +100,7 @@ export function ActivityView() {
       {groups.map((g) => (
         <section key={g.label} className="mb-6">
           <h2 className="mb-1 text-xs font-semibold text-sub first-letter:uppercase">{g.label}</h2>
-          <ol className="max-w-3xl">
+          <ol>
             {g.items.map((e) => (
               <li
                 key={e.seq}

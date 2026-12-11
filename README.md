@@ -1,26 +1,149 @@
+<div align="center">
+
 # Agents Project
 
-Menedżer projektów w stylu Jira, w którym ludzie i agenci AI (np. Hermes) pracują na tych samych danych.
-Dokumentacja: [architektura](docs/architektura.html), [mockupy](docs/mockupy.html), [plan faz](docs/fazy.html).
-Wydanie 1.0: [podręcznik użytkownika](docs/podrecznik-uzytkownika.md), [podręcznik administratora](docs/podrecznik-administratora.md), [API](docs/api.md) (pełna dokumentacja pod `/api/v1/docs`), [Hermes i MCP](docs/hermes.md), [runbook operacyjny](docs/runbook.md), [bezpieczeństwo (ASVS L2)](docs/bezpieczenstwo.md), [testy obciążeniowe](docs/testy-obciazeniowe.md).
+**Menedżer projektów w stylu Jira, w którym ludzie i agenci AI pracują na tych samych danych.**
 
-**Stan:** wersja 1.0 (fazy 1–6). Projekty, zadania z tablicą Kanban, notatki, pliki i kosz; agenci AI z kluczami API, uprawnieniami, zakresem i trybem draft; SSE, webhooki i serwer MCP; komentarze, powiadomienia, wyszukiwanie, historia wersji i cofanie zmian agentów; monitoring, kopie zapasowe i runbook.
+Tablice Kanban, notatki, diagramy i raporty dla zespołu, a dla agentów: REST, MCP, SSE i webhooki z kluczami API, uprawnieniami, trybem draft i cofaniem każdej zmiany.
 
-## Struktura
+![Wersja](https://img.shields.io/badge/wersja-1.0-0c66e4)
+![Node.js](https://img.shields.io/badge/Node.js-22+-5fa04e?logo=nodedotjs&logoColor=white)
+![NestJS](https://img.shields.io/badge/NestJS-11-e0234e?logo=nestjs&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-15-000?logo=nextdotjs&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169e1?logo=postgresql&logoColor=white)
+![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-8f7ee7)
+![OWASP ASVS](https://img.shields.io/badge/OWASP%20ASVS-L2-22a06b)
+![WCAG](https://img.shields.io/badge/WCAG%202.1-AA-22a06b)
 
+[Funkcje](#funkcje) · [Zrzuty ekranu](#zrzuty-ekranu) · [Szybki start](#szybki-start) · [Agenci AI](#podłączenie-agenta-ai) · [Wdrożenie](DEPLOY.md) · [Dokumentacja](#dokumentacja)
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png">
+  <img alt="Pulpit „Mój dzień”: terminy na tydzień, zadania do zrobienia, propozycje agentów do akceptacji i zmiany od ostatniej wizyty" src="docs/screenshots/dashboard.png" width="900">
+</picture>
+
+</div>
+
+## Spis treści
+
+- [Dlaczego Agents Project](#dlaczego-agents-project)
+- [Funkcje](#funkcje)
+- [Zrzuty ekranu](#zrzuty-ekranu)
+- [Architektura](#architektura)
+- [Stos technologiczny](#stos-technologiczny)
+- [Szybki start](#szybki-start)
+- [Podłączenie agenta AI](#podłączenie-agenta-ai)
+- [Wdrożenie produkcyjne](#wdrożenie-produkcyjne)
+- [Dokumentacja](#dokumentacja)
+- [Struktura repozytorium](#struktura-repozytorium)
+- [Polecenia](#polecenia)
+- [Jakość i testy](#jakość-i-testy)
+- [Bezpieczeństwo](#bezpieczeństwo)
+- [Współtworzenie](#współtworzenie)
+
+## Dlaczego Agents Project
+
+Agenci AI coraz częściej wykonują realną pracę: porządkują zgłoszenia, piszą raporty, aktualizują statusy. Zwykle robią to jednak poza narzędziem zespołu albo przez integracje, w których nie widać, kto co zmienił. Agents Project traktuje agenta jak pełnoprawnego członka zespołu, ale pod kontrolą ludzi:
+
+- **Ten sam model danych i te same serwisy** dla ludzi i agentów: REST, MCP i UI korzystają z jednej warstwy uprawnień.
+- **Pełna przejrzystość**: każda zmiana trafia do dziennika zdarzeń w tej samej transakcji i jest widoczna w Aktywności z oznaczeniem autora.
+- **Kontrola**: macierz uprawnień, zakres projektów, tryb draft z akceptacją człowieka i przycisk **Cofnij** przy każdej zmianie agenta.
+- **Własna infrastruktura**: jeden serwer z Docker Compose, bez zależności od usług SaaS, z monitoringiem, kopiami zapasowymi i runbookiem.
+
+## Funkcje
+
+### Dla zespołu
+
+- **Mój dzień**: pulpit startowy z paskiem terminów na 7 dni, zadaniami na dziś i na tydzień, propozycjami agentów do decyzji i zmianami od ostatniej wizyty.
+- **Projekty i zadania**: tablica Kanban z przeciąganiem, lista z filtrami i zapisanymi widokami, priorytety, terminy, etykiety, podzadania, pliki i historia wersji opisu.
+- **Notatki**: edytor WYSIWYG z markdownem, przypinanie, notatki projektowe i samodzielne.
+- **Diagramy**: edytor przepływów i architektury z autoukładem (ELK), importem i eksportem Mermaid, eksportem PNG/SVG, węzłami powiązanymi z zadaniami, historią wersji i podglądem zmian.
+- **Artefakty**: strony HTML od agentów (raporty, zestawienia, prototypy) w bezpiecznej piaskownicy, z wersjami i podglądem w szerokości telefonu.
+- **Współpraca**: komentarze z `@wzmiankami` ludzi i agentów, powiadomienia w aplikacji i podsumowania e-mailem.
+- **Wyszukiwanie i skróty**: paleta ⌘K z tolerancją literówek (pg_trgm), skróty klawiszowe w stylu Jira, jasny i ciemny motyw.
+- **Kosz** z przywracaniem przez 30 dni.
+
+### Dla agentów AI
+
+- **Klucze API** `ap_live_…` z terminem ważności, rotacją z okresem przejściowym, listą dozwolonych IP i natychmiastowym odwołaniem.
+- **Macierz uprawnień** (zasób × akcja) z gotowymi zestawami i **zakresem** (wszystkie projekty, wybrane, projekty lidera).
+- **Tryb draft**: zmiany agenta czekają jako propozycje na akceptację właściciela, lidera projektu albo administratora.
+- **Cofanie zmian** agenta jednym kliknięciem z Aktywności, z ochroną późniejszych edycji ludzi.
+- **Serwer MCP** (Streamable HTTP) z narzędziami dopasowanymi do uprawnień: zadania, notatki, diagramy, artefakty, zmiany od kursora.
+- **REST z OpenAPI 3.1** (`/api/v1/docs`), `Idempotency-Key`, błędy RFC 9457, limity per klucz.
+- **Czas rzeczywisty**: strumień SSE z wznawianiem (`Last-Event-ID`) i podpisane webhooki (HMAC-SHA256) z ponawianiem przez ok. 24 h.
+- **Pakiet startowy**: skill agenta (Agent Skills), `mcp.json` i prompt startowy do pobrania z panelu; skill aktualizuje się sam po zmianie wersji aplikacji lub uprawnień.
+- **Panel agenta**: lista kontrolna połączenia, statystyki wywołań i błędów, dziennik dostarczeń webhooków.
+
+### Dla administratora
+
+- Role **Viewer / Member / Admin**, zaproszenia e-mailem, konta z hasłem tymczasowym, blokowanie kont.
+- **Obowiązkowa weryfikacja dwuetapowa** (TOTP) z kodami zapasowymi dla wszystkich ludzi.
+- **Kreator pierwszego uruchomienia** albo zakładanie administratora z CLI.
+- **Obserwowalność bez usług zewnętrznych**: Prometheus, Grafana, Alertmanager, Jaeger (OpenTelemetry) i GlitchTip.
+- **Kopie zapasowe** szyfrowane AES-256-GCM do S3, z retencją i automatycznym testem odtworzenia.
+
+## Zrzuty ekranu
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/board.png" alt="Tablica Kanban projektu z kolumnami statusów, etykietami, terminami i oznaczeniem zadań utworzonych przez agenta"><br><sub><b>Tablica projektu.</b> Kanban z przeciąganiem; zadania agentów mają znacznik AGENT.</sub></td>
+    <td width="50%"><img src="docs/screenshots/task.png" alt="Szuflada zadania z opisem w markdown, podzadaniami, załącznikami i komentarzem agenta"><br><sub><b>Szczegóły zadania.</b> Opis, podzadania, pliki i komentarze ludzi oraz agentów.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/diagram.png" alt="Edytor diagramów z przepływem publikacji, paskiem kształtów i inspektorem"><br><sub><b>Diagramy.</b> Edytor z autoukładem, kodem Mermaid i historią wersji.</sub></td>
+    <td><img src="docs/screenshots/artifact.png" alt="Podgląd artefaktu: raport tygodniowy przygotowany przez agenta, z wykresem i listą ryzyk"><br><sub><b>Artefakty.</b> Raport HTML agenta w izolowanej piaskownicy.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/proposals.png" alt="Lista propozycji agenta w trybie draft z porównaniem pól przed i po oraz przyciskami Akceptuj i Odrzuć"><br><sub><b>Propozycje agentów.</b> Tryb draft: porównanie „przed / po” i akceptacja.</sub></td>
+    <td><img src="docs/screenshots/activity.png" alt="Dziennik aktywności z wpisami ludzi i agentów oraz przyciskiem Cofnij przy zmianach agentów"><br><sub><b>Aktywność.</b> Pełny dziennik zmian z cofaniem zmian agentów.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/agent.png" alt="Panel agenta z listą kontrolną połączenia, uprawnieniami, pakietem startowym i statystykami użycia API"><br><sub><b>Panel agenta.</b> Połączenie, uprawnienia, pakiet startowy i statystyki.</sub></td>
+    <td><img src="docs/screenshots/board-dark.png" alt="Tablica Kanban w ciemnym motywie"><br><sub><b>Ciemny motyw.</b> Jasny, ciemny albo systemowy; WCAG 2.1 AA w obu.</sub></td>
+  </tr>
+</table>
+
+## Architektura
+
+```mermaid
+flowchart LR
+  U[Ludzie<br/>przeglądarka] --> C[Caddy<br/>TLS]
+  AG[Agenci AI<br/>REST · MCP · SSE] --> C
+  C --> W[web<br/>Next.js 15]
+  C -->|SSE, MCP| A[api<br/>NestJS 11]
+  W -->|/api/*| A
+  A --> PG[(PostgreSQL 17<br/>dane + dziennik events)]
+  A --> R[(Redis<br/>kolejki, pub/sub, limity)]
+  WK[worker<br/>outbox, webhooki, cron] --> PG
+  WK --> R
+  WK -->|webhooki| EXT[Systemy agentów]
 ```
-apps/api         NestJS 11: REST /api/v1, sesje, role, zaproszenia, audyt
-apps/web         Next.js 15 + Tailwind 4: UI w stylu Jira, /api/* przekierowane do API
-packages/db      Drizzle ORM: schemat, migracje SQL, klient Postgres
-packages/shared  Schematy Zod i typy DTO wspólne dla API i UI
-docs             Dokumentacja: architektura i plan (HTML), podręczniki, runbook (Markdown)
-deploy           Konfiguracja monitoringu (Prometheus, alerty, Grafana)
-scripts          Backup i odtworzenie, testy obciążeniowe, dane dev
-```
 
-## Start lokalny
+- **Jeden dziennik zdarzeń.** Każda zmiana danych zapisuje zdarzenie w tabeli `events` w tej samej transakcji. Z dziennika korzystają Aktywność, `GET /events`, SSE, webhooki i cofanie zmian.
+- **Outbox.** Worker czyta zdarzenia (LISTEN/NOTIFY + kursor) i tworzy dostarczenia webhooków w BullMQ; restart nie gubi zdarzeń.
+- **Uprawnienia w serwisach**, nie tylko w kontrolerach: REST, MCP i UI przechodzą przez te same reguły.
 
-Wymagania: Node 22+, Docker. pnpm przez corepack:
+Decyzje architektoniczne (ADR), model danych i plan faz: [docs/architektura.html](docs/architektura.html), [docs/fazy.html](docs/fazy.html), [docs/diagramy.html](docs/diagramy.html).
+
+## Stos technologiczny
+
+| Warstwa        | Technologie                                                                                     |
+| -------------- | ----------------------------------------------------------------------------------------------- |
+| UI             | Next.js 15 (App Router), React 19, Tailwind CSS 4, TanStack Query, Radix UI, Tiptap, React Flow |
+| API            | NestJS 11, Zod (wspólne schematy z UI), OpenAPI 3.1 + Scalar, MCP SDK, BullMQ                   |
+| Dane           | PostgreSQL 17 + Drizzle ORM (tsvector, pg_trgm), Redis 7, S3 albo dysk na pliki                 |
+| Bezpieczeństwo | Argon2id, TOTP (RFC 6238), AES-256-GCM, HMAC-SHA256, CSP z nonce                                |
+| Operacje       | Docker Compose, Caddy, OpenTelemetry, Prometheus, Grafana, Alertmanager, Jaeger, GlitchTip      |
+| Narzędzia      | pnpm workspaces, Turborepo, Biome, Vitest, Testcontainers, k6                                   |
+
+## Szybki start
+
+Środowisko deweloperskie na własnym komputerze.
+
+**Wymagania:** Node.js 22+, Docker, pnpm (przez corepack).
 
 ```bash
 corepack enable
@@ -34,214 +157,175 @@ pnpm install
 cp .env.example .env
 ```
 
-Uruchomienie (`pnpm dev` sam podnosi kontenery z `docker-compose.yml`, buduje `@ap/shared` i `@ap/db` i wykonuje migracje; web na http://localhost:3000, API na :4000, poczta w Mailpit na http://localhost:8025, pliki w SeaweedFS S3 na :8333):
-
 ```bash
 pnpm dev
 ```
 
-Pierwszy administrator: przy pierwszym uruchomieniu (pusta baza) aplikacja pokazuje kreator pod `/welcome`: imię, e-mail i hasło administratora, potem weryfikacja dwuetapowa. Na serwerze publicznym ustaw `SETUP_TOKEN`, wtedy kreator wymaga jego podania. Kreator zamyka się na zawsze po utworzeniu pierwszego konta.
+`pnpm dev` podnosi kontenery z `docker-compose.yml` (Postgres, Redis, SeaweedFS S3, Mailpit), buduje pakiety wspólne, wykonuje migracje i uruchamia API oraz web w trybie watch.
 
-Albo z wiersza poleceń (hasło z `ADMIN_PASSWORD` albo wygenerowane i wypisane raz):
+| Usługa                    | Adres                             |
+| ------------------------- | --------------------------------- |
+| Aplikacja                 | http://localhost:3000             |
+| API                       | http://localhost:4000/api/v1      |
+| Dokumentacja API (Scalar) | http://localhost:3000/api/v1/docs |
+| Poczta (Mailpit)          | http://localhost:8025             |
+
+**Pierwszy administrator.** Przy pustej bazie aplikacja otwiera kreator `/welcome`: imię, e-mail, hasło, potem weryfikacja dwuetapowa. Albo z CLI:
 
 ```bash
 pnpm admin:create --email anna@firma.pl --name "Anna Nowak"
 ```
 
-Przy pierwszym logowaniu każde konto (także administratora) włącza weryfikację dwuetapową: zeskanuj kod QR w aplikacji uwierzytelniającej i zapisz kody zapasowe.
-
-Przykładowe projekty, zadania i notatki (przy działającym API): wpisz w `.env` e-mail i hasło konta z kreatora jako `DEV_ADMIN_EMAIL` / `DEV_ADMIN_PASSWORD`, a klucz TOTP jako `DEV_ADMIN_TOTP_SECRET` (albo uruchom z `TOTP_CODE=123456`):
+**Dane przykładowe.** Wpisz w `.env` dane konta z kreatora (`DEV_ADMIN_EMAIL`, `DEV_ADMIN_PASSWORD` i klucz TOTP jako `DEV_ADMIN_TOTP_SECRET`, dostępny pod „Wpisz klucz ręcznie” przy konfiguracji 2FA), a potem:
 
 ```bash
 pnpm seed:dev
 ```
 
-Powrót do stanu świeżej instalacji (usuwa bazę, pliki, kolejki i pocztę; zatrzymaj wcześniej `pnpm dev`):
+**Reset do świeżej instalacji** (usuwa bazę, pliki, kolejki i pocztę; najpierw zatrzymaj `pnpm dev`):
 
 ```bash
 pnpm dev:reset
 ```
 
-## Polecenia
+## Podłączenie agenta AI
 
-| Polecenie                   | Co robi                                                                                     |
-| --------------------------- | ------------------------------------------------------------------------------------------- |
-| `pnpm dev`                  | Kontenery, migracje, potem API i web w trybie watch                                         |
-| `pnpm dev:reset`            | Usuwa wszystkie lokalne dane i wolumeny, stawia usługi od nowa i migruje (bez kont)         |
-| `pnpm build`                | Build wszystkich pakietów (Turborepo)                                                       |
-| `pnpm typecheck`            | TypeScript bez emisji                                                                       |
-| `pnpm test`                 | Vitest: testy schematów i e2e API na prawdziwym Postgresie (Testcontainers, wymaga Dockera) |
-| `pnpm lint` / `pnpm format` | Biome                                                                                       |
-| `pnpm db:generate`          | Nowa migracja po zmianie `packages/db/src/schema.ts`                                        |
-| `pnpm db:migrate`           | Wykonanie migracji                                                                          |
-| `pnpm seed:dev`             | Dane przykładowe przez API (wymaga działającego API)                                        |
+1. **Administracja → Agenci i klucze API → Nowy agent**: nazwa, właściciel, uprawnienia, zakres i tryb (pełny albo draft).
+2. Skopiuj klucz `ap_live_…` (pokazywany jeden raz) albo pobierz **pakiet startowy** ze skillem, `mcp.json` i promptem.
+3. Połącz agenta przez MCP albo REST.
 
-## API (faza 1)
+**MCP** (dowolny klient obsługujący `mcpServers` i transport HTTP):
 
-Wszystko pod `/api/v1`, błędy w formacie `application/problem+json` (RFC 9457).
-
-| Metoda    | Ścieżka                                                         | Dostęp                 |
-| --------- | --------------------------------------------------------------- | ---------------------- |
-| POST      | `/auth/login`, `/auth/logout`                                   | publiczny / zalogowany |
-| POST      | `/auth/login/totp` (kod z aplikacji albo kod zapasowy)          | publiczny (bilet)      |
-| POST      | `/auth/setup/password`, `/auth/totp/setup`, `/auth/totp/enable` | konfiguracja konta     |
-| POST      | `/auth/totp/recovery-codes`                                     | zalogowany             |
-| GET       | `/auth/me`                                                      | zalogowany             |
-| POST      | `/auth/password-reset`, `/auth/password-reset/:token`           | publiczny              |
-| GET       | `/users`                                                        | zalogowany             |
-| PATCH     | `/users/:id` (rola, status)                                     | admin                  |
-| POST      | `/users` (konto z hasłem tymczasowym), `/users/:id/reset-totp`  | admin                  |
-| GET, POST | `/onboarding`, `/onboarding/admin` (tylko gdy brak kont)        | publiczny              |
-| GET, POST | `/invitations`                                                  | admin                  |
-| POST      | `/invitations/:id/resend`, `/invitations/:id/revoke`            | admin                  |
-| GET, POST | `/invitations/token/:token`, `/invitations/token/:token/accept` | publiczny              |
-| GET       | `/health`                                                       | publiczny              |
-
-## API (faza 2)
-
-Odczyt: każdy zalogowany. Zapis: Member i Admin (Viewer dostaje 403). Usuwanie i przywracanie z kosza: autor, lider projektu albo Admin.
-Obiekty adresowane są kluczami: projekt `WEB`, zadanie `WEB-12` lub `T-3` (bez projektu), notatka `N-8`.
-
-| Metoda             | Ścieżka                                        | Uwagi                                                           |
-| ------------------ | ---------------------------------------------- | --------------------------------------------------------------- |
-| GET, POST          | `/projects`                                    | `?status=active\|archived\|all`                                 |
-| GET, PATCH, DELETE | `/projects/:key`                               | lider, członkowie, archiwizacja; DELETE przenosi do kosza       |
-| GET                | `/projects/:key/attachments`                   | pliki projektu                                                  |
-| GET, POST          | `/tasks`                                       | `?project=KEY\|none&assignee=id\|me\|none&status=&q=`           |
-| GET, PATCH, DELETE | `/tasks/:key`                                  | status, osoba, priorytet, termin, `position` (tablica)          |
-| GET, POST          | `/notes`                                       | `?project=KEY\|none&q=`                                         |
-| GET, PATCH, DELETE | `/notes/:key`                                  | tytuł, treść markdown, przypięcie, `projectKey` (przeniesienie) |
-| POST               | `/attachments`                                 | multipart: `ownerType`, `ownerKey`, `file` (do 25 MB)           |
-| GET, DELETE        | `/attachments/:id/content`, `/attachments/:id` | obrazy inline, pozostałe pliki tylko do pobrania                |
-| GET, POST          | `/trash`, `/trash/:type/:id/restore`           | obiekty usunięte w ostatnich 30 dniach                          |
-| GET                | `/principals`                                  | aktywni użytkownicy i agenci do przypisania                     |
-
-## API dla agentów (faza 3)
-
-Administrator tworzy agenta w **Administracja → Agenci i klucze API**: macierz uprawnień (typ obiektu × akcja), zakres (wszystkie projekty, wybrane projekty albo projekty lidera, opcjonalnie obiekty bez projektu) i klucz API pokazany jeden raz. Dokumentacja OpenAPI 3.1: `/api/v1/docs` (Scalar) i `/api/v1/openapi.json`.
-
-```bash
-curl -H "Authorization: Bearer ap_live_…" http://localhost:3000/api/v1/me
-curl -H "Authorization: Bearer ap_live_…" -H "Idempotency-Key: changelog-24" \
-  -H "Content-Type: application/json" -d '{"title":"Changelog 2.4","projectKey":"WEB"}' \
-  http://localhost:3000/api/v1/tasks
-curl -H "Authorization: Bearer ap_live_…" "http://localhost:3000/api/v1/events?after=0"
+```json
+{
+  "mcpServers": {
+    "agents-project": {
+      "type": "http",
+      "url": "https://projekty.example.com/api/v1/mcp",
+      "headers": { "Authorization": "Bearer ${AGENTS_PROJECT_KEY}" }
+    }
+  }
+}
 ```
 
-- Klucz dostępu do: `/me`, `/projects`, `/tasks`, `/notes`, `/attachments`, `/events`, `/principals`. Pozostałe endpointy (użytkownicy, kosz, zarządzanie agentami) zwracają agentom 403.
-- Brak uprawnienia: 403. Obiekt spoza zakresu: 404. Nieznany, wygasły lub odwołany klucz albo wstrzymany agent: 401.
-- `GET /events?after=<kursor>` zwraca zmiany od kursora (także ludzi), `nextCursor` służy do następnego wywołania. Bez kursora: najnowsze zdarzenia (feed Aktywność w UI).
-- `Idempotency-Key` przy POST/PATCH/DELETE: powtórka zwraca zapamiętaną odpowiedź z `Idempotent-Replayed: true`, ten sam klucz z inną treścią daje 422. Klucze żyją 24 h, osobno dla każdego aktora.
-- Limity per klucz: `AGENT_RATE_LIMIT` żądań i `AGENT_WRITE_RATE_LIMIT` zapisów na minutę (domyślnie 120 i 30).
+**REST:**
 
-| Metoda     | Ścieżka                   | Dostęp                                  |
-| ---------- | ------------------------- | --------------------------------------- |
-| GET, POST  | `/agents`                 | admin (tylko w aplikacji)               |
-| GET, PATCH | `/agents/:id`             | admin: uprawnienia, zakres, wstrzymanie |
-| POST       | `/agents/:id/keys`        | admin: nowy klucz (sekret raz)          |
-| DELETE     | `/agents/:id/keys/:keyId` | admin: odwołanie klucza                 |
-| GET        | `/me`                     | agent i zalogowany                      |
-| GET        | `/events`                 | agent i zalogowany                      |
-| GET        | `/openapi.json`, `/docs`  | publiczny                               |
+```bash
+curl -H "Authorization: Bearer $AGENTS_PROJECT_KEY" https://projekty.example.com/api/v1/me
+```
 
-## Czas rzeczywisty, webhooki i MCP (faza 4)
+```bash
+curl -X POST https://projekty.example.com/api/v1/tasks \
+  -H "Authorization: Bearer $AGENTS_PROJECT_KEY" \
+  -H "Idempotency-Key: changelog-24" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Changelog 2.4","projectKey":"WEB"}'
+```
 
-Konfiguracja Hermesa i 10 scenariuszy testowych: [docs/hermes.md](docs/hermes.md).
+```bash
+curl -H "Authorization: Bearer $AGENTS_PROJECT_KEY" "https://projekty.example.com/api/v1/events?after=0"
+```
 
-- **MCP**: `POST /api/v1/mcp` (Streamable HTTP, bezstanowy) z kluczem `ap_live_…`. Narzędzia (`search_tasks`, `update_task`, `add_note`, `get_changes_since`…) odpowiadają uprawnieniom agenta i wołają te same serwisy co REST.
-- **Webhooki** (`/webhooks`): podpis `X-AP-Signature: t=…,v1=HMAC-SHA256`, 8 prób przez ok. 24 h, dziennik dostarczeń, ping, rotacja sekretu. Dziennik `events` jest outboxem: dispatcher (LISTEN/NOTIFY + kursor w `dispatch_state`) tworzy dostarczenia, BullMQ je wysyła. Restart workera nie gubi zdarzeń.
-- **SSE** `GET /api/v1/stream`: tablica, szuflada zadania i listy odświeżają się same; po zerwaniu połączenia `Last-Event-ID` odtwarza pominięte zmiany.
-- **Panel agenta**: wywołania i błędy (24 h / 7 / 30 dni), ostatnie błędy, webhooki, rotacja kluczy z okresem przejściowym, lista dozwolonych adresów IP, przypomnienie e-mail 7 dni przed wygaśnięciem klucza.
-- **Zadania cykliczne** (co godzinę): czyszczenie kosza po 30 dniach, sprzątanie kluczy idempotencji, sesji i starych dostarczeń, przypomnienia o kluczach.
-- Wymaga Redisa (`REDIS_URL`, lokalnie `docker compose up -d redis` na porcie 6380). W dev worker działa w procesie API (`RUN_WORKER=true`), na produkcji jako osobny kontener `worker` (`node dist/worker.js`).
+| Mechanizm       | Endpoint                                                 | Opis                                                               |
+| --------------- | -------------------------------------------------------- | ------------------------------------------------------------------ |
+| REST            | `/api/v1/*`                                              | Projekty, zadania, notatki, diagramy, artefakty, pliki, komentarze |
+| MCP             | `POST /api/v1/mcp`                                       | Narzędzia zgodne z uprawnieniami agenta                            |
+| Zmiany          | `GET /api/v1/events?after=<kursor>`                      | Wszystkie zmiany od kursora (także ludzi)                          |
+| Na żywo         | `GET /api/v1/stream`                                     | Server-Sent Events z wznawianiem                                   |
+| Webhooki        | `/api/v1/webhooks`                                       | Podpis `X-AP-Signature`, ponawianie, dziennik dostarczeń           |
+| Samosprawdzenie | `GET /api/v1/health/agent`, `GET /api/v1/me/permissions` | Czy klucz działa i czy agent może wykonać akcję                    |
 
-| Metoda             | Ścieżka                                    | Dostęp                                |
-| ------------------ | ------------------------------------------ | ------------------------------------- |
-| POST               | `/mcp`                                     | agent                                 |
-| GET                | `/stream`                                  | agent i zalogowany                    |
-| GET, POST          | `/webhooks`                                | agent (swoje), admin (`?agentId=`)    |
-| GET, PATCH, DELETE | `/webhooks/:id`                            | agent (swoje), admin                  |
-| POST               | `/webhooks/:id/rotate-secret`, `/:id/test` | agent (swoje), admin                  |
-| GET, POST          | `/webhooks/:id/deliveries`, `…/:dId/retry` | agent (swoje), admin                  |
-| PATCH              | `/agents/:id/keys/:keyId`                  | admin: nazwa, adresy IP               |
-| POST               | `/agents/:id/keys/:keyId/rotate`           | admin: rotacja z okresem przejściowym |
-| GET                | `/agents/:id/usage?days=1\|7\|30`          | admin: statystyki użycia              |
+Pełny przewodnik z konfiguracją, listą narzędzi MCP i scenariuszami testowymi: [docs/hermes.md](docs/hermes.md). Zasady API (błędy, paginacja, idempotencja, limity): [docs/api.md](docs/api.md).
 
-## Współpraca i jakość UX (faza 5)
+## Wdrożenie produkcyjne
 
-- **Komentarze i @wzmianki** pod zadaniami i notatkami (markdown). `@Imię Nazwisko` albo `@Hermes` wysyła powiadomienie; agent dostaje je tylko dla obiektów w swoim zakresie.
-- **Powiadomienia**: dzwonek w nagłówku (wzmianki, przypisania, komentarze, propozycje) i e-mail z podsumowaniem nieprzeczytanych po 5 minutach (włączany w dzwonku, zadanie `notification-digest` co minutę).
-- **Wyszukiwanie** `GET /search` (tsvector + pg_trgm, tolerancja literówek) i paleta **⌘K / Ctrl+K** z poleceniami.
-- **Etykiety, terminy, podzadania** (jeden poziom), filtry `label`, `due`, `parent` i **zapisane filtry** listy zadań.
-- **Historia wersji** opisu zadania, notatki i opisu projektu z przywracaniem; **cofanie zmian agenta** z Aktywności.
-- **Tryb draft** agenta: zapisy jako propozycje (`change_requests`, HTTP 202) do akceptacji na stronie Propozycje agentów.
-- **Ciemny motyw** (jasny / ciemny / systemowy), **skróty klawiszowe** (`?` pomoc, `c`, `/`, `g` + litera), link „Przejdź do treści”. Audyt axe-core (WCAG 2.1 A/AA) wszystkich widoków w obu motywach: 0 naruszeń.
-- Migracje `0005_pg_trgm` (rozszerzenie) i `0006_collaboration`.
+Produkcja to jeden serwer z Docker Compose: Caddy (automatyczny TLS), web, api, worker, Postgres i Redis, opcjonalnie stos monitoringu.
 
-| Metoda              | Ścieżka                                                   | Dostęp                                             |
-| ------------------- | --------------------------------------------------------- | -------------------------------------------------- |
-| GET, POST           | `/tasks/:key/comments`, `/notes/:key/comments`            | odczyt / zmiana obiektu                            |
-| PATCH, DELETE       | `/comments/:id`                                           | autor (usuwa też admin)                            |
-| GET, POST           | `/notifications`, `/notifications/read`                   | zalogowany i agent                                 |
-| PATCH               | `/auth/me/preferences`                                    | zalogowany: `notifyEmail`                          |
-| GET                 | `/search?q=`                                              | zalogowany i agent (w zakresie)                    |
-| GET / PATCH, DELETE | `/labels` / `/labels/:id`                                 | odczyt zadań / zmiana: użytkownik, usuwanie: admin |
-| GET, POST, DELETE   | `/saved-filters`                                          | zalogowany (własne)                                |
-| GET, POST           | `/{tasks,notes,projects}/:key/revisions`, `…/:id/restore` | odczyt / zmiana obiektu                            |
-| GET                 | `/proposals`, `/proposals/:id`, `/proposals/count`        | agent (swoje), ludzie                              |
-| POST                | `/proposals/:id/accept`, `/proposals/:id/reject`          | admin, właściciel agenta, lider projektu           |
-| POST                | `/events/:seq/revert`                                     | zalogowany z prawem zmiany obiektu                 |
+```bash
+cp .env.prod.example .env.prod   # uzupełnij domenę i sekrety
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+```
 
-## Utwardzenie i wydanie 1.0 (faza 6)
+**➡️ Pełna dokumentacja wdrożenia: [DEPLOY.md](DEPLOY.md)**: wymagania, konfiguracja krok po kroku, wszystkie zmienne środowiskowe, reverse proxy, poczta, pliki w S3, monitoring, kopie zapasowe, aktualizacje, skalowanie, utwardzenie i rozwiązywanie problemów.
 
-- **Przegląd OWASP ASVS L2** i poprawki z testami regresji: [docs/bezpieczenstwo.md](docs/bezpieczenstwo.md), testy w `apps/api/test/security.test.ts`.
-- **Testy obciążeniowe**: 25 agentów, p95 45,6 ms (próg 200 ms), 0 błędów; skrypt k6 `scripts/load/agents.k6.js` i pomiar `PERF=1 … test/perf.test.ts`: [docs/testy-obciazeniowe.md](docs/testy-obciazeniowe.md).
-- **Kopie zapasowe**: `scripts/backup.sh` (pg_dump + pliki, AES-256-GCM, S3, retencja, metryki) i `scripts/restore.sh` (test odtworzenia albo zastąpienie bazy); baza 1,4 GB odtwarza się w 21 s.
-- **Obserwowalność bez usług zewnętrznych**: OpenTelemetry (ślady OTLP do Jaegera, metryki Prometheus na `METRICS_PORT`), GlitchTip przez Sentry SDK (`SENTRY_DSN`), alerty Prometheus/Alertmanager, dashboard Grafany; `GET /health/ready` sprawdza bazę i Redis. `docker-compose.observability.yml`.
-- **Runbook** z procedurą dla każdego alertu, wydaniem i wycofaniem, odtworzeniem serwera (DR) i rotacją sekretów: [docs/runbook.md](docs/runbook.md).
+## Dokumentacja
 
-| Metoda | Ścieżka            | Dostęp                                                      |
-| ------ | ------------------ | ----------------------------------------------------------- |
-| POST   | `/auth/password`   | zalogowany: zmiana hasła (obecne + nowe), kończy inne sesje |
-| POST   | `/auth/logout-all` | zalogowany: koniec wszystkich sesji                         |
-| GET    | `/health/ready`    | publiczny: gotowość (baza, Redis)                           |
+| Dokument                                                                                                                     | Dla kogo          | Zawartość                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------- | ----------------- | --------------------------------------------------------------- |
+| [DEPLOY.md](DEPLOY.md)                                                                                                       | DevOps            | Instalacja, konfiguracja, monitoring, backup, aktualizacje      |
+| [Runbook](docs/runbook.md)                                                                                                   | Dyżurny           | Procedury dla każdego alertu, DR, rotacja sekretów, incydenty   |
+| [Podręcznik użytkownika](docs/podrecznik-uzytkownika.md)                                                                     | Zespół            | Zadania, notatki, diagramy, artefakty, praca z agentami, skróty |
+| [Podręcznik administratora](docs/podrecznik-administratora.md)                                                               | Administrator     | Użytkownicy, agenci i klucze, konfiguracja, lista kontrolna     |
+| [Hermes i MCP](docs/hermes.md)                                                                                               | Integrator agenta | Podłączenie agenta, narzędzia MCP, webhooki, scenariusze        |
+| [API](docs/api.md)                                                                                                           | Programista       | Zasady wspólne API; pełna specyfikacja pod `/api/v1/docs`       |
+| [Bezpieczeństwo](docs/bezpieczenstwo.md)                                                                                     | Audytor           | Przegląd OWASP ASVS L2 i mechanizmy ochrony                     |
+| [Testy obciążeniowe](docs/testy-obciazeniowe.md)                                                                             | Zespół techniczny | Metodologia k6 i wyniki                                         |
+| [Architektura](docs/architektura.html), [Diagramy](docs/diagramy.html), [Fazy](docs/fazy.html), [Mockupy](docs/mockupy.html) | Zespół projektowy | ADR, model danych, plan faz, projekt UI                         |
+
+## Struktura repozytorium
+
+```text
+apps/
+  api/            NestJS 11: REST /api/v1, MCP, SSE, worker, CLI (create-admin, backup-s3)
+  web/            Next.js 15 + Tailwind 4: interfejs, /api/* przekierowane do API
+packages/
+  db/             Drizzle ORM: schemat, migracje SQL, klient Postgres
+  shared/         Schematy Zod i typy DTO wspólne dla API i UI
+deploy/
+  observability/  Prometheus, reguły alertów, Alertmanager, Grafana
+docs/             Dokumentacja (Markdown) i projekt (HTML), zrzuty ekranu
+scripts/          Backup i odtworzenie, testy obciążeniowe k6, dane dev
+docker-compose.yml                  Usługi deweloperskie
+docker-compose.prod.yml             Produkcja na jednym serwerze
+docker-compose.observability.yml    Monitoring
+Caddyfile                           TLS i routing
+```
+
+## Polecenia
+
+| Polecenie                   | Co robi                                                              |
+| --------------------------- | -------------------------------------------------------------------- |
+| `pnpm dev`                  | Kontenery, migracje, potem API i web w trybie watch                  |
+| `pnpm dev:reset`            | Usuwa lokalne dane i wolumeny, stawia usługi od nowa i migruje       |
+| `pnpm build`                | Build wszystkich pakietów (Turborepo)                                |
+| `pnpm typecheck`            | TypeScript bez emisji                                                |
+| `pnpm test`                 | Vitest: schematy i e2e API na prawdziwym Postgresie (wymaga Dockera) |
+| `pnpm lint` / `pnpm format` | Biome: kontrola / automatyczna poprawa                               |
+| `pnpm db:generate`          | Nowa migracja po zmianie `packages/db/src/schema.ts`                 |
+| `pnpm db:migrate`           | Wykonanie migracji                                                   |
+| `pnpm admin:create`         | Konto administratora z wiersza poleceń                               |
+| `pnpm seed:dev`             | Dane przykładowe przez API                                           |
+
+## Jakość i testy
+
+- **Testy e2e API** na prawdziwym PostgreSQL przez Testcontainers, w tym testy regresji bezpieczeństwa (`apps/api/test/security.test.ts`) i scenariusze prawdziwego klienta MCP (`apps/api/test/mcp.test.ts`).
+- **CI** (GitHub Actions) dla każdego PR: lint, build, typecheck i testy.
+- **Wydajność:** 25 równoległych agentów, p95 **45,6 ms** przy progu 200 ms, 0 błędów ([raport](docs/testy-obciazeniowe.md)).
+- **Dostępność:** audyt axe-core wszystkich widoków w obu motywach, 0 naruszeń WCAG 2.1 A/AA; pełna obsługa z klawiatury.
+- **Odtwarzanie:** baza 1,4 GB z 2 mln zdarzeń odtwarza się z kopii w 21 s.
 
 ## Bezpieczeństwo
 
-- Hasła: Argon2id (19 MiB, t=2), minimum 12 znaków. Logowanie liczy hash także dla nieistniejącego konta, żeby czas odpowiedzi nie zdradzał, czy konto istnieje.
-- Sesje: losowy token 256 bitów w ciasteczku `HttpOnly; SameSite=Lax` (`Secure` na produkcji). W bazie przechowywany jest tylko skrót SHA-256. Sesja przedłuża się przy aktywności, wygasa po 14 dniach bezczynności i najpóźniej 30 dni po zalogowaniu. Zmiana hasła (z obecnym hasłem) i „Wyloguj ze wszystkich urządzeń”.
-- Weryfikacja dwuetapowa (TOTP, RFC 6238) obowiązkowa dla wszystkich ludzi: po haśle kod z aplikacji albo jednorazowy kod zapasowy (10 sztuk, HMAC z `API_KEY_PEPPER`). Sekret szyfrowany AES-256-GCM, ten sam kod nie działa dwa razy. Konto bez TOTP (nowe, po resecie) ma dostęp tylko do konfiguracji konta. Administrator resetuje TOTP innym (kończy ich sesje). ADR-014.
-- Konta tworzone przez administratora: losowe hasło tymczasowe pokazane raz, przy pierwszym logowaniu obowiązkowa zmiana hasła i włączenie TOTP.
-- Zaproszenia i reset hasła: jednorazowe tokeny (72 h / 1 h). Nowe zaproszenie unieważnia poprzednie. Reset hasła kończy wszystkie sesje.
-- CSRF: SameSite=Lax oraz odrzucanie żądań zmieniających dane z obcym nagłówkiem `Origin`.
-- Limity: 10 prób na minutę na IP dla logowania, resetu i zaproszeń (`AUTH_RATE_LIMIT`); blokada konta na 15 minut po 10 nieudanych logowaniach (`LOGIN_LOCKOUT_ATTEMPTS`). Popularne i przewidywalne hasła są odrzucane.
-- UI: Content-Security-Policy z nonce na każde żądanie, obrazki tylko z własnej domeny, Permissions-Policy; odpowiedzi API z `Cache-Control: no-store`.
-- Ochrona ostatniego aktywnego administratora. Zablokowanie konta kończy jego sesje.
-- Pliki: pobieranie tylko przez API po sprawdzeniu sesji; inline wyłącznie PNG/JPEG/GIF/WebP, pozostałe jako załącznik z `CSP: sandbox` i `nosniff`; nazwy plików oczyszczane ze ścieżek.
-- Klucze API: `ap_live_` + 240 bitów losowości; w bazie tylko HMAC-SHA256 z `API_KEY_PEPPER`. Domyślna ważność 90 dni, odwołanie działa natychmiast.
-- Każda zmiana trafia do tabeli `events` w tej samej transakcji: audyt, feed `GET /events`, SSE i webhooki.
-- Webhooki: sekret szyfrowany AES-256-GCM (klucz z `API_KEY_PEPPER`), podpis z sygnaturą czasu, bez przekierowań, na produkcji tylko `https://` w sieci publicznej (blokada adresów prywatnych, loopback i link-local sprawdzana w chwili połączenia, odporna na DNS rebinding; `WEBHOOK_ALLOW_PRIVATE`).
-- Klucze API: opcjonalna lista dozwolonych adresów IP/CIDR; odrzucone żądania i błędy trafiają do statystyk agenta.
+Aplikacja przeszła przegląd **OWASP ASVS L2** ([wyniki](docs/bezpieczenstwo.md)). Najważniejsze mechanizmy:
 
-## Wdrożenie
+- Hasła Argon2id, obowiązkowe TOTP, sesje w ciasteczkach `HttpOnly`/`Secure`/`SameSite=Lax` przechowywane jako skrót, blokada konta po nieudanych logowaniach.
+- Klucze API przechowywane tylko jako HMAC, z terminem ważności, listą IP i natychmiastowym odwołaniem.
+- CSP z nonce, ochrona CSRF przez `Origin`, pliki tylko przez API po sprawdzeniu uprawnień, artefakty w piaskownicy bez dostępu do sesji i sieci.
+- Webhooki tylko na publiczne adresy `https://` (ochrona przed SSRF i DNS rebinding), sekrety szyfrowane AES-256-GCM.
+- Pełny dziennik audytu każdej zmiany danych.
 
-Pełna procedura (pierwsze wdrożenie, wydania, monitoring, backup, odtworzenie): [docs/runbook.md](docs/runbook.md). W skrócie:
+Podatność zgłaszaj prywatnie opiekunowi repozytorium, nie w publicznym zgłoszeniu.
 
-`docker-compose.prod.yml` uruchamia Postgres, Redis (z hasłem), jednorazowe migracje, API, worker, web i Caddy (automatyczny TLS; `/api/v1/stream` i `/api/v1/mcp` idą prosto do API bez buforowania). Monitoring dokłada `docker-compose.observability.yml`.
-Skopiuj `.env.prod.example` do `.env.prod`, uzupełnij wartości, a potem:
+## Współtworzenie
 
-```bash
-docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml --env-file .env.prod up -d --build
-```
+1. Utwórz gałąź od `main`.
+2. Trzymaj się stosu i kolejności faz z `docs/`; odstępstwa zapisuj jako ADR w `docs/architektura.html`.
+3. Przed commitem muszą przechodzić: `pnpm lint`, `pnpm build`, `pnpm typecheck`, `pnpm test`.
+4. Po zmianie schematu bazy uruchom `pnpm db:generate`; wygenerowanych migracji nie edytuj ręcznie.
+5. Wiadomość commita po polsku albo angielsku, w trybie rozkazującym, pierwsza linia do 72 znaków (np. `Dodaj zaproszenia użytkowników`).
 
-Pierwszy administrator na serwerze:
+Zasady kodu (uprawnienia w serwisach, zdarzenie w `events` w tej samej transakcji, walidacja przez `@ap/shared`, komunikaty po polsku) są opisane w [AGENTS.md](AGENTS.md).
 
-```bash
-docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm api node dist/cli/create-admin.js --email anna@firma.pl --name "Anna Nowak"
-```
+---
 
-Kopia zapasowa codziennie z cron (test odtworzenia: `./scripts/restore.sh`):
-
-```text
-15 2 * * * cd /opt/agents-project && ./scripts/backup.sh >> /var/log/ap-backup.log 2>&1
-```
+<div align="center"><sub>Agents Project · by Jakub Wawak</sub></div>
