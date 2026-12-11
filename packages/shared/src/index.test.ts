@@ -104,3 +104,15 @@ describe('kod z aplikacji uwierzytelniającej', () => {
     expect(totpCodeSchema.safeParse('12345a').success).toBe(false);
   });
 });
+
+describe('puste pole kodu', () => {
+  it('mówi „podaj kod", a nie „kod ma 6 cyfr"', () => {
+    const r = totpCodeSchema.safeParse('');
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.message).toBe('Podaj kod z aplikacji');
+  });
+  it('spacje same w sobie też dają „podaj kod"', () => {
+    const r = totpCodeSchema.safeParse('   ');
+    expect(r.error?.issues[0]?.message).toBe('Podaj kod z aplikacji');
+  });
+});

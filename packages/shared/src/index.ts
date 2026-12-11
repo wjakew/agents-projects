@@ -106,7 +106,9 @@ export const normalizeTotpCode = (v: string) => v.normalize('NFKC').replace(/\D/
 export const totpCodeSchema = z
   .string({ error: 'Podaj kod z aplikacji' })
   .transform(normalizeTotpCode)
-  .pipe(z.string().regex(/^\d{6}$/, 'Kod ma 6 cyfr'));
+  // Puste pole to nie „zły kod": formularz czyści je po nieudanej próbie, więc bez tego warunku
+  // użytkownik dostaje „Kod ma 6 cyfr" i szuka błędu w kodzie, którego w polu już nie ma.
+  .pipe(z.string().min(1, 'Podaj kod z aplikacji').regex(/^\d{6}$/, 'Kod ma 6 cyfr'));
 /** Kod zapasowy: 10 znaków, zapis z myślnikiem lub bez, wielkość liter bez znaczenia. */
 export const recoveryCodeSchema = z
   .string({ error: 'Podaj kod zapasowy' })

@@ -180,7 +180,8 @@ function TotpLoginStep({ onDone, onRestart }: { onDone: () => void; onRestart: (
         // Bilet wygasł albo wyczerpano próby: wracamy do hasła z komunikatem.
         if (err instanceof ApiError && err.status === 401 && /ponownie/.test(err.message))
           return onRestart(err.message);
-        setValue('');
+        // Nie czyścimy pola: po skasowaniu zostawał placeholder „123 456", wyglądał jak wpisany
+        // kod, a kolejne „Zweryfikuj" wysyłało pustą wartość i wracało z „Kod ma 6 cyfr".
         throw err;
       }
     });
@@ -203,7 +204,7 @@ function TotpLoginStep({ onDone, onRestart }: { onDone: () => void; onRestart: (
             required
             inputMode={mode === 'code' ? 'numeric' : 'text'}
             autoComplete={mode === 'code' ? 'one-time-code' : 'off'}
-            placeholder={mode === 'code' ? '123 456' : 'abcde-fgh23'}
+            placeholder={mode === 'code' ? '6 cyfr' : 'abcde-fgh23'}
             maxLength={mode === 'code' ? 7 : 11}
             value={value}
             onChange={(e) => {

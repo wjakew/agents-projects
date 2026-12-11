@@ -79,7 +79,7 @@ export function TotpEnroll({ onEnabled }: { onEnabled: (codes: string[]) => void
       const msg =
         err instanceof ApiError ? (err.fieldErrors.code ?? err.message) : 'Brak połączenia z serwerem.';
       setError(msg);
-      setCode('');
+      // Pole zostaje wypełnione: przy błędzie kodu łatwiej poprawić cyfrę niż wpisać całość od nowa.
       // Sekret wygasł (15 min): pobieramy nowy kod QR.
       if (err instanceof ApiError && /wygasła/.test(err.message)) load();
     } finally {
