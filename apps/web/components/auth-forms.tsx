@@ -1,6 +1,12 @@
 'use client';
 
-import { type InvitationPreviewDto, type LoginResultDto, PASSWORD_MIN, ROLE_LABELS } from '@ap/shared';
+import {
+  type InvitationPreviewDto,
+  type LoginResultDto,
+  normalizeTotpCode,
+  PASSWORD_MIN,
+  ROLE_LABELS,
+} from '@ap/shared';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
@@ -167,7 +173,7 @@ function TotpLoginStep({ onDone, onRestart }: { onDone: () => void; onRestart: (
     s.run(async () => {
       try {
         await api('/auth/login/totp', {
-          body: mode === 'code' ? { code: value } : { recoveryCode: value },
+          body: mode === 'code' ? { code: normalizeTotpCode(value) } : { recoveryCode: value },
         });
         onDone();
       } catch (err) {
@@ -203,8 +209,9 @@ function TotpLoginStep({ onDone, onRestart }: { onDone: () => void; onRestart: (
             onChange={(e) => {
               const v = e.target.value;
               setValue(v);
-              // Sześć cyfr z autouzupełnienia: wysyłamy od razu.
-              if (mode === 'code' && /^\d{6}$/.test(v.replace(/\s/g, '')) && !s.busy)
+              // Sześć cyfr z autouzupełnienia: wysyłamy od razu. Kod bywa „123 456", „123‑456"
+              // albo z cyframi pełnej szerokości, więc liczymy po normalizacji, nie po samych spacjach.
+              if (mode === 'code' && normalizeTotpCode(v).length === 6 && !s.busy)
                 (e.target.form as HTMLFormElement | null)?.requestSubmit();
             }}
             aria-invalid={!!err}

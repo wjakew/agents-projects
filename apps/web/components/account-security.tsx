@@ -1,6 +1,12 @@
 'use client';
 
-import { isWeakPassword, type MeDto, PASSWORD_MIN, type RecoveryCodesDto } from '@ap/shared';
+import {
+  isWeakPassword,
+  type MeDto,
+  normalizeTotpCode,
+  PASSWORD_MIN,
+  type RecoveryCodesDto,
+} from '@ap/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
@@ -103,7 +109,8 @@ function TotpSection() {
   const [code, setCode] = useState('');
   const [codes, setCodes] = useState<string[] | null>(null);
   const regen = useMutation({
-    mutationFn: () => api<RecoveryCodesDto>('/auth/totp/recovery-codes', { body: { code } }),
+    mutationFn: () =>
+      api<RecoveryCodesDto>('/auth/totp/recovery-codes', { body: { code: normalizeTotpCode(code) } }),
     onSuccess: (r) => {
       setCodes(r.codes);
       setCode('');
@@ -164,7 +171,7 @@ function TotpSection() {
           <Button
             type="submit"
             busy={regen.isPending}
-            disabled={code.replace(/\s/g, '').length !== 6}
+            disabled={normalizeTotpCode(code).length !== 6}
             className="mb-4"
           >
             Wygeneruj kody
