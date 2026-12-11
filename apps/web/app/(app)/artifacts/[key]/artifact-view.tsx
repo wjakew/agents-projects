@@ -109,7 +109,10 @@ export function ArtifactView({ artifactKey }: { artifactKey: string }) {
               }))}
             />
           ) : null}
-          <fieldset className="flex rounded-[3px] border-0 bg-soft p-0.5" aria-label="Szerokość podglądu">
+          <fieldset
+            className="flex rounded-[3px] border-0 bg-soft p-0.5 max-md:hidden"
+            aria-label="Szerokość podglądu"
+          >
             {WIDTHS.map((w) => (
               <button
                 key={w.id}
@@ -134,22 +137,22 @@ export function ArtifactView({ artifactKey }: { artifactKey: string }) {
             href={src}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-8 items-center gap-1.5 rounded-[3px] px-3 font-medium hover:bg-hover"
+            className="inline-flex h-8 items-center gap-1.5 rounded-[3px] px-3 font-medium hover:bg-hover max-md:h-10 max-md:px-2.5"
           >
-            {Icons.external} Otwórz
+            {Icons.external} <span className="max-sm:sr-only">Otwórz</span>
           </a>
           <a
             href={artifactRawUrl(a.key, v, true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-[3px] px-3 font-medium hover:bg-hover"
+            className="inline-flex h-8 items-center gap-1.5 rounded-[3px] px-3 font-medium hover:bg-hover max-md:h-10 max-md:px-2.5"
           >
-            {Icons.download} Pobierz
+            {Icons.download} <span className="max-sm:sr-only">Pobierz</span>
           </a>
           <Button
             variant={details ? 'default' : 'subtle'}
             onClick={() => setDetails((d) => !d)}
             aria-expanded={details}
           >
-            {Icons.info} Szczegóły
+            {Icons.info} <span className="max-sm:sr-only">Szczegóły</span>
           </Button>
         </div>
       </div>
@@ -168,7 +171,7 @@ export function ArtifactView({ artifactKey }: { artifactKey: string }) {
       ) : null}
 
       <div className="flex min-h-0 flex-1 gap-4">
-        <div className="flex min-w-0 flex-1 justify-center overflow-auto rounded-lg border border-line bg-side">
+        <div className="flex min-w-0 flex-1 justify-center overflow-auto rounded-lg border border-line bg-side max-md:-mx-4 max-md:rounded-none max-md:border-x-0">
           <iframe
             key={`${src}#${reload}`}
             title={`${a.key} ${a.title}`}
@@ -182,7 +185,18 @@ export function ArtifactView({ artifactKey }: { artifactKey: string }) {
         </div>
 
         {details ? (
-          <aside className="hidden w-72 shrink-0 overflow-auto lg:block" aria-label="Szczegóły artefaktu">
+          <button
+            type="button"
+            aria-label="Zamknij szczegóły"
+            onClick={() => setDetails(false)}
+            className="fixed inset-0 z-30 bg-[rgba(9,30,66,.45)] lg:hidden"
+          />
+        ) : null}
+        {details ? (
+          <aside
+            className="w-72 shrink-0 overflow-auto max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:max-h-[75dvh] max-lg:w-auto max-lg:rounded-t-2xl max-lg:border-t max-lg:border-line max-lg:bg-bg max-lg:px-4 max-lg:pt-5 max-lg:pb-[calc(16px+env(safe-area-inset-bottom))] max-lg:shadow-[0_-8px_24px_rgba(9,30,66,.2)]"
+            aria-label="Szczegóły artefaktu"
+          >
             <div className="mb-4">
               <Person p={a.createdBy} />
             </div>

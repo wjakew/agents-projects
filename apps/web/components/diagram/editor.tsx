@@ -147,7 +147,7 @@ function IconButton({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="grid size-8 cursor-pointer place-items-center rounded-[3px] text-sub transition hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+      className="grid size-8 cursor-pointer place-items-center rounded-[3px] text-sub transition hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 max-md:size-11"
     >
       {children}
     </button>
@@ -181,7 +181,7 @@ function MenuItem({
     <DM.Item
       onSelect={onSelect}
       className={cx(
-        'flex cursor-pointer items-center gap-2.5 rounded px-2 py-1.5 text-[13px] outline-none data-[highlighted]:bg-hover',
+        'flex cursor-pointer items-center gap-2.5 rounded px-2 py-1.5 text-[13px] outline-none data-[highlighted]:bg-hover max-md:min-h-11 max-md:text-sm',
         danger && 'text-red data-[highlighted]:bg-redbg',
       )}
     >
@@ -197,7 +197,9 @@ const menuCls =
 function Inner({ diagram }: { diagram: DiagramDto }) {
   const canWrite = useCanWrite();
   const narrow = useNarrow();
-  const canEdit = canWrite && !narrow;
+  const canEdit = canWrite;
+  // Na telefonie panel (inspektor, kod, historia, komentarze) to arkusz od dołu, otwierany przyciskiem.
+  const [sheet, setSheet] = useState(false);
   const st = useDiagramState(diagram, !canEdit);
   const { refs, change } = st;
   // Podgląd wersji z historii: płótno pokazuje tamtą wersję z obrysami zmian, bez edycji.
@@ -476,7 +478,22 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
   return (
     <EditorCtx.Provider value={api_}>
       <div className="dg -mx-4 -mt-5 -mb-10 flex h-[calc(100%+3.75rem)] min-h-[520px] flex-col md:-mx-6">
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-3">
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-3 max-md:h-[52px] max-md:gap-1 max-md:px-1">
+          <Link
+            href="/diagrams"
+            aria-label="Wróć do diagramów"
+            className="grid size-11 shrink-0 place-items-center rounded md:hidden"
+          >
+            <svg viewBox="0 0 16 16" width={20} height={20} aria-hidden>
+              <path
+                d="M10 3 5 8l5 5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.6}
+                strokeLinecap="round"
+              />
+            </svg>
+          </Link>
           <Link
             href="/diagrams"
             className="hidden rounded px-1.5 py-1 text-[13px] text-sub hover:bg-hover hover:text-ink sm:inline"
@@ -484,7 +501,7 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
             Diagramy
           </Link>
           <span className="hidden text-sub sm:inline">/</span>
-          <span className="text-xs font-semibold text-sub">{diagram.key}</span>
+          <span className="text-xs font-semibold text-sub max-md:hidden">{diagram.key}</span>
           {readOnly ? (
             <h1 className="min-w-0 truncate text-[15px] font-semibold">{diagram.title}</h1>
           ) : (
@@ -508,14 +525,16 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
                 update.mutate({ projectKey: v || null }, { onError: (e) => setError(e.message) })
               }
               options={[{ value: '', label: 'Bez projektu' }, ...projectOptions(projects.data)]}
-              className="!w-auto shrink-0 text-xs"
+              className="!w-auto shrink-0 text-xs max-md:hidden"
             />
           ) : diagram.project ? (
             <span className="rounded bg-soft px-1.5 text-[11px] font-semibold text-sub">
               {diagram.project.key}
             </span>
           ) : null}
-          <SaveIndicator save={st.save} version={st.version} />
+          <span className="max-sm:hidden">
+            <SaveIndicator save={st.save} version={st.version} />
+          </span>
           <span className="flex-1" />
           {!readOnly ? (
             <>
@@ -526,15 +545,18 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
               >
                 <UndoIcon />
               </IconButton>
-              <IconButton
-                label={`Ponów (${mac() ? '⇧⌘' : 'Ctrl+Shift+'}Z)`}
-                onClick={st.redo}
-                disabled={!st.canRedo}
-              >
-                <UndoIcon flip />
-              </IconButton>
+              <span className="contents max-md:hidden">
+                <IconButton
+                  label={`Ponów (${mac() ? '⇧⌘' : 'Ctrl+Shift+'}Z)`}
+                  onClick={st.redo}
+                  disabled={!st.canRedo}
+                >
+                  <UndoIcon flip />
+                </IconButton>
+              </span>
               <Button
                 variant="subtle"
+                className="max-md:hidden"
                 busy={busy === 'layout'}
                 onClick={() => relayout()}
                 title={`Układ automatyczny (${mac() ? '⌘' : 'Ctrl+'}L)`}
@@ -545,7 +567,7 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
           ) : null}
           <DM.Root>
             <DM.Trigger asChild>
-              <Button busy={busy === 'export'}>
+              <Button busy={busy === 'export'} className={readOnly ? undefined : 'max-md:hidden'}>
                 Eksportuj <Chevron />
               </Button>
             </DM.Trigger>
@@ -563,7 +585,7 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
                 <button
                   type="button"
                   aria-label="Więcej akcji"
-                  className="grid size-8 cursor-pointer place-items-center rounded-[3px] text-sub hover:bg-hover hover:text-ink"
+                  className="grid size-8 cursor-pointer place-items-center rounded-[3px] text-sub hover:bg-hover hover:text-ink max-md:size-11"
                 >
                   <svg viewBox="0 0 16 16" width={16} height={16} aria-hidden>
                     <circle cx="3" cy="8" r="1.3" fill="currentColor" />
@@ -574,6 +596,16 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
               </DM.Trigger>
               <DM.Portal>
                 <DM.Content align="end" sideOffset={6} className={menuCls}>
+                  {narrow ? (
+                    <>
+                      <MenuItem onSelect={st.redo}>Ponów</MenuItem>
+                      <MenuItem onSelect={() => relayout()}>Układ automatyczny</MenuItem>
+                      <MenuItem onSelect={() => exportAs('png')}>Eksportuj obraz PNG</MenuItem>
+                      <MenuItem onSelect={() => exportAs('svg')}>Eksportuj obraz SVG</MenuItem>
+                      <MenuItem onSelect={() => exportAs('mermaid')}>Eksportuj kod Mermaid</MenuItem>
+                      <DM.Separator className="mx-1 my-1 h-px bg-line" />
+                    </>
+                  ) : null}
                   <MenuItem onSelect={() => update.mutate({ pinned: !diagram.pinned })}>
                     {diagram.pinned ? 'Odepnij z listy' : 'Przypnij na liście'}
                   </MenuItem>
@@ -701,6 +733,7 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
               onEdgeDoubleClick={(_, e) => {
                 select([e.id]);
                 setTab('insp');
+                setSheet(true);
                 window.setTimeout(() => document.getElementById('dg-elabel')?.focus(), 30);
               }}
               onPaneClick={() => {
@@ -744,16 +777,30 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
                 </div>
               </div>
             ) : null}
+            {narrow && !sheet ? (
+              <button
+                type="button"
+                onClick={() => setSheet(true)}
+                className="absolute right-3 bottom-3 z-10 flex h-11 cursor-pointer items-center gap-2 rounded-full border border-line bg-bg px-4 text-sm font-medium shadow-[0_2px_8px_rgba(9,30,66,.2)]"
+              >
+                {selected.size ? 'Właściwości' : 'Panel'}
+              </button>
+            ) : null}
           </div>
-          {!narrow ? (
+          {!narrow || sheet ? (
             <aside
               aria-label="Panel diagramu"
-              className="flex w-[300px] shrink-0 flex-col border-l border-line bg-bg"
+              className={cx(
+                'flex shrink-0 flex-col bg-bg',
+                narrow
+                  ? 'fixed inset-x-0 bottom-0 z-30 max-h-[55dvh] rounded-t-2xl border-t border-line pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(9,30,66,.2)]'
+                  : 'w-[300px] border-l border-line',
+              )}
             >
               <div
                 role="tablist"
                 aria-label="Panel"
-                className="flex shrink-0 gap-1 border-b border-line px-3"
+                className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-3"
               >
                 {(
                   [
@@ -773,13 +820,23 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
                       if (k !== 'hist') setPreview(null);
                     }}
                     className={cx(
-                      '-mb-px cursor-pointer border-b-2 px-2 py-2.5 text-[13px] font-medium',
+                      '-mb-px cursor-pointer border-b-2 px-2 py-2.5 text-[13px] font-medium whitespace-nowrap max-md:py-3 max-md:text-sm',
                       tab === k ? 'border-blue text-blue' : 'border-transparent text-sub hover:text-ink',
                     )}
                   >
                     {l}
                   </button>
                 ))}
+                {narrow ? (
+                  <button
+                    type="button"
+                    aria-label="Zamknij panel"
+                    onClick={() => setSheet(false)}
+                    className="ml-auto grid size-11 shrink-0 cursor-pointer place-items-center text-sub"
+                  >
+                    ✕
+                  </button>
+                ) : null}
               </div>
               <div role="tabpanel" className="min-h-0 flex-1 overflow-auto">
                 {tab === 'hist' ? (
@@ -826,7 +883,7 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
                   />
                 )}
               </div>
-              {!readOnly && tab === 'insp' ? (
+              {!readOnly && tab === 'insp' && !narrow ? (
                 <p className="border-t border-line px-4 py-2 text-[11px] leading-relaxed text-sub">
                   <Kbd>R</Kbd> <Kbd>O</Kbd> <Kbd>D</Kbd> <Kbd>T</Kbd> kształty · <Kbd>Tab</Kbd> następny krok
                   · <Kbd>⇧1</Kbd> dopasuj widok
@@ -867,7 +924,7 @@ function Legend({ color, children }: { color: string; children: ReactNode }) {
   );
 }
 
-/** Edytor diagramu (React Flow). Viewer i wąski ekran: tylko podgląd. */
+/** Edytor diagramu (React Flow). Viewer: tylko podgląd; na telefonie panel jest arkuszem od dołu. */
 export function DiagramEditor({ diagram }: { diagram: DiagramDto }) {
   return (
     <ReactFlowProvider>

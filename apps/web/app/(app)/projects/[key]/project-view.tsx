@@ -62,6 +62,7 @@ function BoardTab({ p }: { p: ProjectDto }) {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           aria-label="Filtruj tablicę"
+          className="w-56 max-md:min-w-0 max-md:flex-1"
         />
         <Picker
           variant="filter"
@@ -328,7 +329,7 @@ export function ProjectView({ projectKey }: { projectKey: string }) {
         / {p.name}
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        <h1 className="text-2xl leading-tight font-semibold tracking-[-0.01em]">{p.name}</h1>
+        <h1 className="text-2xl leading-tight font-semibold tracking-[-0.01em] max-md:text-xl">{p.name}</h1>
         <span className="font-mono text-sm text-sub">{p.key}</span>
         {p.status === 'archived' ? <Lozenge>Zarchiwizowany</Lozenge> : null}
         <span className="flex-1" />
@@ -343,7 +344,7 @@ export function ProjectView({ projectKey }: { projectKey: string }) {
       <div
         role="tablist"
         aria-label="Widoki projektu"
-        className="mb-4 flex gap-1 overflow-x-auto border-b border-line"
+        className="mb-4 flex gap-1 overflow-x-auto border-b border-line max-md:-mx-4 max-md:px-3"
       >
         {TABS.map(([t, label]) => (
           <button
@@ -352,7 +353,7 @@ export function ProjectView({ projectKey }: { projectKey: string }) {
             role="tab"
             aria-selected={tab === t}
             onClick={() => setTab(t)}
-            className={`-mb-px h-9 cursor-pointer border-b-2 px-3 font-medium whitespace-nowrap ${tab === t ? 'border-blue text-blue' : 'border-transparent text-sub hover:text-ink'}`}
+            className={`-mb-px h-9 cursor-pointer border-b-2 px-3 font-medium whitespace-nowrap max-md:h-11 ${tab === t ? 'border-blue text-blue' : 'border-transparent text-sub hover:text-ink'}`}
           >
             {label}
             {t === 'notes' && p.stats.notes ? ` (${p.stats.notes})` : ''}

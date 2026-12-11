@@ -3,7 +3,7 @@
 import { type MeDto, ROLE_LABELS } from '@ap/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { createContext, type ReactNode, Suspense, useContext, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { useProposalCount } from '@/lib/collab';
@@ -15,6 +15,7 @@ import { CreateMenu } from './create-menu';
 import { Icons } from './icons';
 import { LiveNotifications } from './live-notifications';
 import { LogoMark } from './logo';
+import { hideTabBar, MobileTabBar, sectionTitle, showCreateFab } from './mobile-nav';
 import { NotificationBell } from './notifications';
 import { TaskUiProvider } from './task-ui';
 import { ThemeSelect } from './theme';
@@ -38,7 +39,7 @@ const ADMIN: NavItem[] = [
   { href: '/admin/agents', label: 'Agenci i klucze API', icon: Icons.bot },
 ];
 
-/** Panel zwinięty do ikon (tylko od md; na telefonie panel i tak jest wysuwany). */
+/** Panel zwinięty do ikon (tylko od md; na telefonie zamiast panelu jest dolny pasek). */
 const NavCollapsed = createContext(false);
 
 function NavLink({ item, active, badge }: { item: NavItem; active: boolean; badge?: number }) {
@@ -122,7 +123,7 @@ function SearchButton() {
       type="button"
       onClick={openPalette}
       aria-keyshortcuts="Meta+K Control+K"
-      className="flex h-8 w-9 cursor-pointer items-center gap-2 rounded-[3px] border border-line px-2 text-sub hover:bg-hover sm:w-64"
+      className="flex h-8 w-9 cursor-pointer items-center gap-2 rounded-[3px] border border-line px-2 text-sub hover:bg-hover max-sm:size-11 max-sm:justify-center max-sm:border-0 max-sm:text-ink sm:w-64"
     >
       {Icons.search}
       <span className="hidden flex-1 text-left sm:inline">Szukaj</span>
@@ -183,7 +184,7 @@ function UserMenu({ me }: { me: MeDto }) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="grid size-9 cursor-pointer place-items-center rounded-full hover:bg-hover"
+        className="grid size-11 cursor-pointer place-items-center rounded-full hover:bg-hover md:size-9"
         aria-label="Menu konta"
       >
         <Avatar name={me.name} color={me.avatarColor} />
@@ -245,7 +246,6 @@ export function Shell({ me, children }: { me: MeDto; children: ReactNode }) {
   const [client] = useState(
     () => new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: 1 } } }),
   );
-  const [sideOpen, setSideOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => setCollapsed(localStorage.getItem('ap:nav-collapsed') === '1'), []);
   const toggleCollapsed = () =>
@@ -254,8 +254,8 @@ export function Shell({ me, children }: { me: MeDto; children: ReactNode }) {
       return !c;
     });
   const pathname = usePathname();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: zamknięcie menu po zmianie strony
-  useEffect(() => setSideOpen(false), [pathname]);
+  const search = useSearchParams();
+  const tabBar = !hideTabBar(pathname, search);
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   return (
     <MeContext.Provider value={me}>
@@ -275,38 +275,30 @@ export function Shell({ me, children }: { me: MeDto; children: ReactNode }) {
                   collapsed ? 'md:grid-cols-[56px_minmax(0,1fr)]' : 'md:grid-cols-[232px_minmax(0,1fr)]',
                 )}
               >
-                <header className="col-span-full flex items-center gap-2.5 border-b border-line px-3">
-                  <button
-                    type="button"
-                    className="grid size-9 cursor-pointer place-items-center rounded md:hidden"
-                    aria-label="Pokaż menu"
-                    aria-expanded={sideOpen}
-                    onClick={() => setSideOpen((o) => !o)}
-                  >
-                    {Icons.menu}
-                  </button>
+                <header className="col-span-full flex items-center gap-1 border-b border-line px-3 md:gap-2.5">
                   <Link
                     href="/"
                     className={cx(
-                      'flex items-center gap-2 font-bold',
+                      'flex min-w-0 items-center gap-2 font-bold',
                       collapsed ? 'md:w-[34px]' : 'md:w-[208px]',
                     )}
                   >
                     <LogoMark size={24} className="shrink-0" />
-                    <span className={cx(collapsed && 'md:sr-only')}>Agents Project</span>
+                    <span className={cx('max-md:hidden', collapsed && 'md:sr-only')}>Agents Project</span>
+                    <span className="truncate text-base md:hidden">{sectionTitle(pathname)}</span>
                   </Link>
                   <span className="flex-1" />
                   <SearchButton />
                   <LiveStatus meId={me.id} />
                   <NotificationBell me={me} />
                   <UserMenu me={me} />
-                  <CreateMenu />
+                  <div className="max-md:hidden">
+                    <CreateMenu />
+                  </div>
                 </header>
                 <aside
                   className={cx(
-                    'flex flex-col overflow-y-auto border-r border-line bg-side px-2 py-3',
-                    'max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:w-64 max-md:transition-transform',
-                    sideOpen ? 'max-md:translate-x-0 max-md:shadow-xl' : 'max-md:-translate-x-full',
+                    'hidden flex-col overflow-y-auto border-r border-line bg-side px-2 py-3 md:flex',
                   )}
                 >
                   <NavCollapsed.Provider value={collapsed}>
@@ -362,16 +354,17 @@ export function Shell({ me, children }: { me: MeDto; children: ReactNode }) {
                     {collapsed ? null : <span>Zwiń panel</span>}
                   </button>
                 </aside>
-                {sideOpen ? (
-                  <button
-                    type="button"
-                    aria-label="Zamknij menu"
-                    className="fixed inset-0 z-20 bg-black/30 md:hidden"
-                    onClick={() => setSideOpen(false)}
-                  />
-                ) : null}
+                {tabBar ? <MobileTabBar /> : null}
+                {tabBar && showCreateFab(pathname) ? <CreateMenu variant="fab" /> : null}
                 <LiveNotifications />
-                <main id="main" tabIndex={-1} className="overflow-auto px-4 pt-5 pb-10 outline-none md:px-6">
+                <main
+                  id="main"
+                  tabIndex={-1}
+                  className={cx(
+                    'overflow-auto px-4 pt-5 pb-10 outline-none md:px-6',
+                    tabBar && 'max-md:pb-[calc(96px+env(safe-area-inset-bottom))]',
+                  )}
+                >
                   {children}
                 </main>
               </div>

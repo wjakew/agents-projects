@@ -463,6 +463,91 @@ function Subtasks({ task, disabled }: { task: TaskDetailDto; disabled: boolean }
   );
 }
 
+/** Pola szczegółów zadania (osoba, priorytet, termin…): panel boczny na desktopie, karta na telefonie. */
+function TaskDetailsList({
+  t,
+  canWrite,
+  set,
+}: {
+  t: TaskDetailDto;
+  canWrite: boolean;
+  set: (b: Parameters<ReturnType<typeof useUpdateTask>['mutate']>[0]) => void;
+}) {
+  return (
+    <>
+      <SectionLabel>Szczegóły</SectionLabel>
+      <dl className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-2 gap-y-2">
+        <dt className="text-sub">Osoba</dt>
+        <dd>
+          <PrincipalSelect
+            value={t.assignee?.id ?? null}
+            disabled={!canWrite}
+            onChange={(assigneeId) => set({ key: t.key, assigneeId })}
+          />
+        </dd>
+        <dt className="text-sub">Priorytet</dt>
+        <dd>
+          <PrioritySelect
+            value={t.priority}
+            disabled={!canWrite}
+            onChange={(priority) => set({ key: t.key, priority })}
+          />
+        </dd>
+        <dt className="text-sub">Termin</dt>
+        <dd>
+          <DatePicker
+            variant="inline"
+            aria-label="Termin"
+            placeholder="Brak terminu"
+            value={t.dueDate ?? ''}
+            disabled={!canWrite}
+            onChange={(d) => set({ key: t.key, dueDate: d || null })}
+          />
+        </dd>
+        <dt className="text-sub">Etykiety</dt>
+        <dd>
+          <LabelsEditor
+            value={t.labels}
+            disabled={!canWrite}
+            onChange={(labels) => set({ key: t.key, labels })}
+          />
+        </dd>
+        {t.parent ? (
+          <>
+            <dt className="text-sub">Nadrzędne</dt>
+            <dd className="flex items-center gap-1 px-1.5">
+              <span className="truncate">{t.parent.key}</span>
+              {canWrite ? (
+                <Button
+                  variant="subtle"
+                  className="h-6 px-1.5 text-xs"
+                  onClick={() => set({ key: t.key, parentKey: null })}
+                >
+                  Odłącz
+                </Button>
+              ) : null}
+            </dd>
+          </>
+        ) : null}
+        <dt className="text-sub">Projekt</dt>
+        <dd className="truncate px-1.5">
+          {t.project ? `${t.project.key} · ${t.project.name}` : 'Bez projektu'}
+        </dd>
+        <dt className="text-sub">Utworzył(a)</dt>
+        <dd className="px-1.5">
+          <Person p={t.createdBy} size={20} />
+        </dd>
+      </dl>
+      <p className="mt-4 text-xs text-sub">
+        Utworzono {ago(t.createdAt)}
+        <br />
+        Zmieniono {ago(t.updatedAt)}
+        {t.updatedBy ? ` · ${t.updatedBy.name}` : ''}
+      </p>
+    </>
+  );
+}
+
 function TaskDrawer() {
   const params = useSearchParams();
   const key = params.get('task');
@@ -498,10 +583,26 @@ function TaskDrawer() {
       <aside
         role="dialog"
         aria-label={t ? `${t.key} ${t.title}` : 'Szczegóły zadania'}
-        className="fixed inset-y-0 right-0 z-20 flex w-[min(760px,100%)] flex-col bg-bg shadow-[-8px_0_24px_rgba(9,30,66,.18)]"
+        className="fixed inset-y-0 right-0 z-20 flex w-[min(760px,100%)] flex-col bg-bg shadow-[-8px_0_24px_rgba(9,30,66,.18)] max-md:z-30"
       >
-        <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
-          <span className="truncate text-[13px] text-sub">
+        <div className="flex items-center gap-2 border-b border-line px-4 py-2.5 max-md:min-h-[52px] max-md:px-1 max-md:py-1">
+          <button
+            type="button"
+            aria-label="Wróć"
+            onClick={close}
+            className="grid size-11 shrink-0 cursor-pointer place-items-center rounded md:hidden"
+          >
+            <svg viewBox="0 0 16 16" width={20} height={20} aria-hidden>
+              <path
+                d="M10 3 5 8l5 5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.6}
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
+          <span className="min-w-0 truncate text-[13px] text-sub">
             {t?.project ? (
               <Link href={`/projects/${t.project.key}`} className="hover:underline">
                 {t.project.name}
@@ -534,7 +635,7 @@ function TaskDrawer() {
               </Button>
             )
           ) : null}
-          <Button variant="subtle" aria-label="Zamknij" onClick={close}>
+          <Button variant="subtle" aria-label="Zamknij" className="max-md:hidden" onClick={close}>
             ✕
           </Button>
         </div>
@@ -547,7 +648,7 @@ function TaskDrawer() {
             <Alert>{q.error.message}</Alert>
           </div>
         ) : t ? (
-          <div className="grid flex-1 grid-cols-1 gap-6 overflow-auto px-5 py-4 md:grid-cols-[minmax(0,1fr)_240px]">
+          <div className="grid flex-1 grid-cols-1 gap-6 overflow-auto px-5 py-4 max-md:px-4 max-md:pb-[calc(24px+env(safe-area-inset-bottom))] md:grid-cols-[minmax(0,1fr)_240px]">
             <div className="min-w-0">
               {t.pendingProposals ? (
                 <Alert tone="amber">
@@ -574,6 +675,17 @@ function TaskDrawer() {
                   disabled={!canWrite}
                   onChange={(status) => set({ key: t.key, status })}
                 />
+                <details open className="group mt-4 rounded-lg border border-line text-[13px]">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center px-3 text-sm font-semibold">
+                    <span className="flex-1">Szczegóły</span>
+                    <span aria-hidden className="text-sub transition group-open:rotate-180">
+                      ▾
+                    </span>
+                  </summary>
+                  <div className="border-t border-line px-3 pb-3 [&>h3:first-child]:sr-only">
+                    <TaskDetailsList t={t} canWrite={canWrite} set={set} />
+                  </div>
+                </details>
               </div>
               <SectionLabel>Opis</SectionLabel>
               <MdField
@@ -594,81 +706,15 @@ function TaskDrawer() {
               <SectionLabel>Komentarze ({t.comments})</SectionLabel>
               <Comments target={{ type: 'task', key: t.key }} />
             </div>
-            <div className="text-[13px]">
+            <div className="text-[13px] max-md:hidden">
               <StatusSelect
                 value={t.status}
                 disabled={!canWrite}
                 onChange={(status) => set({ key: t.key, status })}
               />
-              <SectionLabel>Szczegóły</SectionLabel>
-              <dl className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-2 gap-y-2">
-                <dt className="text-sub">Osoba</dt>
-                <dd>
-                  <PrincipalSelect
-                    value={t.assignee?.id ?? null}
-                    disabled={!canWrite}
-                    onChange={(assigneeId) => set({ key: t.key, assigneeId })}
-                  />
-                </dd>
-                <dt className="text-sub">Priorytet</dt>
-                <dd>
-                  <PrioritySelect
-                    value={t.priority}
-                    disabled={!canWrite}
-                    onChange={(priority) => set({ key: t.key, priority })}
-                  />
-                </dd>
-                <dt className="text-sub">Termin</dt>
-                <dd>
-                  <DatePicker
-                    variant="inline"
-                    aria-label="Termin"
-                    placeholder="Brak terminu"
-                    value={t.dueDate ?? ''}
-                    disabled={!canWrite}
-                    onChange={(d) => set({ key: t.key, dueDate: d || null })}
-                  />
-                </dd>
-                <dt className="text-sub">Etykiety</dt>
-                <dd>
-                  <LabelsEditor
-                    value={t.labels}
-                    disabled={!canWrite}
-                    onChange={(labels) => set({ key: t.key, labels })}
-                  />
-                </dd>
-                {t.parent ? (
-                  <>
-                    <dt className="text-sub">Nadrzędne</dt>
-                    <dd className="flex items-center gap-1 px-1.5">
-                      <span className="truncate">{t.parent.key}</span>
-                      {canWrite ? (
-                        <Button
-                          variant="subtle"
-                          className="h-6 px-1.5 text-xs"
-                          onClick={() => set({ key: t.key, parentKey: null })}
-                        >
-                          Odłącz
-                        </Button>
-                      ) : null}
-                    </dd>
-                  </>
-                ) : null}
-                <dt className="text-sub">Projekt</dt>
-                <dd className="truncate px-1.5">
-                  {t.project ? `${t.project.key} · ${t.project.name}` : 'Bez projektu'}
-                </dd>
-                <dt className="text-sub">Utworzył(a)</dt>
-                <dd className="px-1.5">
-                  <Person p={t.createdBy} size={20} />
-                </dd>
-              </dl>
-              <p className="mt-4 text-xs text-sub">
-                Utworzono {ago(t.createdAt)}
-                <br />
-                Zmieniono {ago(t.updatedAt)}
-                {t.updatedBy ? ` · ${t.updatedBy.name}` : ''}
-              </p>
+              <div className="max-md:hidden">
+                <TaskDetailsList t={t} canWrite={canWrite} set={set} />
+              </div>
             </div>
           </div>
         ) : null}

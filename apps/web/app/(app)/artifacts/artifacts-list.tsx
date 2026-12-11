@@ -93,9 +93,9 @@ export function ArtifactsList() {
 
   return (
     <div className="mx-auto max-w-[1200px]">
-      <p className="text-[13px] text-sub">Wyniki pracy agentów</p>
+      <p className="text-[13px] text-sub max-md:hidden">Wyniki pracy agentów</p>
       <div className="mb-1 flex items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-[-0.01em]">Artefakty</h1>
+        <h1 className="text-2xl font-semibold tracking-[-0.01em] max-md:sr-only">Artefakty</h1>
       </div>
       <p className="mb-4 max-w-2xl text-sub">
         Raporty, analizy i wizualizacje w HTML, które zostawiają agenci. Widzi je każdy w zespole; strony
@@ -107,7 +107,7 @@ export function ArtifactsList() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           aria-label="Szukaj artefaktów"
-          className="w-64"
+          className="w-64 max-md:w-full"
         />
         <Picker
           variant="filter"

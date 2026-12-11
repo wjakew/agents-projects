@@ -29,6 +29,7 @@ import {
   DueDate,
   emptyPersonOption,
   Person,
+  PersonAvatar,
   PriorityIcon,
   principalOptions,
   projectOptions,
@@ -195,6 +196,7 @@ export function TasksList() {
           canWrite ? (
             <Button
               variant="primary"
+              className="max-md:hidden"
               onClick={() =>
                 openCreate({
                   projectKey: filters.project && filters.project !== 'none' ? filters.project : null,
@@ -211,89 +213,92 @@ export function TasksList() {
           placeholder="Szukaj…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className="mr-1 w-52"
+          className="mr-1 w-52 max-md:mr-0 max-md:w-full"
           aria-label="Szukaj w zadaniach"
         />
-        <Picker
-          variant="filter"
-          aria-label="Projekt"
-          prefix="Projekt"
-          searchPlaceholder="Szukaj projektu…"
-          value={filters.project ?? ''}
-          onChange={(v) => setFilter('project', v)}
-          options={[
-            { value: '', label: 'Wszystkie projekty' },
-            { value: 'none', label: 'Bez projektu' },
-            ...projectOptions(projects.data),
-          ]}
-        />
-        <Picker
-          variant="filter"
-          aria-label="Osoba"
-          prefix="Osoba"
-          searchable
-          searchPlaceholder="Szukaj osoby lub agenta…"
-          value={filters.assignee ?? ''}
-          onChange={(v) => setFilter('assignee', v)}
-          options={[
-            { value: '', label: 'Wszyscy' },
-            { value: 'me', label: 'Moje zadania' },
-            { ...emptyPersonOption('Nieprzypisane'), value: 'none' },
-            ...principalOptions(people.data),
-          ]}
-        />
-        <Picker
-          variant="filter"
-          aria-label="Status"
-          prefix="Status"
-          value={filters.status ?? ''}
-          onChange={(v) => setFilter('status', v)}
-          options={[
-            { value: '', label: 'Wszystkie' },
-            ...TASK_STATUSES.map((st) => ({
-              value: st,
-              label: TASK_STATUS_LABELS[st],
-              render: <StatusLozenge status={st} />,
-            })),
-          ]}
-        />
-        <Picker
-          variant="filter"
-          aria-label="Etykieta"
-          prefix="Etykieta"
-          searchPlaceholder="Szukaj etykiety…"
-          value={filters.label ?? ''}
-          onChange={(v) => setFilter('label', v)}
-          options={[
-            { value: '', label: 'Wszystkie' },
-            ...(labels.data ?? []).map((l) => ({
-              value: l.name,
-              label: l.name,
-              icon: <LabelDot color={l.color} />,
-              hint: l.tasks,
-            })),
-          ]}
-        />
-        <Picker
-          variant="filter"
-          aria-label="Termin"
-          prefix="Termin"
-          value={filters.due ?? ''}
-          onChange={(v) => setFilter('due', v)}
-          options={[
-            { value: '', label: 'Dowolny' },
-            ...DUE_FILTERS.map((d) => ({ value: d, label: DUE_FILTER_LABELS[d] })),
-          ]}
-        />
-        {active ? (
-          <button
-            type="button"
-            className={cx(chip, 'text-blue hover:text-blue')}
-            onClick={() => applyAll({})}
-          >
-            Wyczyść
-          </button>
-        ) : null}
+        {/* Na telefonie filtry przewijają się w poziomie w jednym rzędzie. */}
+        <div className="contents max-md:-mx-4 max-md:flex max-md:w-[calc(100%+2rem)] max-md:gap-1.5 max-md:overflow-x-auto max-md:px-4 max-md:py-1">
+          <Picker
+            variant="filter"
+            aria-label="Projekt"
+            prefix="Projekt"
+            searchPlaceholder="Szukaj projektu…"
+            value={filters.project ?? ''}
+            onChange={(v) => setFilter('project', v)}
+            options={[
+              { value: '', label: 'Wszystkie projekty' },
+              { value: 'none', label: 'Bez projektu' },
+              ...projectOptions(projects.data),
+            ]}
+          />
+          <Picker
+            variant="filter"
+            aria-label="Osoba"
+            prefix="Osoba"
+            searchable
+            searchPlaceholder="Szukaj osoby lub agenta…"
+            value={filters.assignee ?? ''}
+            onChange={(v) => setFilter('assignee', v)}
+            options={[
+              { value: '', label: 'Wszyscy' },
+              { value: 'me', label: 'Moje zadania' },
+              { ...emptyPersonOption('Nieprzypisane'), value: 'none' },
+              ...principalOptions(people.data),
+            ]}
+          />
+          <Picker
+            variant="filter"
+            aria-label="Status"
+            prefix="Status"
+            value={filters.status ?? ''}
+            onChange={(v) => setFilter('status', v)}
+            options={[
+              { value: '', label: 'Wszystkie' },
+              ...TASK_STATUSES.map((st) => ({
+                value: st,
+                label: TASK_STATUS_LABELS[st],
+                render: <StatusLozenge status={st} />,
+              })),
+            ]}
+          />
+          <Picker
+            variant="filter"
+            aria-label="Etykieta"
+            prefix="Etykieta"
+            searchPlaceholder="Szukaj etykiety…"
+            value={filters.label ?? ''}
+            onChange={(v) => setFilter('label', v)}
+            options={[
+              { value: '', label: 'Wszystkie' },
+              ...(labels.data ?? []).map((l) => ({
+                value: l.name,
+                label: l.name,
+                icon: <LabelDot color={l.color} />,
+                hint: l.tasks,
+              })),
+            ]}
+          />
+          <Picker
+            variant="filter"
+            aria-label="Termin"
+            prefix="Termin"
+            value={filters.due ?? ''}
+            onChange={(v) => setFilter('due', v)}
+            options={[
+              { value: '', label: 'Dowolny' },
+              ...DUE_FILTERS.map((d) => ({ value: d, label: DUE_FILTER_LABELS[d] })),
+            ]}
+          />
+          {active ? (
+            <button
+              type="button"
+              className={cx(chip, 'text-blue hover:text-blue')}
+              onClick={() => applyAll({})}
+            >
+              Wyczyść
+            </button>
+          ) : null}
+        </div>
         <div className="ml-auto flex items-center gap-1">
           <span className="px-1 text-xs whitespace-nowrap text-sub tabular-nums">
             {tasks.data ? plural(tasks.data.length, ['zadanie', 'zadania', 'zadań']) : ''}
@@ -319,80 +324,120 @@ export function TasksList() {
             : 'Utwórz pierwsze zadanie przyciskiem „+ Utwórz”. Projekt nie jest wymagany.'}
         </EmptyState>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr>
-                <th className={th}>Klucz</th>
-                <th className={th}>Tytuł</th>
-                <th className={th}>Projekt</th>
-                <th className={th}>Status</th>
-                <th className={th}>Priorytet</th>
-                <th className={th}>Osoba</th>
-                <th className={th}>Termin</th>
-                <th className={th}>Zmieniono</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tasks.data.map((t) => (
-                <tr
-                  key={t.key}
-                  tabIndex={0}
-                  className="cursor-pointer hover:bg-soft focus-visible:bg-soft"
+        <>
+          <ul aria-label="Zadania" className="-mx-4 border-t border-line md:hidden">
+            {tasks.data.map((t) => (
+              <li key={t.key} className="border-b border-line">
+                <button
+                  type="button"
                   onClick={() => openTask(t.key)}
-                  onKeyDown={(e) => e.key === 'Enter' && openTask(t.key)}
+                  className="flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left active:bg-soft"
                 >
-                  <td className={`${td} text-xs font-medium whitespace-nowrap text-sub`}>{t.key}</td>
-                  <td className={`${td} min-w-56`}>
-                    {t.parent ? <span className="mr-1 text-xs text-sub">{t.parent.key} ›</span> : null}
-                    {t.title}
-                    {t.attachmentCount ? (
-                      <span className="ml-1.5 text-xs text-sub">📎{t.attachmentCount}</span>
-                    ) : null}
-                    {t.subtasks.total ? (
-                      <span className="ml-1.5 text-xs text-sub" title="Podzadania gotowe / wszystkie">
-                        ☑ {t.subtasks.done}/{t.subtasks.total}
-                      </span>
-                    ) : null}
-                    {t.comments ? (
-                      <span className="ml-1.5 text-xs text-sub" title="Komentarze">
-                        💬 {t.comments}
-                      </span>
-                    ) : null}
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">
+                      {t.parent ? (
+                        <span className="mr-1 text-xs font-normal text-sub">{t.parent.key} ›</span>
+                      ) : null}
+                      {t.title}
+                    </span>
+                    <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sub">
+                      <PriorityIcon p={t.priority} />
+                      <span className="font-mono">{t.key}</span>
+                      <StatusLozenge status={t.status} />
+                      {t.dueDate ? <DueDate date={t.dueDate} done={t.status === 'done'} short /> : null}
+                      {t.subtasks.total ? (
+                        <span title="Podzadania gotowe / wszystkie">
+                          ☑ {t.subtasks.done}/{t.subtasks.total}
+                        </span>
+                      ) : null}
+                      {t.comments ? <span title="Komentarze">💬 {t.comments}</span> : null}
+                    </span>
                     {t.labels.length ? (
-                      <span className="ml-2">
+                      <span className="mt-1.5 block">
                         <LabelList labels={t.labels} />
                       </span>
                     ) : null}
-                  </td>
-                  <td className={td}>
-                    {t.project ? (
-                      <Lozenge>{t.project.key}</Lozenge>
-                    ) : (
-                      <span className="text-sub">Bez projektu</span>
-                    )}
-                  </td>
-                  <td className={td}>
-                    <StatusLozenge status={t.status} />
-                  </td>
-                  <td className={td}>
-                    <span className="flex items-center gap-1.5 whitespace-nowrap">
-                      <PriorityIcon p={t.priority} />
-                      {PRIORITY_LABELS[t.priority]}
-                    </span>
-                  </td>
-                  <td className={`${td} max-w-48`}>
-                    <Person p={t.assignee} />
-                  </td>
-                  <td className={td}>
-                    {t.dueDate ? <DueDate date={t.dueDate} done={t.status === 'done'} /> : '—'}
-                  </td>
-                  <td className={`${td} whitespace-nowrap text-sub`}>{ago(t.updatedAt)}</td>
+                  </span>
+                  <PersonAvatar p={t.assignee} size={28} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="overflow-x-auto max-md:hidden">
+            <table className="w-full border-collapse">
+              <thead>
+                <tr>
+                  <th className={th}>Klucz</th>
+                  <th className={th}>Tytuł</th>
+                  <th className={th}>Projekt</th>
+                  <th className={th}>Status</th>
+                  <th className={th}>Priorytet</th>
+                  <th className={th}>Osoba</th>
+                  <th className={th}>Termin</th>
+                  <th className={th}>Zmieniono</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {tasks.data.map((t) => (
+                  <tr
+                    key={t.key}
+                    tabIndex={0}
+                    className="cursor-pointer hover:bg-soft focus-visible:bg-soft"
+                    onClick={() => openTask(t.key)}
+                    onKeyDown={(e) => e.key === 'Enter' && openTask(t.key)}
+                  >
+                    <td className={`${td} text-xs font-medium whitespace-nowrap text-sub`}>{t.key}</td>
+                    <td className={`${td} min-w-56`}>
+                      {t.parent ? <span className="mr-1 text-xs text-sub">{t.parent.key} ›</span> : null}
+                      {t.title}
+                      {t.attachmentCount ? (
+                        <span className="ml-1.5 text-xs text-sub">📎{t.attachmentCount}</span>
+                      ) : null}
+                      {t.subtasks.total ? (
+                        <span className="ml-1.5 text-xs text-sub" title="Podzadania gotowe / wszystkie">
+                          ☑ {t.subtasks.done}/{t.subtasks.total}
+                        </span>
+                      ) : null}
+                      {t.comments ? (
+                        <span className="ml-1.5 text-xs text-sub" title="Komentarze">
+                          💬 {t.comments}
+                        </span>
+                      ) : null}
+                      {t.labels.length ? (
+                        <span className="ml-2">
+                          <LabelList labels={t.labels} />
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className={td}>
+                      {t.project ? (
+                        <Lozenge>{t.project.key}</Lozenge>
+                      ) : (
+                        <span className="text-sub">Bez projektu</span>
+                      )}
+                    </td>
+                    <td className={td}>
+                      <StatusLozenge status={t.status} />
+                    </td>
+                    <td className={td}>
+                      <span className="flex items-center gap-1.5 whitespace-nowrap">
+                        <PriorityIcon p={t.priority} />
+                        {PRIORITY_LABELS[t.priority]}
+                      </span>
+                    </td>
+                    <td className={`${td} max-w-48`}>
+                      <Person p={t.assignee} />
+                    </td>
+                    <td className={td}>
+                      {t.dueDate ? <DueDate date={t.dueDate} done={t.status === 'done'} /> : '—'}
+                    </td>
+                    <td className={`${td} whitespace-nowrap text-sub`}>{ago(t.updatedAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </>
   );

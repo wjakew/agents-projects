@@ -15,7 +15,8 @@ import {
   DragOverlay,
   type DragStartEvent,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useDroppable,
   useSensor,
   useSensors,
@@ -128,8 +129,12 @@ function Lane({
   const { setNodeRef, isOver } = useDroppable({ id: status });
   return (
     <section
+      id={`lane-${status}`}
       aria-label={TASK_STATUS_LABELS[status]}
-      className={cx('flex min-h-[360px] flex-col rounded-md p-2', isOver ? 'bg-bluebg' : 'bg-side')}
+      className={cx(
+        'flex min-h-[360px] flex-col rounded-md p-2 max-md:snap-start max-md:scroll-ml-4',
+        isOver ? 'bg-bluebg' : 'bg-side',
+      )}
     >
       <h3 className="mx-1.5 mt-1 mb-2.5 flex gap-1.5 text-xs font-semibold text-sub uppercase">
         {TASK_STATUS_LABELS[status]} <span>{items.length}</span>
@@ -143,7 +148,7 @@ function Lane({
         <button
           type="button"
           onClick={onCreate}
-          className="w-full cursor-pointer rounded-[3px] p-2 text-left text-sub hover:bg-hover"
+          className="w-full cursor-pointer rounded-[3px] p-2 text-left text-sub hover:bg-hover max-md:min-h-11"
         >
           + Utwórz zadanie
         </button>
@@ -174,7 +179,9 @@ export function Board({
     if (!active) setCols(group(tasks));
   }, [tasks, active]);
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    // Na ekranie dotykowym kartę podnosi przytrzymanie, żeby zwykłe przesunięcie przewijało tablicę.
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const colOf = (id: string, c: Cols = cols): TaskStatus | undefined =>
@@ -256,7 +263,23 @@ export function Board({
           },
         }}
       >
-        <div className="grid grid-flow-col auto-cols-[minmax(240px,1fr)] items-start gap-2.5 overflow-x-auto pb-2 max-md:auto-cols-[minmax(240px,80vw)]">
+        <nav aria-label="Kolumny tablicy" className="-mx-4 mb-2 flex gap-1.5 overflow-x-auto px-4 md:hidden">
+          {TASK_STATUSES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() =>
+                document
+                  .getElementById(`lane-${s}`)
+                  ?.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' })
+              }
+              className="h-9 shrink-0 cursor-pointer rounded-full border border-line px-3 text-[13px] font-medium whitespace-nowrap"
+            >
+              {TASK_STATUS_LABELS[s]} <span className="text-sub">{cols[s].length}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="grid grid-flow-col auto-cols-[minmax(240px,1fr)] items-start gap-2.5 overflow-x-auto pb-2 max-md:-mx-4 max-md:snap-x max-md:snap-mandatory max-md:auto-cols-[calc(100vw-56px)] max-md:px-4">
           {TASK_STATUSES.map((s) => (
             <Lane
               key={s}

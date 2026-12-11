@@ -109,7 +109,13 @@ export function NotesView() {
 
   return (
     // Układ na całą wysokość obszaru treści (znosi odstępy <main>).
-    <div className="-mx-4 -mt-5 -mb-10 flex h-[calc(100%+3.75rem)] min-h-[520px] md:-mx-6">
+    <div
+      className={cx(
+        '-mx-4 -mt-5 -mb-10 flex h-[calc(100%+3.75rem)] min-h-[520px] md:-mx-6',
+        // Lista na telefonie kończy się nad dolnym paskiem (otwarta notatka go chowa).
+        !selected && 'max-md:-mb-[31px] max-md:h-[calc(100%+51px)] max-md:min-h-0',
+      )}
+    >
       <aside
         aria-label="Lista notatek"
         className={cx(
@@ -127,7 +133,7 @@ export function NotesView() {
               onClick={newNote}
               disabled={create.isPending}
               title="Nowa notatka"
-              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md bg-blue px-2.5 text-[13px] font-medium text-on-accent hover:brightness-110 disabled:opacity-60"
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md bg-blue px-2.5 text-[13px] font-medium text-on-accent hover:brightness-110 disabled:opacity-60 max-md:h-9 max-md:px-3"
             >
               {create.isPending ? (
                 <Spinner />

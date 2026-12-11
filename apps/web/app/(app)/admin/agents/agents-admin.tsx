@@ -352,7 +352,7 @@ export function AgentsAdmin() {
         </div>
       ) : null}
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse">
+        <table className="ap-stack w-full border-collapse">
           <thead>
             <tr>
               <th className={th}>Agent</th>
@@ -410,9 +410,13 @@ export function AgentsAdmin() {
                       </span>
                     </Link>
                   </td>
-                  <td className={`${td} text-[13px]`}>{permissionsSummary(a.permissions)}</td>
-                  <td className={`${td} text-[13px]`}>{scopeSummary(a.scope)}</td>
-                  <td className={`${td} whitespace-nowrap`}>
+                  <td data-label="Uprawnienia" className={`${td} text-[13px]`}>
+                    {permissionsSummary(a.permissions)}
+                  </td>
+                  <td data-label="Zakres" className={`${td} text-[13px]`}>
+                    {scopeSummary(a.scope)}
+                  </td>
+                  <td data-label="Klucze" className={`${td} whitespace-nowrap`}>
                     {active} {active === 1 ? 'aktywny' : 'aktywne'}
                     {expiringSoon(a) ? (
                       <span className="ml-1.5" title="Klucz wygasa w ciągu 7 dni">
@@ -420,7 +424,7 @@ export function AgentsAdmin() {
                       </span>
                     ) : null}
                   </td>
-                  <td className={`${td} whitespace-nowrap`}>
+                  <td data-label="Ostatnio aktywny" className={`${td} whitespace-nowrap`}>
                     {a.lastSeenAt ? (
                       ago(a.lastSeenAt)
                     ) : a.status === 'active' ? (
@@ -429,7 +433,10 @@ export function AgentsAdmin() {
                       'nigdy'
                     )}
                   </td>
-                  <td className={`${td} text-right whitespace-nowrap tabular-nums`}>
+                  <td
+                    data-label="Wywołania 24 h"
+                    className={`${td} text-right whitespace-nowrap tabular-nums`}
+                  >
                     {a.calls24h}
                     {a.errors24h ? (
                       <span className="ml-1.5 text-xs text-red">
@@ -437,8 +444,10 @@ export function AgentsAdmin() {
                       </span>
                     ) : null}
                   </td>
-                  <td className={`${td} text-right tabular-nums`}>{a.changes24h}</td>
-                  <td className={`${td} text-right tabular-nums`}>
+                  <td data-label="Zmiany 24 h" className={`${td} text-right tabular-nums`}>
+                    {a.changes24h}
+                  </td>
+                  <td data-label="Artefakty" className={`${td} text-right tabular-nums`}>
                     {a.artifacts ? (
                       <Link href={`/artifacts?author=${a.id}`} className="text-blue hover:underline">
                         {a.artifacts}
@@ -447,7 +456,7 @@ export function AgentsAdmin() {
                       <span className="text-sub">0</span>
                     )}
                   </td>
-                  <td className={td}>
+                  <td data-label="Status" className={td}>
                     <AgentStatus status={a.status} />
                     {a.mode === 'draft' ? (
                       <span className="ml-1">

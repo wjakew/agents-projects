@@ -241,7 +241,7 @@ export function AgentUsage({ agentId }: { agentId: string }) {
           <h3 className="mt-5 mb-1 text-sm font-semibold">Ostatnie błędy</h3>
           {u.recentErrors.length ? (
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-[13px]">
+              <table className="ap-stack w-full border-collapse text-[13px]">
                 <thead>
                   <tr>
                     <th className={th}>Kiedy</th>
@@ -254,13 +254,21 @@ export function AgentUsage({ agentId }: { agentId: string }) {
                 <tbody>
                   {u.recentErrors.map((e) => (
                     <tr key={`${e.at}-${e.path}-${e.status}`}>
-                      <td className={`${td} whitespace-nowrap`}>{fullFmt.format(new Date(e.at))}</td>
-                      <td className={`${td} font-mono text-xs`}>
+                      <td data-label="Kiedy" className={`${td} whitespace-nowrap`}>
+                        {fullFmt.format(new Date(e.at))}
+                      </td>
+                      <td data-label="Żądanie" className={`${td} font-mono text-xs`}>
                         {e.method} {e.path}
                       </td>
-                      <td className={`${td} tabular-nums`}>{e.status}</td>
-                      <td className={td}>{e.detail}</td>
-                      <td className={`${td} font-mono text-xs`}>{e.keyPrefix ? `${e.keyPrefix}…` : '—'}</td>
+                      <td data-label="Kod" className={`${td} tabular-nums`}>
+                        {e.status}
+                      </td>
+                      <td data-label="Komunikat" className={td}>
+                        {e.detail}
+                      </td>
+                      <td data-label="Klucz" className={`${td} font-mono text-xs`}>
+                        {e.keyPrefix ? `${e.keyPrefix}…` : '—'}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

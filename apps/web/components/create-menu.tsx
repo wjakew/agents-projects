@@ -69,7 +69,7 @@ function Item({
   return (
     <M.Item
       onSelect={onSelect}
-      className="group flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 outline-none data-[highlighted]:bg-hover"
+      className="group flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 outline-none data-[highlighted]:bg-hover max-md:min-h-12"
     >
       <span className="grid size-8 shrink-0 place-items-center rounded-md bg-soft text-sub group-data-[highlighted]:bg-bluebg group-data-[highlighted]:text-blue">
         {busy ? <Spinner /> : icon}
@@ -79,14 +79,16 @@ function Item({
         <span className="block truncate text-xs text-sub">{description}</span>
       </span>
       {shortcut ? (
-        <kbd className="shrink-0 rounded border border-line px-1.5 text-[11px] text-sub">{shortcut}</kbd>
+        <kbd className="shrink-0 rounded border border-line px-1.5 text-[11px] text-sub max-md:hidden">
+          {shortcut}
+        </kbd>
       ) : null}
     </M.Item>
   );
 }
 
 /** Przycisk „Utwórz” w górnym pasku: menu zadań, notatek, projektów i (dla administratora) agentów i zaproszeń. */
-export function CreateMenu() {
+export function CreateMenu({ variant = 'header' }: { variant?: 'header' | 'fab' }) {
   const { openCreate } = useTaskUi();
   const canWrite = useCanWrite();
   const me = useMe();
@@ -110,7 +112,9 @@ export function CreateMenu() {
           type="button"
           aria-label="Utwórz"
           className={cx(
-            'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[3px] bg-blue px-2.5 font-medium text-on-accent transition hover:brightness-110',
+            variant === 'fab'
+              ? 'fixed right-4 bottom-[calc(76px+env(safe-area-inset-bottom))] z-20 grid size-14 cursor-pointer place-items-center rounded-2xl bg-blue text-on-accent shadow-[0_4px_12px_rgba(9,30,66,.3)] md:hidden [&_svg]:size-6'
+              : 'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[3px] bg-blue px-2.5 font-medium text-on-accent transition hover:brightness-110',
             'outline-none focus-visible:ring-2 focus-visible:ring-blue focus-visible:ring-offset-2 focus-visible:ring-offset-bg',
             'data-[state=open]:brightness-110',
           )}
@@ -124,16 +128,21 @@ export function CreateMenu() {
               strokeLinecap="round"
             />
           </svg>
-          <span className="hidden sm:inline">Utwórz</span>
-          <span className="hidden sm:inline">
-            <Chevron />
-          </span>
+          {variant === 'header' ? (
+            <>
+              <span className="hidden sm:inline">Utwórz</span>
+              <span className="hidden sm:inline">
+                <Chevron />
+              </span>
+            </>
+          ) : null}
         </button>
       </M.Trigger>
       <M.Portal>
         <M.Content
           align="end"
-          sideOffset={6}
+          side={variant === 'fab' ? 'top' : 'bottom'}
+          sideOffset={variant === 'fab' ? 10 : 6}
           collisionPadding={8}
           className="ap-pop z-[60] w-72 rounded-lg border border-line bg-bg p-1 shadow-[0_12px_32px_-8px_rgba(9,30,66,.35),0_0_0_1px_rgba(9,30,66,.04)] outline-none [--radix-popover-content-transform-origin:var(--radix-dropdown-menu-content-transform-origin)]"
         >

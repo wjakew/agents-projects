@@ -664,3 +664,45 @@ body {
     opacity: 1;
   }
 }
+
+/* Tabele na telefonie (poniżej md): każdy wiersz jako karta, nazwa kolumny z data-label przed wartością. */
+@media (max-width: 767px) {
+  .ap-stack,
+  .ap-stack tbody,
+  .ap-stack tr,
+  .ap-stack td {
+    display: block;
+    width: auto;
+  }
+  .ap-stack thead {
+    display: none;
+  }
+  .ap-stack tr {
+    border-bottom: 1px solid var(--line);
+    padding: 10px 0;
+  }
+  .ap-stack td {
+    border: 0;
+    padding: 2px 0;
+    max-width: none;
+    min-width: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .ap-stack td[data-label] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+  }
+  .ap-stack td[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    width: 112px;
+    font-size: 12px;
+    color: var(--sub);
+  }
+  .ap-stack td:empty {
+    display: none;
+  }
+}

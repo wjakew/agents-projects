@@ -258,7 +258,7 @@ function TB({
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
       className={cx(
-        'grid size-7 shrink-0 cursor-pointer place-items-center rounded text-sub transition-colors hover:bg-hover hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent',
+        'grid size-7 shrink-0 cursor-pointer place-items-center rounded text-sub transition-colors hover:bg-hover hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent max-md:size-10',
         active && 'bg-bluebg text-blue hover:bg-bluebg hover:text-blue',
       )}
     >
@@ -338,7 +338,7 @@ function Toolbar({
       <DM.Root modal={false}>
         <DM.Trigger
           onMouseDown={(e) => e.preventDefault()}
-          className="inline-flex h-7 w-[132px] shrink-0 cursor-pointer items-center gap-1.5 rounded px-2 text-[13px] text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-blue data-[state=open]:bg-hover"
+          className="inline-flex h-7 w-[132px] max-md:h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded px-2 text-[13px] text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-blue data-[state=open]:bg-hover"
           aria-label="Rodzaj bloku"
         >
           <span className="text-sub">{block.icon}</span>
@@ -636,7 +636,7 @@ function LinkForm({
           }
         }}
         onBlur={onDone}
-        className="h-7 w-64 rounded border border-line bg-bg px-2 text-[13px] outline-none focus:border-blue"
+        className="h-7 w-64 rounded border border-line bg-bg px-2 text-[13px] outline-none focus:border-blue max-md:h-10 max-md:w-full max-md:text-base"
       />
       {onRemove ? (
         <TB

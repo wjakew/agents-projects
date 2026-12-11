@@ -446,7 +446,7 @@ export function NoteDocument({
           type="button"
           onClick={onBack}
           aria-label="Wróć do listy notatek"
-          className="mr-1 grid size-7 cursor-pointer place-items-center rounded text-sub hover:bg-hover min-[900px]:hidden"
+          className="mr-1 grid size-7 cursor-pointer place-items-center rounded text-sub hover:bg-hover max-md:-ml-2 max-md:size-11 max-md:text-ink min-[900px]:hidden"
         >
           <svg viewBox="0 0 16 16" width={16} height={16} aria-hidden>
             <path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth={1.6} />
@@ -486,7 +486,7 @@ export function NoteDocument({
         <DM.Root modal={false}>
           <DM.Trigger
             aria-label="Więcej akcji"
-            className="grid size-7 cursor-pointer place-items-center rounded text-sub outline-none hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-blue data-[state=open]:bg-hover"
+            className="grid size-7 cursor-pointer place-items-center rounded text-sub outline-none hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-blue data-[state=open]:bg-hover max-md:size-11"
           >
             <svg viewBox="0 0 16 16" width={16} height={16} aria-hidden>
               <circle cx="3.5" cy="8" r="1.3" fill="currentColor" />
@@ -586,8 +586,10 @@ export function NoteDocument({
         </DM.Root>
       </div>
 
-      <div className="flex flex-1 justify-center gap-10 px-5 md:px-10">
-        <article className={cx('w-full min-w-0 pt-8 pb-16', wide ? 'max-w-none' : 'max-w-[760px]')}>
+      <div className="flex flex-1 justify-center gap-10 px-4 sm:px-5 md:px-10">
+        <article
+          className={cx('w-full min-w-0 pt-8 pb-16 max-md:pt-5', wide ? 'max-w-none' : 'max-w-[760px]')}
+        >
           {create.error ? <Alert>{create.error.message}</Alert> : null}
           {note.pendingProposals ? (
             <Alert tone="amber">
@@ -709,7 +711,7 @@ export function NoteDocument({
         }
       />
       {create.isPending ? (
-        <div className="fixed right-6 bottom-6 z-50 flex items-center gap-2 rounded-md border border-line bg-bg px-3 py-2 text-[13px] shadow-lg">
+        <div className="fixed right-6 bottom-6 z-50 flex items-center gap-2 rounded-md border border-line bg-bg px-3 py-2 text-[13px] shadow-lg max-md:inset-x-4 max-md:bottom-[calc(80px+env(safe-area-inset-bottom))]">
           <Spinner /> Tworzenie kopii…
         </div>
       ) : null}

@@ -203,7 +203,7 @@ export function LiveNotifications() {
     <section
       aria-label="Nowe powiadomienia"
       aria-live="polite"
-      className="pointer-events-none fixed right-4 bottom-4 z-[70] flex w-[min(380px,calc(100vw-32px))] flex-col gap-2"
+      className="pointer-events-none fixed right-4 bottom-4 z-[70] flex w-[min(380px,calc(100vw-32px))] flex-col gap-2 max-md:bottom-[calc(80px+env(safe-area-inset-bottom))]"
     >
       {toasts.map((n) => (
         <Toast

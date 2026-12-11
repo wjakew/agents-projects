@@ -17,7 +17,7 @@ function Item({ n, onOpen }: { n: NotificationDto; onOpen: (n: NotificationDto) 
         type="button"
         onClick={() => onOpen(n)}
         className={cx(
-          'flex w-full cursor-pointer gap-2.5 px-4 py-2.5 text-left hover:bg-hover',
+          'flex w-full cursor-pointer gap-2.5 px-4 py-2.5 text-left hover:bg-hover max-md:py-3',
           !n.readAt && 'bg-bluebg/50',
         )}
       >
@@ -94,7 +94,7 @@ export function NotificationBell({ me }: { me: MeDto }) {
         aria-expanded={open}
         aria-label={unread ? `Powiadomienia, nieprzeczytane: ${unread}` : 'Powiadomienia'}
         onClick={() => setOpen((o) => !o)}
-        className="relative grid size-9 cursor-pointer place-items-center rounded-full text-sub hover:bg-hover hover:text-ink"
+        className="relative grid size-11 cursor-pointer place-items-center rounded-full text-sub hover:bg-hover hover:text-ink max-md:text-ink md:size-9"
       >
         {Icons.bell}
         {unread ? (
@@ -110,7 +110,7 @@ export function NotificationBell({ me }: { me: MeDto }) {
         <div
           role="dialog"
           aria-label="Powiadomienia"
-          className="absolute right-0 z-30 mt-1 w-[min(400px,calc(100vw-24px))] rounded-md border border-line bg-bg shadow-lg"
+          className="absolute right-0 z-30 mt-1 w-[min(400px,calc(100vw-24px))] rounded-md border border-line bg-bg shadow-lg max-md:fixed max-md:inset-x-2 max-md:top-[52px] max-md:mt-0 max-md:w-auto"
         >
           <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
             <h2 className="font-semibold">Powiadomienia</h2>

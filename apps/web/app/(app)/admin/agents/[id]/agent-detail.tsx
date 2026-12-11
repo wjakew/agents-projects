@@ -534,6 +534,7 @@ export function AgentDetail({ id }: { id: string }) {
       <PageHeader
         crumb="Administracja / Agenci i klucze API"
         title={a.name}
+        keepTitle
         actions={
           <>
             <AgentStatus status={a.status} />
@@ -639,7 +640,7 @@ export function AgentDetail({ id }: { id: string }) {
         </Button>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse">
+        <table className="ap-stack w-full border-collapse">
           <thead>
             <tr>
               <th className={th}>Klucz</th>
@@ -658,12 +659,16 @@ export function AgentDetail({ id }: { id: string }) {
             {a.keys.map((k) => (
               <tr key={k.id} className="hover:bg-soft">
                 <td className={`${td} font-mono text-[13px]`}>{k.prefix}…</td>
-                <td className={td}>{k.name || '—'}</td>
-                <td className={td}>
+                <td data-label="Nazwa" className={td}>
+                  {k.name || '—'}
+                </td>
+                <td data-label="Status" className={td}>
                   <KeyStatus status={k.status} />
                 </td>
-                <td className={`${td} whitespace-nowrap`}>{fmtDay(k.createdAt)}</td>
-                <td className={`${td} whitespace-nowrap`}>
+                <td data-label="Utworzony" className={`${td} whitespace-nowrap`}>
+                  {fmtDay(k.createdAt)}
+                </td>
+                <td data-label="Wygasa" className={`${td} whitespace-nowrap`}>
                   {k.revokedAt ? '—' : fmtDay(k.expiresAt)}
                   {expiringSoon(k) ? (
                     <span className="ml-1.5">
@@ -672,8 +677,10 @@ export function AgentDetail({ id }: { id: string }) {
                   ) : null}
                   {k.rotatedFromId ? <span className="block text-xs text-sub">po rotacji</span> : null}
                 </td>
-                <td className={`${td} whitespace-nowrap`}>{k.lastUsedAt ? ago(k.lastUsedAt) : 'nigdy'}</td>
-                <td className={`${td} font-mono text-xs`}>
+                <td data-label="Ostatnie użycie" className={`${td} whitespace-nowrap`}>
+                  {k.lastUsedAt ? ago(k.lastUsedAt) : 'nigdy'}
+                </td>
+                <td data-label="Adresy IP" className={`${td} font-mono text-xs`}>
                   {k.allowedIps.length ? (
                     k.allowedIps.join(', ')
                   ) : (

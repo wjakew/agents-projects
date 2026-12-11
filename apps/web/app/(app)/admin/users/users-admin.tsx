@@ -434,7 +434,7 @@ export function UsersAdmin({ meId }: { meId: string }) {
       {users.error ? <Alert>{users.error.message}</Alert> : null}
 
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse">
+        <table className="ap-stack w-full border-collapse">
           <thead>
             <tr>
               <th className={th}>Osoba</th>
@@ -469,7 +469,7 @@ export function UsersAdmin({ meId }: { meId: string }) {
                     </div>
                   </div>
                 </td>
-                <td className={td}>
+                <td data-label="Rola" className={td}>
                   <Picker
                     variant="inline"
                     aria-label={`Rola: ${u.name}`}
@@ -480,17 +480,18 @@ export function UsersAdmin({ meId }: { meId: string }) {
                     options={ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
                   />
                 </td>
-                <td className={td}>
+                <td data-label="Status" className={td}>
                   {u.status === 'active' ? (
                     <Lozenge tone="green">Aktywny</Lozenge>
                   ) : (
                     <Lozenge tone="red">Zablokowany</Lozenge>
                   )}
                 </td>
-                <td className={td}>
+                <td data-label="Weryfikacja 2FA" className={td}>
                   <TwoFactor u={u} />
                 </td>
                 <td
+                  data-label="Ostatnie logowanie"
                   className={`${td} whitespace-nowrap`}
                   title={u.lastLoginAt ? fmt.format(new Date(u.lastLoginAt)) : undefined}
                 >
@@ -525,7 +526,7 @@ export function UsersAdmin({ meId }: { meId: string }) {
         <p className="text-sub">Brak oczekujących zaproszeń.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
+          <table className="ap-stack w-full border-collapse">
             <thead>
               <tr>
                 <th className={th}>E-mail</th>
@@ -542,16 +543,22 @@ export function UsersAdmin({ meId }: { meId: string }) {
               {invitations.data?.map((i) => (
                 <tr key={i.id} className="hover:bg-soft">
                   <td className={td}>{i.email}</td>
-                  <td className={td}>{ROLE_LABELS[i.role]}</td>
-                  <td className={td}>
+                  <td data-label="Rola" className={td}>
+                    {ROLE_LABELS[i.role]}
+                  </td>
+                  <td data-label="Status" className={td}>
                     {i.status === 'pending' ? (
                       <Lozenge tone="amber">Zaproszony</Lozenge>
                     ) : (
                       <Lozenge>Wygasło</Lozenge>
                     )}
                   </td>
-                  <td className={td}>{i.invitedBy ?? '—'}</td>
-                  <td className={`${td} whitespace-nowrap`}>{fmt.format(new Date(i.expiresAt))}</td>
+                  <td data-label="Zaprosił(a)" className={td}>
+                    {i.invitedBy ?? '—'}
+                  </td>
+                  <td data-label="Ważne do" className={`${td} whitespace-nowrap`}>
+                    {fmt.format(new Date(i.expiresAt))}
+                  </td>
                   <td className={`${td} text-right whitespace-nowrap`}>
                     <Button
                       variant="subtle"

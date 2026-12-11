@@ -333,7 +333,7 @@ function Deliveries({ hook }: { hook: WebhookDto }) {
   return (
     <div className="overflow-x-auto">
       {retry.error ? <Alert>{retry.error.message}</Alert> : null}
-      <table className="w-full border-collapse text-[13px]">
+      <table className="ap-stack w-full border-collapse text-[13px]">
         <thead>
           <tr>
             <th className={th}>Kiedy</th>
@@ -349,8 +349,10 @@ function Deliveries({ hook }: { hook: WebhookDto }) {
         <tbody>
           {q.data.map((d) => (
             <tr key={d.id}>
-              <td className={`${td} whitespace-nowrap`}>{fullFmt.format(new Date(d.createdAt))}</td>
-              <td className={td}>
+              <td data-label="Kiedy" className={`${td} whitespace-nowrap`}>
+                {fullFmt.format(new Date(d.createdAt))}
+              </td>
+              <td data-label="Zdarzenie" className={td}>
                 {d.eventType === 'ping'
                   ? 'Ping'
                   : (EVENT_TYPE_LABELS[d.eventType as FeedEventType] ?? d.eventType)}
@@ -358,11 +360,13 @@ function Deliveries({ hook }: { hook: WebhookDto }) {
                   <span className="ml-1.5 font-mono text-xs text-sub">{d.objectKey}</span>
                 ) : null}
               </td>
-              <td className={td}>
+              <td data-label="Status" className={td}>
                 <DeliveryStatus d={d} />
               </td>
-              <td className={`${td} text-right tabular-nums`}>{d.attempts}</td>
-              <td className={`${td} max-w-xs`}>
+              <td data-label="Próby" className={`${td} text-right tabular-nums`}>
+                {d.attempts}
+              </td>
+              <td data-label="Odpowiedź" className={`${td} max-w-xs`}>
                 {d.responseStatus ? <span className="tabular-nums">HTTP {d.responseStatus}</span> : null}
                 {d.durationMs !== null ? (
                   <span className="ml-1.5 text-xs text-sub">{d.durationMs} ms</span>

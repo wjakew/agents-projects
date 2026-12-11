@@ -99,13 +99,13 @@ function ProposalCard({ cr }: { cr: ChangeRequestDto }) {
   const href = cr.objectKey ? objectHref(cr.objectType, cr.resultKey ?? cr.objectKey) : null;
   return (
     <li className="rounded-md border border-line">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2.5 max-md:px-3">
         <Person p={cr.agent} size={22} />
         <span className="text-[13px] text-sub">{ago(cr.createdAt)}</span>
         <span className="flex-1" />
         <Lozenge tone={STATUS_TONE[cr.status]}>{CHANGE_REQUEST_STATUS_LABELS[cr.status]}</Lozenge>
       </div>
-      <div className="px-4 py-3">
+      <div className="px-4 py-3 max-md:px-3">
         <h2 className="mb-1 font-semibold">
           {ACTION[cr.action]}: {cr.summary}
         </h2>
@@ -129,7 +129,7 @@ function ProposalCard({ cr }: { cr: ChangeRequestDto }) {
         {cr.changes.length ? (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-[13px]">
-              <thead>
+              <thead className="max-md:hidden">
                 <tr className="text-left text-xs text-sub">
                   <th className="w-32 border-b border-line py-1.5 pr-3 font-semibold">Pole</th>
                   <th className="border-b border-line py-1.5 pr-3 font-semibold">Przed</th>
@@ -138,17 +138,25 @@ function ProposalCard({ cr }: { cr: ChangeRequestDto }) {
               </thead>
               <tbody>
                 {cr.changes.map((c) => (
-                  <tr key={c.field} className="align-top">
-                    <th scope="row" className="border-b border-line py-1.5 pr-3 text-left font-medium">
+                  <tr
+                    key={c.field}
+                    className="align-top max-md:mb-2 max-md:block max-md:rounded-md max-md:bg-side max-md:px-3 max-md:py-2"
+                  >
+                    <th
+                      scope="row"
+                      className="border-b border-line py-1.5 pr-3 text-left font-medium max-md:block max-md:border-0 max-md:p-0 max-md:text-xs max-md:text-sub"
+                    >
                       {c.label}
                     </th>
-                    <td className="border-b border-line py-1.5 pr-3">
+                    <td className="border-b border-line py-1.5 pr-3 max-md:block max-md:border-0 max-md:p-0 max-md:pt-0.5">
+                      <span className="text-xs text-sub md:hidden">Przed: </span>
                       <del className="decoration-red/60">
                         <Value v={c.before} />
                       </del>
                     </td>
-                    <td className="border-b border-line py-1.5">
-                      <ins className="no-underline">
+                    <td className="border-b border-line py-1.5 max-md:block max-md:border-0 max-md:p-0 max-md:pt-0.5">
+                      <span className="text-xs text-sub md:hidden">Po: </span>
+                      <ins className="no-underline max-md:font-semibold">
                         <Value v={c.after} />
                       </ins>
                     </td>
@@ -203,12 +211,15 @@ function ProposalCard({ cr }: { cr: ChangeRequestDto }) {
             <div className="mt-3 flex gap-2">
               <Button
                 variant="primary"
+                className="max-md:h-11 max-md:flex-1"
                 busy={decide.isPending}
                 onClick={() => decide.mutate({ id: cr.id, accept: true })}
               >
                 Akceptuj
               </Button>
-              <Button onClick={() => setRejecting(true)}>Odrzuć</Button>
+              <Button className="max-md:h-11 max-md:flex-1" onClick={() => setRejecting(true)}>
+                Odrzuć
+              </Button>
             </div>
           )
         ) : null}
@@ -223,11 +234,15 @@ export function ProposalsView() {
   return (
     <>
       <PageHeader crumb="Tryb draft" title="Propozycje agentów" />
-      <p className="mb-4 max-w-2xl text-sub">
+      <p className="mb-4 max-w-2xl text-sub max-md:text-[13px]">
         Agenci w trybie draft nie zmieniają danych od razu: każdą zmianę zgłaszają jako propozycję. Akceptacja
         wykonuje ją w imieniu agenta, odrzucenie wysyła agentowi powiadomienie z uzasadnieniem.
       </p>
-      <div role="tablist" aria-label="Status propozycji" className="mb-4 flex gap-1 border-b border-line">
+      <div
+        role="tablist"
+        aria-label="Status propozycji"
+        className="mb-4 flex gap-1 overflow-x-auto border-b border-line max-md:-mx-4 max-md:px-3"
+      >
         {TABS.map(([t, label]) => (
           <button
             key={t}
@@ -236,7 +251,7 @@ export function ProposalsView() {
             aria-selected={tab === t}
             onClick={() => setTab(t)}
             className={cx(
-              '-mb-px h-9 cursor-pointer border-b-2 px-3 font-medium whitespace-nowrap',
+              '-mb-px h-9 cursor-pointer border-b-2 px-3 font-medium whitespace-nowrap max-md:h-11 max-md:shrink-0',
               tab === t ? 'border-blue text-blue' : 'border-transparent text-sub hover:text-ink',
             )}
           >

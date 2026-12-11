@@ -232,7 +232,7 @@ function Palette({ open, onClose, onHelp }: { open: boolean; onClose: () => void
         <D.Overlay className="ap-overlay fixed inset-0 z-40 bg-[rgba(9,30,66,.5)] backdrop-blur-[2px]" />
         <D.Content
           aria-describedby={undefined}
-          className="ap-palette fixed top-[12vh] left-1/2 z-50 w-[min(640px,calc(100%-24px))] -translate-x-1/2 overflow-hidden rounded-xl border border-line bg-bg shadow-[0_24px_64px_-12px_rgba(9,30,66,.45)]"
+          className="ap-palette fixed top-[12vh] left-1/2 z-50 w-[min(640px,calc(100%-24px))] -translate-x-1/2 overflow-hidden rounded-xl border border-line bg-bg shadow-[0_24px_64px_-12px_rgba(9,30,66,.45)] max-sm:inset-0 max-sm:flex max-sm:w-full max-sm:translate-x-0 max-sm:flex-col max-sm:rounded-none max-sm:border-0"
         >
           <D.Title className="sr-only">Szukaj i wykonaj polecenie</D.Title>
           <div className="flex items-center gap-2 border-b border-line px-4">
@@ -262,14 +262,15 @@ function Palette({ open, onClose, onHelp }: { open: boolean; onClose: () => void
               className="h-12 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-sub"
             />
             {search.isFetching ? <Spinner /> : null}
-            <kbd className="rounded border border-line px-1.5 text-[11px] text-sub">Esc</kbd>
+            <kbd className="rounded border border-line px-1.5 text-[11px] text-sub max-sm:hidden">Esc</kbd>
+            <D.Close className="h-11 cursor-pointer px-1 font-medium text-blue sm:hidden">Anuluj</D.Close>
           </div>
           <div
             id={listId}
             ref={listRef}
             role="listbox"
             aria-label="Wyniki"
-            className="max-h-[60vh] overflow-auto py-1"
+            className="max-h-[60vh] overflow-auto py-1 max-sm:max-h-none max-sm:flex-1"
           >
             {debounced ? (
               <div role="presentation" className="px-4 pt-2 pb-1 text-[11px] font-semibold text-sub">
@@ -300,7 +301,7 @@ function Palette({ open, onClose, onHelp }: { open: boolean; onClose: () => void
                   onClick={() => items[i]?.run()}
                   onKeyDown={undefined}
                   className={cx(
-                    'flex cursor-pointer items-center gap-3 px-4 py-2',
+                    'flex cursor-pointer items-center gap-3 px-4 py-2 max-sm:min-h-12',
                     i === active && 'bg-bluebg',
                   )}
                 >
@@ -337,7 +338,7 @@ function Palette({ open, onClose, onHelp }: { open: boolean; onClose: () => void
                   onClick={c.run}
                   onKeyDown={undefined}
                   className={cx(
-                    'flex cursor-pointer items-center gap-3 px-4 py-2',
+                    'flex cursor-pointer items-center gap-3 px-4 py-2 max-sm:min-h-12',
                     i === active && 'bg-bluebg',
                   )}
                 >
@@ -349,7 +350,7 @@ function Palette({ open, onClose, onHelp }: { open: boolean; onClose: () => void
               );
             })}
           </div>
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line bg-side px-4 py-2 text-xs text-sub">
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line bg-side px-4 py-2 text-xs text-sub max-sm:hidden">
             <span className="inline-flex items-center gap-1">
               <Kbd>↑</Kbd>
               <Kbd>↓</Kbd> wybór

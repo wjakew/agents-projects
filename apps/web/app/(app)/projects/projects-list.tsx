@@ -16,6 +16,7 @@ import {
   Lozenge,
   Modal,
   PageHeader,
+  plural,
   Spinner,
   SummaryList,
 } from '@/components/ui';
@@ -240,7 +241,7 @@ export function ProjectsList() {
         title="Projekty"
         actions={
           canWrite ? (
-            <Button variant="primary" onClick={() => setCreating(true)}>
+            <Button variant="primary" className="max-md:hidden" onClick={() => setCreating(true)}>
               + Utwórz projekt
             </Button>
           ) : null
@@ -257,7 +258,7 @@ export function ProjectsList() {
             role="tab"
             aria-selected={archived === v}
             onClick={() => setArchived(v as boolean)}
-            className={`h-8 cursor-pointer rounded-[3px] px-3 font-medium ${archived === v ? 'bg-bluebg text-blue' : 'text-sub hover:bg-hover'}`}
+            className={`h-8 cursor-pointer rounded-[3px] px-3 font-medium max-md:h-10 ${archived === v ? 'bg-bluebg text-blue' : 'text-sub hover:bg-hover'}`}
           >
             {l as string}
           </button>
@@ -276,79 +277,123 @@ export function ProjectsList() {
             : 'Utwórz pierwszy projekt, żeby zebrać w nim zadania, notatki i pliki.'}
         </EmptyState>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr>
-                <th className={th}>Klucz</th>
-                <th className={th}>Nazwa</th>
-                <th className={th}>Lider</th>
-                <th className={`${th} text-right`}>Zadania</th>
-                <th className={th}>Postęp</th>
-                <th className={`${th} text-right`}>Notatki</th>
-                <th className={th}>Członkowie</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((p) => {
-                const pct = p.stats.tasks ? Math.round((p.stats.done / p.stats.tasks) * 100) : 0;
-                return (
-                  <tr
-                    key={p.key}
-                    className="cursor-pointer hover:bg-soft"
-                    onClick={() => router.push(`/projects/${p.key}`)}
-                  >
-                    <td className={td}>
-                      <Link
-                        href={`/projects/${p.key}`}
-                        className="flex items-center gap-2 font-semibold"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <span className="grid size-6 place-items-center rounded-[3px] bg-blue text-[11px] text-on-accent">
-                          {p.key[0]}
-                        </span>
-                        {p.key}
-                      </Link>
-                    </td>
-                    <td className={td}>
-                      <div className="font-semibold">{p.name}</div>
-                      {p.status === 'archived' ? <Lozenge>Zarchiwizowany</Lozenge> : null}
-                    </td>
-                    <td className={td}>
-                      <Person p={p.lead} />
-                    </td>
-                    <td className={`${td} text-right tabular-nums`}>{p.stats.tasks}</td>
-                    <td className={td}>
-                      <div className="flex items-center gap-2">
-                        <div
-                          className="h-1.5 w-28 overflow-hidden rounded bg-soft"
+        <>
+          <ul aria-label="Projekty" className="-mx-4 border-t border-line md:hidden">
+            {list.map((p) => {
+              const pct = p.stats.tasks ? Math.round((p.stats.done / p.stats.tasks) * 100) : 0;
+              return (
+                <li key={p.key} className="border-b border-line">
+                  <Link href={`/projects/${p.key}`} className="flex gap-3 px-4 py-3.5 active:bg-soft">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-md bg-blue font-bold text-on-accent">
+                      {p.key[0]}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline gap-2">
+                        <span className="min-w-0 flex-1 truncate font-semibold">{p.name}</span>
+                        <span className="font-mono text-xs text-sub">{p.key}</span>
+                      </span>
+                      <span className="mt-0.5 block truncate text-xs text-sub">
+                        {p.lead ? `Lider: ${p.lead.name} · ` : ''}
+                        {plural(p.stats.tasks, ['zadanie', 'zadania', 'zadań'])} ·{' '}
+                        {plural(p.stats.notes, ['notatka', 'notatki', 'notatek'])}
+                      </span>
+                      <span className="mt-2 flex items-center gap-2">
+                        <span
+                          className="h-1.5 flex-1 overflow-hidden rounded bg-soft"
                           role="img"
                           aria-label={`Ukończono ${pct}%`}
                         >
-                          <div className="h-full bg-green" style={{ width: `${pct}%` }} />
-                        </div>
+                          <span className="block h-full bg-green" style={{ width: `${pct}%` }} />
+                        </span>
                         <span className="text-xs text-sub tabular-nums">{pct}%</span>
-                      </div>
-                    </td>
-                    <td className={`${td} text-right tabular-nums`}>{p.stats.notes}</td>
-                    <td className={td}>
-                      <div className="flex">
-                        {p.members.slice(0, 6).map((m) => (
-                          <span key={m.id} className="-ml-1 rounded-full border-2 border-bg first:ml-0">
-                            <PersonAvatar p={m} size={24} />
+                        <span className="flex">
+                          {p.members.slice(0, 3).map((m) => (
+                            <span key={m.id} className="-ml-1.5 rounded-full border-2 border-bg first:ml-0">
+                              <PersonAvatar p={m} size={22} />
+                            </span>
+                          ))}
+                        </span>
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="overflow-x-auto max-md:hidden">
+            <table className="w-full border-collapse">
+              <thead>
+                <tr>
+                  <th className={th}>Klucz</th>
+                  <th className={th}>Nazwa</th>
+                  <th className={th}>Lider</th>
+                  <th className={`${th} text-right`}>Zadania</th>
+                  <th className={th}>Postęp</th>
+                  <th className={`${th} text-right`}>Notatki</th>
+                  <th className={th}>Członkowie</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((p) => {
+                  const pct = p.stats.tasks ? Math.round((p.stats.done / p.stats.tasks) * 100) : 0;
+                  return (
+                    <tr
+                      key={p.key}
+                      className="cursor-pointer hover:bg-soft"
+                      onClick={() => router.push(`/projects/${p.key}`)}
+                    >
+                      <td className={td}>
+                        <Link
+                          href={`/projects/${p.key}`}
+                          className="flex items-center gap-2 font-semibold"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <span className="grid size-6 place-items-center rounded-[3px] bg-blue text-[11px] text-on-accent">
+                            {p.key[0]}
                           </span>
-                        ))}
-                        {p.members.length > 6 ? (
-                          <span className="ml-1 text-xs text-sub">+{p.members.length - 6}</span>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                          {p.key}
+                        </Link>
+                      </td>
+                      <td className={td}>
+                        <div className="font-semibold">{p.name}</div>
+                        {p.status === 'archived' ? <Lozenge>Zarchiwizowany</Lozenge> : null}
+                      </td>
+                      <td className={td}>
+                        <Person p={p.lead} />
+                      </td>
+                      <td className={`${td} text-right tabular-nums`}>{p.stats.tasks}</td>
+                      <td className={td}>
+                        <div className="flex items-center gap-2">
+                          <div
+                            className="h-1.5 w-28 overflow-hidden rounded bg-soft"
+                            role="img"
+                            aria-label={`Ukończono ${pct}%`}
+                          >
+                            <div className="h-full bg-green" style={{ width: `${pct}%` }} />
+                          </div>
+                          <span className="text-xs text-sub tabular-nums">{pct}%</span>
+                        </div>
+                      </td>
+                      <td className={`${td} text-right tabular-nums`}>{p.stats.notes}</td>
+                      <td className={td}>
+                        <div className="flex">
+                          {p.members.slice(0, 6).map((m) => (
+                            <span key={m.id} className="-ml-1 rounded-full border-2 border-bg first:ml-0">
+                              <PersonAvatar p={m} size={24} />
+                            </span>
+                          ))}
+                          {p.members.length > 6 ? (
+                            <span className="ml-1 text-xs text-sub">+{p.members.length - 6}</span>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
       <CreateProjectDialog open={creating} onClose={() => setCreating(false)} />
     </>

@@ -34,7 +34,7 @@ export const Button = forwardRef<
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       className={cx(
-        'inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[3px] px-3 font-medium whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[3px] px-3 font-medium whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-10',
         VARIANTS[variant],
         className,
       )}
@@ -97,11 +97,13 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
 export function FilterInput({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <span className={cx('relative inline-flex items-center text-sub', className ?? 'w-56')}>
-      <span className="pointer-events-none absolute left-2 [&_svg]:size-3.5">{Icons.search}</span>
+      <span className="pointer-events-none absolute left-2 [&_svg]:size-3.5 max-md:[&_svg]:size-4">
+        {Icons.search}
+      </span>
       <input
         type="search"
         {...p}
-        className="h-7 w-full rounded-md border border-line bg-bg pr-2 pl-7 text-[13px] text-ink outline-none placeholder:text-sub focus:border-blue"
+        className="h-7 w-full rounded-md border border-line bg-bg pr-2 pl-7 text-[13px] text-ink outline-none placeholder:text-sub focus:border-blue max-md:h-10 max-md:pl-8 max-md:text-base"
       />
     </span>
   );
@@ -544,12 +546,31 @@ export function ConfirmDialog({
   );
 }
 
-export function PageHeader({ crumb, title, actions }: { crumb: string; title: string; actions?: ReactNode }) {
+export function PageHeader({
+  crumb,
+  title,
+  actions,
+  keepTitle,
+}: {
+  crumb: string;
+  title: string;
+  actions?: ReactNode;
+  /** Pokaż tytuł także na telefonie (strony szczegółów, gdzie górny pasek ma tylko nazwę sekcji). */
+  keepTitle?: boolean;
+}) {
   return (
     <div className="mb-4">
-      <div className="mb-1 text-[13px] text-sub">{crumb}</div>
+      <div className="mb-1 text-[13px] text-sub max-md:hidden">{crumb}</div>
       <div className="flex flex-wrap items-center gap-2.5">
-        <h1 className="text-2xl leading-tight font-semibold tracking-[-0.01em]">{title}</h1>
+        {/* Na telefonie tytuł sekcji jest w górnym pasku; tu zostaje dla czytników ekranu. */}
+        <h1
+          className={cx(
+            'text-2xl leading-tight font-semibold tracking-[-0.01em]',
+            keepTitle ? 'max-md:text-xl' : 'max-md:sr-only',
+          )}
+        >
+          {title}
+        </h1>
         <span className="flex-1" />
         {actions}
       </div>

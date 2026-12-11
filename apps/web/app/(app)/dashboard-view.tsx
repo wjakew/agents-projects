@@ -215,7 +215,7 @@ function TaskRow({
   const openTask = useOpenTask();
   const overdue = !done && !!t.dueDate && t.dueDate < today;
   return (
-    <li className="flex items-center gap-3 px-4 py-1.5 hover:bg-side">
+    <li className="flex items-center gap-3 px-4 py-1.5 hover:bg-side max-md:py-3">
       {onToggle ? (
         <button
           type="button"
@@ -224,7 +224,7 @@ function TaskRow({
           aria-pressed={done}
           aria-label={done ? `Przywróć ${t.key}` : `Oznacz ${t.key} jako zrobione`}
           className={cx(
-            'grid size-[18px] shrink-0 cursor-pointer place-items-center rounded-full border-[1.5px] disabled:opacity-50',
+            'grid size-[18px] shrink-0 cursor-pointer place-items-center rounded-full border-[1.5px] disabled:opacity-50 max-md:size-[22px]',
             done ? 'border-green bg-green text-on-accent' : 'border-sub text-transparent hover:text-sub',
           )}
         >
@@ -233,19 +233,28 @@ function TaskRow({
           </svg>
         </button>
       ) : null}
-      <PriorityIcon p={t.priority} />
-      <span className="w-[68px] shrink-0 font-mono text-xs text-sub">{t.key}</span>
-      <button
-        type="button"
-        onClick={() => openTask(t.key)}
-        className={cx(
-          'min-w-0 flex-1 cursor-pointer truncate text-left hover:underline',
-          done && 'text-sub line-through',
-        )}
-      >
-        {t.title}
-      </button>
-      <span className="hidden sm:inline">
+      <span className="contents max-md:hidden">
+        <PriorityIcon p={t.priority} />
+        <span className="w-[68px] shrink-0 font-mono text-xs text-sub">{t.key}</span>
+      </span>
+      <div className="min-w-0 flex-1 md:contents">
+        <button
+          type="button"
+          onClick={() => openTask(t.key)}
+          className={cx(
+            'min-w-0 flex-1 cursor-pointer truncate text-left hover:underline max-md:block max-md:w-full max-md:font-medium',
+            done && 'text-sub line-through',
+          )}
+        >
+          {t.title}
+        </button>
+        <div className="mt-1 flex items-center gap-2 text-xs text-sub md:hidden">
+          <PriorityIcon p={t.priority} />
+          <span className="font-mono">{t.key}</span>
+          <StatusLozenge status={done ? 'done' : t.status} />
+        </div>
+      </div>
+      <span className="hidden md:inline">
         <StatusLozenge status={done ? 'done' : t.status} />
       </span>
       <span
@@ -342,7 +351,7 @@ function Todo({ d, day, onClearDay }: { d: DashboardDto; day: DayFilter; onClear
       <div
         role="tablist"
         aria-label="Zakres zadań"
-        className="flex flex-wrap gap-1 border-b border-line px-3"
+        className="flex flex-wrap gap-1 border-b border-line px-3 max-md:flex-nowrap max-md:overflow-x-auto"
       >
         {tabs.map((x) => {
           const on = !day && tab === x.v;
@@ -357,7 +366,7 @@ function Todo({ d, day, onClearDay }: { d: DashboardDto; day: DayFilter; onClear
                 onClearDay();
               }}
               className={cx(
-                'cursor-pointer px-2 pt-1.5 pb-2.5 font-medium',
+                'cursor-pointer px-2 pt-1.5 pb-2.5 font-medium max-md:shrink-0 max-md:whitespace-nowrap max-md:pt-2.5',
                 on ? 'text-blue shadow-[inset_0_-2px_0_var(--blue)]' : 'text-sub hover:text-ink',
               )}
             >
@@ -541,7 +550,7 @@ function Proposal({ p }: { p: ChangeRequestDto }) {
           <>
             <Button
               variant="primary"
-              className="h-7 text-[13px]"
+              className="h-7 text-[13px] max-md:h-10 max-md:flex-1"
               busy={decide.isPending && decide.variables?.accept}
               disabled={decide.isPending}
               onClick={() => decide.mutate({ id: p.id, accept: true })}
@@ -549,7 +558,7 @@ function Proposal({ p }: { p: ChangeRequestDto }) {
               Zaakceptuj
             </Button>
             <Button
-              className="h-7 text-[13px]"
+              className="h-7 text-[13px] max-md:h-10 max-md:flex-1"
               busy={decide.isPending && !decide.variables?.accept}
               disabled={decide.isPending}
               onClick={() => decide.mutate({ id: p.id, accept: false })}
@@ -778,7 +787,7 @@ export function DashboardView() {
           {d ? <p className="mt-1.5 text-sub">{summary(d, me.id)}</p> : null}
         </div>
         {canWrite ? (
-          <Button variant="primary" onClick={() => openCreate()}>
+          <Button variant="primary" className="max-md:hidden" onClick={() => openCreate()}>
             Utwórz zadanie
           </Button>
         ) : null}

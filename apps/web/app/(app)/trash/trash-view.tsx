@@ -40,7 +40,7 @@ export function TrashView() {
         <EmptyState title="Kosz jest pusty">Usunięte obiekty pojawią się tutaj.</EmptyState>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
+          <table className="ap-stack w-full border-collapse">
             <thead>
               <tr>
                 <th className={th}>Typ</th>
@@ -56,18 +56,22 @@ export function TrashView() {
             <tbody>
               {trash.data.map((i) => (
                 <tr key={`${i.type}-${i.id}`} className="hover:bg-soft">
-                  <td className={td}>
+                  <td className={td} data-label="Typ">
                     <Lozenge>{TYPE[i.type]}</Lozenge>
                   </td>
-                  <td className={td}>
+                  <td className={`${td} max-md:font-medium`}>
                     {i.key ? <span className="mr-2 text-xs font-medium text-sub">{i.key}</span> : null}
                     {i.title}
                   </td>
-                  <td className={td}>
+                  <td className={td} data-label="Usunął(ęła)">
                     <Person p={i.deletedBy} size={22} />
                   </td>
-                  <td className={`${td} whitespace-nowrap`}>{ago(i.deletedAt)}</td>
-                  <td className={`${td} whitespace-nowrap text-sub`}>{fmt.format(new Date(i.purgeAt))}</td>
+                  <td className={`${td} whitespace-nowrap`} data-label="Kiedy">
+                    {ago(i.deletedAt)}
+                  </td>
+                  <td className={`${td} whitespace-nowrap text-sub`} data-label="Usunięcie na stałe">
+                    {fmt.format(new Date(i.purgeAt))}
+                  </td>
                   <td className={`${td} text-right`}>
                     {canWrite ? (
                       <Button

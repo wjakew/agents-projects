@@ -19,7 +19,7 @@ function Card({ d, dark }: { d: DiagramListItemDto; dark: boolean }) {
       href={`/diagrams/${d.key}`}
       className="group flex flex-col overflow-hidden rounded-lg border border-line bg-bg transition hover:border-sub/50 hover:shadow-[0_4px_12px_-4px_rgba(9,30,66,.25)] focus-visible:outline-2"
     >
-      <div className="flex h-36 items-center justify-center overflow-hidden border-b border-line bg-side p-3">
+      <div className="flex h-36 items-center justify-center overflow-hidden border-b border-line bg-side p-3 max-sm:h-24 max-sm:p-2">
         {d.nodeCount ? (
           // biome-ignore lint/performance/noImgElement: SVG z API, bez optymalizacji Next.js
           <img
@@ -83,12 +83,12 @@ export function DiagramsList() {
 
   return (
     <div className="mx-auto max-w-[1200px]">
-      <p className="text-[13px] text-sub">Wszystkie diagramy</p>
-      <div className="mb-4 flex items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-[-0.01em]">Diagramy</h1>
+      <p className="text-[13px] text-sub max-md:hidden">Wszystkie diagramy</p>
+      <div className="mb-4 flex items-center gap-3 max-md:mb-0">
+        <h1 className="text-2xl font-semibold tracking-[-0.01em] max-md:sr-only">Diagramy</h1>
         <span className="flex-1" />
         {canWrite ? (
-          <Button variant="primary" onClick={() => setOpen(true)}>
+          <Button variant="primary" className="max-md:hidden" onClick={() => setOpen(true)}>
             + Nowy diagram
           </Button>
         ) : null}
@@ -99,7 +99,7 @@ export function DiagramsList() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           aria-label="Szukaj diagramów"
-          className="w-64"
+          className="w-64 max-md:w-full"
         />
         <Picker
           variant="filter"
@@ -128,7 +128,7 @@ export function DiagramsList() {
       ) : list.error ? (
         <Alert>{list.error.message}</Alert>
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3 max-sm:grid-cols-2 max-sm:gap-2">
           {items.map((d) => (
             <Card key={d.key} d={d} dark={dark} />
           ))}
