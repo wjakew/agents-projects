@@ -283,6 +283,12 @@ describe('macierz uprawnień: brak uprawnienia zawsze daje 403', () => {
       create: (h) => h.post('/attachments', { ownerType: 'task', ownerKey: 'WEB-1' }),
       delete: (h, c) => h.del(`/attachments/${c.fileId}`),
     },
+    diagrams: {
+      read: (h) => h.get('/diagrams/D-1'),
+      create: (h) => h.post('/diagrams', { title: 'Nowy', projectKey: 'WEB', mermaid: 'graph LR\n a-->b' }),
+      update: (h) => h.post('/diagrams/D-1/ops', { ops: [{ op: 'add_node', label: 'X' }] }),
+      delete: (h) => h.del('/diagrams/D-1'),
+    },
     users: { read: (h) => h.get('/principals') },
   };
   const cases = AGENT_RESOURCES.flatMap((r) => AGENT_ALLOWED_ACTIONS[r].map((a) => [r, a] as const));
@@ -295,6 +301,7 @@ describe('macierz uprawnień: brak uprawnienia zawsze daje 403', () => {
     await as(admin).post('/projects', { key: 'WEB', name: 'Strona' }).expect(201);
     await as(admin).post('/tasks', { title: 'Zadanie', projectKey: 'WEB' }).expect(201);
     await as(admin).post('/notes', { title: 'Notatka', projectKey: 'WEB' }).expect(201);
+    await as(admin).post('/diagrams', { title: 'Diagram', projectKey: 'WEB' }).expect(201);
     const file = await t
       .http()
       .post('/api/v1/attachments')
@@ -420,6 +427,17 @@ describe('dokumentacja OpenAPI', () => {
         'GET /notes/{key}',
         'PATCH /notes/{key}',
         'DELETE /notes/{key}',
+        'GET /diagrams',
+        'POST /diagrams',
+        'POST /diagrams/preview',
+        'GET /diagrams/{key}',
+        'PATCH /diagrams/{key}',
+        'DELETE /diagrams/{key}',
+        'PUT /diagrams/{key}/doc',
+        'POST /diagrams/{key}/ops',
+        'POST /diagrams/{key}/layout',
+        'GET /diagrams/{key}/revisions',
+        'POST /diagrams/{key}/revisions/{id}/restore',
         'POST /attachments',
         'GET /attachments/{id}/content',
         'DELETE /attachments/{id}',
@@ -439,6 +457,8 @@ describe('dokumentacja OpenAPI', () => {
         'POST /tasks/{key}/comments',
         'GET /notes/{key}/comments',
         'POST /notes/{key}/comments',
+        'GET /diagrams/{key}/comments',
+        'POST /diagrams/{key}/comments',
         'PATCH /comments/{id}',
         'DELETE /comments/{id}',
         'GET /notifications',
@@ -453,6 +473,7 @@ describe('dokumentacja OpenAPI', () => {
         'POST /projects/{key}/revisions/{id}/restore',
         'GET /proposals',
         'GET /proposals/{id}',
+        'GET /proposals/{id}/preview',
       ].sort(),
     );
     // Schematy wejścia pochodzą z walidacji Zod.
@@ -481,7 +502,13 @@ describe('dokumentacja OpenAPI', () => {
     for (const p of Object.keys(doc.paths)) {
       const path = p.replace(
         '{key}',
-        p.startsWith('/projects') ? 'WEB' : p.startsWith('/notes') ? 'N-1' : 'WEB-1',
+        p.startsWith('/projects')
+          ? 'WEB'
+          : p.startsWith('/notes')
+            ? 'N-1'
+            : p.startsWith('/diagrams')
+              ? 'D-1'
+              : 'WEB-1',
       );
       // /stream to strumień bez końca: sprawdza go test SSE.
       if (path.includes('{id}') || path === '/stream') continue;

@@ -11,10 +11,11 @@ import { cx, Spinner } from './ui';
 import { useCanWrite, useMe } from './work';
 
 /** Rodzaje obiektów, które strona otwiera własnym oknem tworzenia. */
-export type CreateKind = 'project' | 'agent' | 'invite' | 'user';
+export type CreateKind = 'project' | 'diagram' | 'agent' | 'invite' | 'user';
 const EVENT = 'ap:create';
 const PAGE: Record<CreateKind, string> = {
   project: '/projects',
+  diagram: '/diagrams',
   agent: '/admin/agents',
   invite: '/admin/users',
   user: '/admin/users',
@@ -24,6 +25,12 @@ const PAGE: Record<CreateKind, string> = {
  * Strona z oknem tworzenia nasłuchuje polecenia z menu „Utwórz”:
  * zdarzenia, gdy już na niej jesteśmy, albo ?create=… po przejściu z innej strony.
  */
+/** Otwiera okno tworzenia na jego stronie: zdarzeniem, gdy już tam jesteśmy, albo przez ?create=…. */
+export function requestCreate(kind: CreateKind, pathname: string, push: (href: string) => void) {
+  if (pathname === PAGE[kind]) window.dispatchEvent(new CustomEvent(EVENT, { detail: kind }));
+  else push(`${PAGE[kind]}?create=${kind}`);
+}
+
 export function useCreateIntent(kind: CreateKind, open: () => void) {
   const router = useRouter();
   const openRef = useRef(open);
@@ -89,10 +96,7 @@ export function CreateMenu() {
   if (!canWrite) return null;
   const projectKey = /^\/projects\/([A-Z0-9]+)/.exec(pathname)?.[1] ?? null;
 
-  const openPage = (kind: CreateKind) => {
-    if (pathname === PAGE[kind]) window.dispatchEvent(new CustomEvent(EVENT, { detail: kind }));
-    else router.push(`${PAGE[kind]}?create=${kind}`);
-  };
+  const openPage = (kind: CreateKind) => requestCreate(kind, pathname, router.push);
   const newNote = () =>
     createNote.mutate(
       { title: 'Nowa notatka', projectKey },
@@ -149,6 +153,12 @@ export function CreateMenu() {
             description={projectKey ? `W projekcie ${projectKey}` : 'Dokument w markdown'}
             busy={createNote.isPending}
             onSelect={newNote}
+          />
+          <Item
+            icon={Icons.diagram}
+            label="Diagram"
+            description="Schemat, przepływ albo architektura"
+            onSelect={() => openPage('diagram')}
           />
           <Item
             icon={Icons.folder}

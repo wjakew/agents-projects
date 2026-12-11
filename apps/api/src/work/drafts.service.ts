@@ -2,6 +2,7 @@ import {
   agents,
   changeRequests,
   type Db,
+  diagrams,
   labels,
   notes,
   principals,
@@ -13,6 +14,8 @@ import {
 import {
   type ChangeFieldDto,
   type ChangeRequestDto,
+  canonicalJson,
+  type DiagramOp,
   PRIORITY_LABELS,
   type ProposedDto,
   TASK_STATUS_LABELS,
@@ -26,9 +29,10 @@ import { AuditService } from '../audit/audit.service';
 import type { Actor, AgentActor } from '../common/decorators';
 import { InjectDb } from '../db/db.module';
 import { asRef, iso, isoOrNull, pref } from './common';
+import { describeOps } from './diagram-ops';
 import { NotificationsService } from './notifications.service';
 
-export type DraftObject = 'project' | 'task' | 'note';
+export type DraftObject = 'project' | 'task' | 'note' | 'diagram';
 
 export interface Proposal {
   action: 'create' | 'update' | 'delete';
@@ -64,6 +68,15 @@ const FIELD_LABELS: Record<DraftObject, Record<string, string>> = {
     projectKey: 'Projekt',
   },
   note: { title: 'Tytuł', body: 'Treść', pinned: 'Przypięta', projectKey: 'Projekt' },
+  diagram: {
+    title: 'Tytuł',
+    description: 'Opis',
+    pinned: 'Przypięty',
+    projectKey: 'Projekt',
+    doc: 'Diagram',
+    mermaid: 'Diagram (Mermaid)',
+    ops: 'Operacje',
+  },
   project: {
     key: 'Klucz',
     name: 'Nazwa',
@@ -74,7 +87,7 @@ const FIELD_LABELS: Record<DraftObject, Record<string, string>> = {
   },
 };
 /** Pola wewnętrzne, których nie pokazujemy w propozycji. */
-const HIDDEN = new Set(['position']);
+const HIDDEN = new Set(['position', 'layout', 'baseVersion', 'direction']);
 
 const agentP = alias(principals, 'agent_p');
 const decider = alias(principals, 'decider');
@@ -218,6 +231,13 @@ export class DraftsService {
         return v === 'archived' ? 'Zarchiwizowany' : 'Aktywny';
       if (field === 'priority') return PRIORITY_LABELS[v as TaskPriority] ?? String(v);
       if (field === 'pinned') return v ? 'Tak' : 'Nie';
+      if (field === 'ops' && Array.isArray(v))
+        return v.length ? describeOps(v as DiagramOp[]) : 'Układ automatyczny';
+      if (field === 'doc' && v && typeof v === 'object') {
+        const d = v as { nodes?: unknown[]; edges?: unknown[] };
+        return `${d.nodes?.length ?? 0} węzłów, ${d.edges?.length ?? 0} połączeń`;
+      }
+      if (field === 'mermaid') return `Kod Mermaid (${String(v).split('\n').length} linii)`;
       if (Array.isArray(v)) return v.join(', ');
       return String(v);
     };
@@ -282,6 +302,21 @@ export class DraftsService {
         .leftJoin(projects, eq(projects.id, notes.projectId))
         .where(and(eq(notes.id, id), isNull(notes.deletedAt)));
       return n ?? null;
+    }
+    if (type === 'diagram') {
+      const [d] = await this.db
+        .select({
+          title: diagrams.title,
+          description: diagrams.description,
+          pinned: diagrams.pinned,
+          projectKey: projects.key,
+          version: diagrams.version,
+          doc: diagrams.doc,
+        })
+        .from(diagrams)
+        .leftJoin(projects, eq(projects.id, diagrams.projectId))
+        .where(and(eq(diagrams.id, id), isNull(diagrams.deletedAt)));
+      return d ? { ...d, doc: canonicalJson(d.doc) } : null;
     }
     const [p] = await this.db
       .select({

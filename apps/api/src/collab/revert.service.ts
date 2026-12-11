@@ -12,6 +12,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../common/decorators';
 import { InjectDb } from '../db/db.module';
 import { assertCan } from '../work/access';
+import { DiagramsService } from '../work/diagrams.service';
 import { type DraftObject, DraftsService, same } from '../work/drafts.service';
 import { NotesService } from '../work/notes.service';
 import { ProjectsService } from '../work/projects.service';
@@ -22,11 +23,13 @@ import { TasksService } from '../work/tasks.service';
 const DIFF_FIELDS: Record<DraftObject, string[]> = {
   task: ['title', 'status', 'priority', 'assigneeId', 'dueDate', 'labels', 'parentKey'],
   note: ['title', 'projectKey'],
+  diagram: ['title', 'projectKey'],
   project: ['name', 'status', 'leadId'],
 };
 const CONTENT_FIELD: Record<DraftObject, string> = {
   task: 'description',
   note: 'body',
+  diagram: 'doc',
   project: 'description',
 };
 const FIELD_NAMES: Record<string, string> = {
@@ -41,6 +44,7 @@ const FIELD_NAMES: Record<string, string> = {
   parentKey: 'zadanie nadrzędne',
   description: 'opis',
   body: 'treść',
+  doc: 'diagram',
   pinned: 'przypięcie',
   projectKey: 'projekt',
   members: 'członkowie',
@@ -61,6 +65,7 @@ export class RevertService {
     private readonly tasks: TasksService,
     private readonly notes: NotesService,
     private readonly projectsSvc: ProjectsService,
+    private readonly diagrams: DiagramsService,
   ) {}
 
   /** Administrator, właściciel agenta, który wykonał zmianę, albo lider projektu. */
@@ -124,7 +129,7 @@ export class RevertService {
     const type = ev.objectType as DraftObject;
     const key = typeof ev.data.key === 'string' ? ev.data.key : null;
     const meta = { revertOf: seq };
-    if (!['task', 'note', 'project'].includes(type) || !key)
+    if (!['task', 'note', 'project', 'diagram'].includes(type) || !key)
       throw new BadRequestException('Tej zmiany nie można cofnąć');
 
     // Utworzony obiekt: do kosza. Projekt albo obiekt zmieniony później przez ludzi może usunąć
@@ -139,14 +144,21 @@ export class RevertService {
             ? 'Projekt utworzony przez agenta usuwa właściciel agenta, lider projektu albo administrator'
             : 'Po agencie zmieniali to ludzie: cofnąć może właściciel agenta, lider projektu albo administrator',
         );
-      const svc = type === 'task' ? this.tasks : type === 'note' ? this.notes : this.projectsSvc;
+      const svc =
+        type === 'task'
+          ? this.tasks
+          : type === 'note'
+            ? this.notes
+            : type === 'diagram'
+              ? this.diagrams
+              : this.projectsSvc;
       await svc.remove(user, key, meta);
       return { objectType: type, objectKey: key, message: `Przeniesiono ${key} do kosza` };
     }
 
     // Komentarz agenta: usunięcie.
     if (ev.type === 'comment.created' && typeof ev.data.commentId === 'string') {
-      assertCan(user, type === 'task' ? 'tasks' : 'notes', 'update');
+      assertCan(user, type === 'task' ? 'tasks' : type === 'note' ? 'notes' : 'diagrams', 'update');
       if (!(await this.supervises(user, ev)))
         throw new ForbiddenException(
           'Komentarz agenta usuwa właściciel agenta, lider projektu albo administrator',
@@ -202,7 +214,17 @@ export class RevertService {
       );
     if (type === 'task') await this.tasks.update(user, key, input, meta);
     else if (type === 'note') await this.notes.update(user, key, input, meta);
-    else await this.projectsSvc.update(user, key, input, meta);
+    else if (type === 'diagram') {
+      const { doc, ...rest } = input;
+      if (Object.keys(rest).length) await this.diagrams.update(user, key, rest, meta);
+      if (typeof doc === 'string')
+        await this.diagrams.putDoc(
+          user,
+          key,
+          { baseVersion: Number(current.version), doc: JSON.parse(doc), layout: 'none' },
+          meta,
+        );
+    } else await this.projectsSvc.update(user, key, input, meta);
     return {
       objectType: type,
       objectKey: key,

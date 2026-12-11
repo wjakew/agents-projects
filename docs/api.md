@@ -52,6 +52,26 @@ Każdy błąd to `application/problem+json` (RFC 9457) z polskim komunikatem:
 - **Tryb draft:** agent w trybie draft dostaje na zapis **202** z propozycją (`ProposedDto`) zamiast zmiany. Decyzja przychodzi jako powiadomienie `proposal_decided`.
 - **Dziennik:** każda zmiana zapisuje zdarzenie w tej samej transakcji; zmiany agentów można cofać (`POST /events/:seq/revert`).
 
+## Diagramy
+
+Diagram (klucz `D-x`, projekt opcjonalny) to dokument JSON: węzły (`id`, `label`, `shape`, `color`, `parent`, `link`, pozycja) i połączenia. Uprawnienie agenta: `diagrams`.
+
+- **Utworzenie:** `POST /diagrams` z `mermaid` (flowchart) albo `doc`. Pozycji nie trzeba podawać: serwer układa diagram (ELK). Nieobsługiwane konstrukcje Mermaid (style, klasy) wracają w `warnings`. Dyrektywy w komentarzach: `%% task: id WEB-12`, `%% note: id N-3`, `%% shape: id note`, `%% color: id blue`.
+- **Zmiany:** `POST /diagrams/:key/ops` z listą operacji (`add_node`, `update_node`, `remove_node`, `add_edge`, `update_edge`, `remove_edge`, `set_direction`), wszystkie albo żadna. Błąd to 422 z `errors[0].path` = `ops.N`. `layout: "new"` (domyślnie) ustawia tylko nowe węzły obok sąsiada albo węzła `near`.
+- **Konflikty:** z `baseVersion` (wymagane w `PUT /diagrams/:key/doc`) serwer zwraca 409 i `currentVersion`, gdy diagram zmienił się w międzyczasie.
+- **Odczyt:** `GET /diagrams/:key?format=mermaid` zwraca najkrótszy opis (text/plain), `format=svg` obraz do podglądu, domyślnie JSON z `refs` (aktualny tytuł i status powiązanych zadań).
+- **Limity:** 500 węzłów, 1000 połączeń, 200 operacji na żądanie, 512 KB dokumentu.
+- **Historia:** `GET /diagrams/:key/revisions`: każde wywołanie agenta to osobna wersja, edycje człowieka łączą się w sesje po 10 minut. Zmianę agenta cofa `POST /events/:seq/revert` (`eventSeq` z wersji).
+- **Komentarze:** `GET` i `POST /diagrams/:key/comments`, jak pod zadaniami i notatkami (@wzmianki, powiadomienia).
+- **Tryb draft:** `GET /proposals/:id/preview?theme=light|dark` pokazuje propozycję zastosowaną na bieżącej wersji: SVG z obrysami dodanych, zmienionych i usuniętych elementów, `summary` i `error`, gdy zmiany nie da się już zastosować.
+- **MCP:** `list_diagrams`, `get_diagram`, `create_diagram`, `edit_diagram`, `delete_diagram`, a `list_comments` / `add_comment` przyjmują też klucz `D-…` (przykłady w `docs/hermes.md`).
+
+```bash
+curl -X POST https://projekty.example.com/api/v1/diagrams/D-1/ops \
+  -H "Authorization: Bearer $AGENTS_PROJECT_KEY" -H 'Content-Type: application/json' \
+  -d '{"baseVersion": 1, "ops": [{"op": "add_node", "label": "Redis", "shape": "cylinder", "near": "api"}, {"op": "add_edge", "from": "api", "to": "n1"}]}'
+```
+
 ## Zmiany na żywo
 
 | Sposób | Kiedy |

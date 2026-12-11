@@ -41,6 +41,10 @@ export class ProblemFilter implements ExceptionFilter {
           ...(typeof o.detail === 'string' ? { detail: o.detail } : {}),
           ...(typeof o.message === 'string' && status !== 429 ? { detail: o.message } : {}),
           ...(Array.isArray(o.errors) ? { errors: o.errors } : {}),
+          // Pola rozszerzeń RFC 9457, np. currentVersion przy konflikcie wersji diagramu.
+          ...(o.extensions && typeof o.extensions === 'object'
+            ? (o.extensions as Record<string, unknown>)
+            : {}),
         };
       }
     } else {

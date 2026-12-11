@@ -1,7 +1,7 @@
-import { type Db, type DbOrTx, principals, revisions } from '@ap/db';
+import { type Db, type DbOrTx, events, principals, revisions } from '@ap/db';
 import type { RevisionDto, RevisionObject } from '@ap/shared';
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, lt } from 'drizzle-orm';
+import { and, desc, eq, lt, sql } from 'drizzle-orm';
 import { InjectDb } from '../db/db.module';
 import { asRef, iso, pref } from './common';
 
@@ -14,6 +14,11 @@ export interface RevisionInput {
   eventSeq: number | null;
   /** Stan sprzed zmiany: zapisany jako wersja bazowa, jeśli obiekt nie ma jeszcze historii. */
   before?: { title: string; content: string; actorId: string | null; at: Date };
+  /**
+   * Sesja edycji (ms): gdy najnowsza wersja jest tego samego autora i nie starsza niż tyle,
+   * zostaje zaktualizowana zamiast dopisania nowej (autozapis edytora nie zalewa historii).
+   */
+  sessionMs?: number;
 }
 
 /**
@@ -42,6 +47,35 @@ export class RevisionsService {
           eventSeq: null,
           createdAt: r.before.at,
         });
+    }
+    if (r.sessionMs && r.actorId) {
+      // Łączymy tylko ze zwykłą edycją: utworzenie, przywrócenie i cofnięcie zostają osobnymi wersjami.
+      const [last] = await tx
+        .select({
+          id: revisions.id,
+          actorId: revisions.actorId,
+          createdAt: revisions.createdAt,
+          type: events.type,
+          special: sql<boolean>`(${events.data} ->> 'restoredFrom') is not null or (${events.data} ->> 'revertOf') is not null`,
+        })
+        .from(revisions)
+        .leftJoin(events, eq(events.seq, revisions.eventSeq))
+        .where(and(eq(revisions.objectType, r.objectType), eq(revisions.objectId, r.objectId)))
+        .orderBy(desc(revisions.id))
+        .limit(1);
+      if (
+        last &&
+        last.actorId === r.actorId &&
+        last.type?.endsWith('.updated') &&
+        !last.special &&
+        Date.now() - last.createdAt.getTime() < r.sessionMs
+      ) {
+        await tx
+          .update(revisions)
+          .set({ title: r.title, content: r.content, eventSeq: r.eventSeq, createdAt: new Date() })
+          .where(eq(revisions.id, last.id));
+        return;
+      }
     }
     await tx.insert(revisions).values({
       objectType: r.objectType,

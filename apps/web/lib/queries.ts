@@ -55,6 +55,8 @@ export function invalidateWork(qc: QueryClient) {
     'project',
     'notes',
     'note',
+    'diagrams',
+    'diagram',
     'trash',
     'project-files',
     'labels',

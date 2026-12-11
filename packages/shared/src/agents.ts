@@ -4,12 +4,13 @@ import { type PrincipalRef, type ProjectRef, projectKeySchema } from './domain';
 
 // ---------- Macierz uprawnień agenta ----------
 
-export const AGENT_RESOURCES = ['projects', 'tasks', 'notes', 'files', 'users'] as const;
+export const AGENT_RESOURCES = ['projects', 'tasks', 'notes', 'diagrams', 'files', 'users'] as const;
 export type AgentResource = (typeof AGENT_RESOURCES)[number];
 export const AGENT_RESOURCE_LABELS: Record<AgentResource, string> = {
   projects: 'Projekty',
   tasks: 'Zadania',
   notes: 'Notatki',
+  diagrams: 'Diagramy',
   files: 'Pliki',
   users: 'Użytkownicy',
 };
@@ -28,6 +29,7 @@ export const AGENT_ALLOWED_ACTIONS: Record<AgentResource, readonly AgentAction[]
   projects: AGENT_ACTIONS,
   tasks: AGENT_ACTIONS,
   notes: AGENT_ACTIONS,
+  diagrams: AGENT_ACTIONS,
   files: ['read', 'create', 'delete'],
   users: ['read'],
 };
@@ -47,6 +49,7 @@ export const agentPermissionsSchema = z
       projects: actions('projects'),
       tasks: actions('tasks'),
       notes: actions('notes'),
+      diagrams: actions('diagrams'),
       files: actions('files'),
       users: actions('users'),
     },
@@ -67,6 +70,7 @@ export const DEFAULT_AGENT_PERMISSIONS: AgentPermissions = {
   projects: ['read', 'create', 'update'],
   tasks: ['read', 'create', 'update'],
   notes: ['read', 'create', 'update'],
+  diagrams: ['read', 'create', 'update'],
   files: ['read', 'create'],
   users: ['read'],
 };
@@ -284,7 +288,7 @@ export interface EventDto {
   type: string;
   at: string;
   actor: PrincipalRef | null;
-  objectType: 'project' | 'task' | 'note';
+  objectType: 'project' | 'task' | 'note' | 'diagram';
   objectId: string;
   /** Klucz obiektu w chwili zdarzenia (WEB-12, N-3, WEB). */
   objectKey: string | null;

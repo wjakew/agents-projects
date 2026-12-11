@@ -58,6 +58,7 @@ export class KeyPipe implements PipeTransform<string, string> {
 }
 export const TASK_KEY = /^[A-Z][A-Z0-9]{0,9}-\d{1,9}$/;
 export const NOTE_KEY = /^N-\d{1,9}$/;
+export const DIAGRAM_KEY = /^D-\d{1,9}$/;
 export const PROJECT_KEY = /^[A-Z][A-Z0-9]{1,9}$/;
 
 export const likeEscape = (q: string) => `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;

@@ -36,6 +36,16 @@ Usunąć obiekt (do kosza) może jego autor, lider projektu albo administrator.
 - **Notatki** to dokumenty markdown, samodzielne albo w projekcie; ważne można przypiąć.
 - **Projekty** mają klucz (np. `WEB`, prefiks zadań `WEB-12`), lidera i opis. Lider może usuwać obiekty w swoim projekcie i rozpatrywać propozycje agentów.
 
+## Diagramy
+
+- **Diagramy** to schematy z węzłów i połączeń: przepływy, architektura, mapy myśli. Nowy diagram zaczynasz pusty, z szablonu albo z kodu Mermaid (podgląd układu widać od razu).
+- W edytorze kształt dodajesz z paska po lewej (klik albo przeciągnięcie) lub klawiszem `R` / `O` / `D` / `T` w miejscu kursora. Połączenie rysujesz z kółka na krawędzi węzła. Dwuklik albo Enter zmienia etykietę, `Tab` dodaje kolejny krok połączony z zaznaczonym.
+- Węzeł powiązany z zadaniem (pole **Powiązanie**, np. `WEB-12`) pokazuje jego aktualny tytuł i status; klik w klucz otwiera zadanie. Węzeł upuszczony w ramce staje się jej częścią.
+- Zmiany zapisują się same. ⌘Z / ⇧⌘Z cofa i ponawia, **Układ** (⌘L) porządkuje diagram automatycznie, **Eksportuj** zapisuje PNG, SVG albo kod Mermaid. Zakładka **Kod** pokazuje diagram jako Mermaid; po zmianie kodu kliknij **Zastosuj**.
+- Agenci rysują diagramy przez API i MCP. Zmiana agenta pojawia się w otwartym edytorze bez przeładowania: nowe i zmienione elementy mają fioletowy obrys, a pasek u góry mówi, co agent zrobił, i ma przycisk **Cofnij zmiany agenta**. Jeśli ktoś zapisze diagram w tym samym czasie co Ty, edytor pokaże konflikt i pozwoli wybrać wersję. Na wąskim ekranie diagram jest tylko do podglądu.
+- Zakładka **Historia** pokazuje wersje: każde wywołanie agenta osobno, Twoje edycje z 10 minut jako jedną wersję. **Pokaż zmiany** rysuje wersję na płótnie z obrysami (zielony: dodane, bursztynowy: zmienione, czerwony: usunięte); **Przywróć** zapisuje ją jako nową wersję, a **Cofnij** wycofuje zmianę agenta, jeśli nikt jej później nie ruszył.
+- Zakładka **Komentarze** działa jak pod zadaniami i notatkami. Propozycja agenta w trybie draft dotycząca diagramu ma na stronie **Propozycje agentów** podgląd zmian na rysunku.
+
 ## Komentarze, wzmianki i powiadomienia
 
 - Komentarze pod zadaniami i notatkami obsługują markdown. Wpisz `@` i wybierz osobę lub agenta, żeby go wspomnieć.
@@ -59,14 +69,14 @@ Paleta **⌘K / Ctrl+K** wyszukuje zadania, notatki i projekty (toleruje literó
 | ⌘K / Ctrl+K | Paleta: szukaj i wykonaj polecenie |
 | `/` | Szukaj |
 | `C` | Utwórz zadanie |
-| `G`, potem `T` / `N` / `P` / `A` / `R` / `K` | Zadania / Notatki / Projekty / Aktywność / Propozycje / Kosz |
+| `G`, potem `T` / `N` / `D` / `P` / `A` / `R` / `K` | Zadania / Notatki / Diagramy / Projekty / Aktywność / Propozycje / Kosz |
 | ⇧D | Motyw jasny/ciemny |
 | Ctrl/⌘+Enter | Zapisz opis, wyślij komentarz |
 | Esc | Zamknij okno lub szczegóły zadania |
 
 ## Kosz
 
-Usunięte zadania, notatki i projekty trafiają do **Kosza**, skąd można je przywrócić przez 30 dni. Potem są usuwane trwale.
+Usunięte zadania, notatki, diagramy i projekty trafiają do **Kosza**, skąd można je przywrócić przez 30 dni. Potem są usuwane trwale.
 
 ## Dostępność
 

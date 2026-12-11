@@ -6,6 +6,7 @@ import {
   attachments,
   comments,
   type Db,
+  diagrams,
   idempotencyKeys,
   notes,
   notifications,
@@ -52,7 +53,7 @@ export class MaintenanceService {
    */
   async purgeTrash(
     now = new Date(),
-  ): Promise<{ projects: number; tasks: number; notes: number; files: number }> {
+  ): Promise<{ projects: number; tasks: number; notes: number; diagrams: number; files: number }> {
     const cutoff = new Date(now.getTime() - TRASH_RETENTION_DAYS * DAY);
     const old = (c: Column) => and(isNotNull(c), lt(c, cutoff));
     const storageKeys: string[] = [];
@@ -72,6 +73,12 @@ export class MaintenanceService {
           .from(notes)
           .where(or(old(notes.deletedAt), p.length ? inArray(notes.projectId, p) : undefined))
       ).map((r) => r.id);
+      const dg = (
+        await tx
+          .select({ id: diagrams.id })
+          .from(diagrams)
+          .where(or(old(diagrams.deletedAt), p.length ? inArray(diagrams.projectId, p) : undefined))
+      ).map((r) => r.id);
       const ownerFilter = [
         p.length ? and(eq(attachments.ownerType, 'project'), inArray(attachments.ownerId, p)) : undefined,
         t.length ? and(eq(attachments.ownerType, 'task'), inArray(attachments.ownerId, t)) : undefined,
@@ -88,13 +95,20 @@ export class MaintenanceService {
         n.length ? and(eq(comments.targetType, 'note'), inArray(comments.targetId, n)) : undefined,
       ].filter(Boolean);
       if (commentTargets.length) await tx.delete(comments).where(or(...commentTargets));
-      const all = [...p, ...t, ...n];
+      const all = [...p, ...t, ...n, ...dg];
       if (all.length) await tx.delete(revisions).where(inArray(revisions.objectId, all));
       if (t.length) await tx.delete(tasks).where(inArray(tasks.id, t));
       if (n.length) await tx.delete(notes).where(inArray(notes.id, n));
+      if (dg.length) await tx.delete(diagrams).where(inArray(diagrams.id, dg));
       if (p.length) await tx.delete(projects).where(inArray(projects.id, p));
-      const c = { projects: p.length, tasks: t.length, notes: n.length, files: files.length };
-      if (c.projects + c.tasks + c.notes + c.files)
+      const c = {
+        projects: p.length,
+        tasks: t.length,
+        notes: n.length,
+        diagrams: dg.length,
+        files: files.length,
+      };
+      if (c.projects + c.tasks + c.notes + c.diagrams + c.files)
         await this.audit.record(tx, {
           type: 'trash.purged',
           actorId: null,
@@ -108,9 +122,9 @@ export class MaintenanceService {
       await this.storage
         .delete(key)
         .catch((e: Error) => this.log.warn(`Nie usunięto pliku ${key}: ${e.message}`));
-    if (counts.projects + counts.tasks + counts.notes + counts.files)
+    if (counts.projects + counts.tasks + counts.notes + counts.diagrams + counts.files)
       this.log.log(
-        `Kosz: usunięto ${counts.projects} projektów, ${counts.tasks} zadań, ${counts.notes} notatek, ${counts.files} plików`,
+        `Kosz: usunięto ${counts.projects} projektów, ${counts.tasks} zadań, ${counts.notes} notatek, ${counts.diagrams} diagramów, ${counts.files} plików`,
       );
     return counts;
   }
