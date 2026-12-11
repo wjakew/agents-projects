@@ -483,3 +483,79 @@ body {
 .ap-pop[data-state="closed"] {
   animation: ap-fade-out 0.08s ease-in;
 }
+
+/* Diagramy (ADR-017): kolory węzłów z palety etykiet, więc ciemny motyw działa bez wyjątków. */
+.dg {
+  --dg-blue: var(--lbl-blue);
+  --dg-blue-bg: var(--lbl-blue-bg);
+  --dg-green: var(--lbl-green);
+  --dg-green-bg: var(--lbl-green-bg);
+  --dg-red: var(--lbl-red);
+  --dg-red-bg: var(--lbl-red-bg);
+  --dg-orange: var(--lbl-orange);
+  --dg-orange-bg: var(--lbl-orange-bg);
+  --dg-purple: var(--lbl-purple);
+  --dg-purple-bg: var(--lbl-purple-bg);
+  --dg-teal: var(--lbl-teal);
+  --dg-teal-bg: var(--lbl-teal-bg);
+  --dg-grey: var(--sub);
+  --dg-grey-bg: var(--soft);
+  --dg-yellow: var(--amber);
+  --dg-yellow-bg: var(--amberbg);
+}
+.dg .react-flow {
+  --xy-background-color: var(--bg);
+  --xy-background-pattern-color: var(--line);
+  --xy-node-background-color: transparent;
+  --xy-node-border: none;
+  --xy-node-boxshadow-hover: none;
+  --xy-node-boxshadow-selected: none;
+  --xy-edge-stroke: var(--sub);
+  --xy-edge-stroke-selected: var(--blue);
+  --xy-connectionline-stroke: var(--blue);
+  --xy-handle-background-color: var(--bg);
+  --xy-handle-border-color: var(--blue);
+  --xy-selection-background-color: color-mix(in srgb, var(--blue) 8%, transparent);
+  --xy-selection-border: 1px dashed var(--blue);
+  --xy-minimap-background-color: var(--side);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  --xy-minimap-node-background-color: var(--line);
+  --xy-controls-button-background-color: var(--bg);
+  --xy-controls-button-background-color-hover: var(--hover);
+  --xy-controls-button-color: var(--ink);
+  --xy-controls-button-border-color: var(--line);
+  --xy-resize-background-color: var(--blue);
+  --xy-edge-label-background-color: var(--bg);
+  --xy-edge-label-color: var(--sub);
+  --xy-attribution-background-color: transparent;
+  background: var(--bg);
+}
+.dg .react-flow__node {
+  padding: 0;
+  border-radius: 0;
+  width: auto;
+  font-size: 13px;
+  color: var(--ink);
+  text-align: center;
+}
+.dg .react-flow__handle {
+  width: 9px;
+  height: 9px;
+  border-width: 1.5px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.dg .react-flow__node:hover .react-flow__handle,
+.dg .react-flow__node.selected .react-flow__handle,
+.dg .react-flow.connecting .react-flow__handle {
+  opacity: 1;
+}
+.dg .react-flow__controls {
+  box-shadow: 0 1px 3px rgba(9, 30, 66, 0.2);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.dg .react-flow__minimap {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}

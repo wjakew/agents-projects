@@ -429,6 +429,7 @@ describe('dokumentacja OpenAPI', () => {
         'DELETE /notes/{key}',
         'GET /diagrams',
         'POST /diagrams',
+        'POST /diagrams/preview',
         'GET /diagrams/{key}',
         'PATCH /diagrams/{key}',
         'DELETE /diagrams/{key}',

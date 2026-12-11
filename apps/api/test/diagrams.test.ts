@@ -164,7 +164,17 @@ describe('diagramy: tworzenie i odczyt', () => {
     expect(text).toContain('&lt;script&gt;');
     expect(text).not.toContain('<script');
     expect(text).toContain('W TOKU');
+    const dark = await as(viewer).get('/diagrams/D-1?format=svg&theme=dark').expect(200);
+    expect(dark.text ?? dark.body.toString()).toContain('fill="#1d2125"');
     await as(viewer).get('/diagrams/D-1?format=png').expect(400);
+    // Podgląd bez zapisu: także dla Viewera, nic nie trafia do bazy.
+    const pv = await as(viewer)
+      .post('/diagrams/preview', { mermaid: 'graph TD\n a-->b\n style a fill:#f00' })
+      .expect(200);
+    expect(pv.body).toMatchObject({ nodes: 2, edges: 1, warnings: ['Pominięto: style'] });
+    expect(pv.body.svg).toContain('<svg');
+    await as(viewer).post('/diagrams/preview', { mermaid: 'pie\n "a": 1' }).expect(422);
+    expect((await as(viewer).get('/diagrams').expect(200)).body).toHaveLength(1);
     await as(viewer).get('/diagrams/X-1').expect(404);
   });
 });

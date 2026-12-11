@@ -2,16 +2,20 @@ import {
   type CreateDiagramInput,
   createDiagramSchema,
   type DiagramDto,
+  type DiagramGetQuery,
   type DiagramLayoutInput,
   type DiagramListItemDto,
   type DiagramListQuery,
   type DiagramOpsInput,
+  type DiagramPreviewDto,
   type DiagramWriteDto,
   diagramGetQuerySchema,
   diagramLayoutSchema,
   diagramListQuerySchema,
   diagramOpsSchema,
+  type PreviewDiagramInput,
   type PutDiagramDocInput,
+  previewDiagramSchema,
   putDiagramDocSchema,
   type RevisionDto,
   type UpdateDiagramInput,
@@ -62,16 +66,26 @@ export class DiagramsController {
     return this.svc.create(u, b);
   }
 
+  /** Podgląd bez zapisu: układ automatyczny i SVG dla kodu Mermaid albo dokumentu. */
+  @Post('preview')
+  @HttpCode(200)
+  preview(
+    @CurrentActor() u: Actor,
+    @Body(new ZodPipe(previewDiagramSchema)) b: PreviewDiagramInput,
+  ): Promise<DiagramPreviewDto> {
+    return this.svc.preview(u, b);
+  }
+
   /** JSON (domyślnie), Mermaid jako text/plain albo SVG do podglądu. */
   @Get(':key')
   async get(
     @CurrentActor() u: Actor,
     @Param('key', diagramKey) key: string,
-    @Query(new ZodPipe(diagramGetQuerySchema)) q: { format: 'json' | 'mermaid' | 'svg' },
+    @Query(new ZodPipe(diagramGetQuerySchema)) q: DiagramGetQuery,
     @Res({ passthrough: true }) res: Response,
   ): Promise<DiagramDto | string> {
     if (q.format === 'json') return this.svc.get(u, key);
-    const body = await this.svc.render(u, key, q.format);
+    const body = await this.svc.render(u, key, q.format, q.theme);
     if (q.format === 'svg') {
       res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
       res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");

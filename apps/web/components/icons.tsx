@@ -19,6 +19,14 @@ export const Icons = {
       <path d="M5.5 8h5M5.5 11h5" {...s} />
     </Svg>
   ),
+  diagram: (
+    <Svg>
+      <rect x="1.5" y="2" width="5" height="4" rx="1" {...s} />
+      <rect x="9.5" y="10" width="5" height="4" rx="1" {...s} />
+      <path d="M4 6v3.5a1 1 0 001 1h4.5" {...s} />
+      <circle cx="12" cy="4" r="2" {...s} />
+    </Svg>
+  ),
   folder: (
     <Svg>
       <path d="M1.5 3.5h5l1.5 2h6.5v8h-13z" {...s} />

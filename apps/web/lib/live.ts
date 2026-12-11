@@ -10,6 +10,7 @@ export type LiveState = 'connecting' | 'live' | 'offline';
 const AFFECTS: Record<string, string[]> = {
   task: ['tasks', 'task', 'projects', 'project', 'trash'],
   note: ['notes', 'note', 'projects', 'project', 'trash'],
+  diagram: ['diagrams', 'diagram', 'trash'],
   project: ['projects', 'project', 'tasks', 'notes', 'trash'],
   attachment: ['task', 'note', 'project-files', 'projects', 'project', 'trash'],
 };

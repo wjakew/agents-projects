@@ -25,6 +25,7 @@ type NavItem = { href: string; label: string; icon: ReactNode };
 const MAIN: NavItem[] = [
   { href: '/tasks', label: 'Zadania', icon: Icons.list },
   { href: '/notes', label: 'Notatki', icon: Icons.note },
+  { href: '/diagrams', label: 'Diagramy', icon: Icons.diagram },
   { href: '/projects', label: 'Projekty', icon: Icons.folder },
   { href: '/activity', label: 'Aktywność', icon: Icons.pulse },
 ];

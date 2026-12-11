@@ -848,9 +848,33 @@ export type DiagramLayoutInput = z.infer<typeof diagramLayoutSchema>;
 
 export const DIAGRAM_FORMATS = ['json', 'mermaid', 'svg'] as const;
 export type DiagramFormat = (typeof DIAGRAM_FORMATS)[number];
+export const DIAGRAM_THEMES = ['light', 'dark'] as const;
 export const diagramGetQuerySchema = z.object({
   format: z.enum(DIAGRAM_FORMATS, { error: 'Format: json, mermaid albo svg' }).default('json'),
+  /** Kolory SVG: jasny (domyślnie) albo ciemny motyw. */
+  theme: z.enum(DIAGRAM_THEMES, { error: 'Motyw: light albo dark' }).default('light'),
 });
+export type DiagramGetQuery = z.infer<typeof diagramGetQuerySchema>;
+
+/** Podgląd bez zapisu: układ i SVG dla kodu Mermaid albo dokumentu (okno „Nowy diagram”). */
+export const previewDiagramSchema = z
+  .object({
+    doc: diagramDocSchema.optional(),
+    mermaid: mermaid.optional(),
+    direction: z.enum(DIAGRAM_DIRECTIONS).optional(),
+    theme: z.enum(DIAGRAM_THEMES).default('light'),
+  })
+  .refine((v) => (v.doc === undefined) !== (v.mermaid === undefined), {
+    error: 'Podaj doc albo mermaid',
+    path: ['mermaid'],
+  });
+export type PreviewDiagramInput = z.infer<typeof previewDiagramSchema>;
+export interface DiagramPreviewDto {
+  svg: string;
+  nodes: number;
+  edges: number;
+  warnings: string[];
+}
 export const diagramListQuerySchema = z.object({
   project: z.string().trim().max(10).optional(),
   q: z.string().trim().max(200).optional(),

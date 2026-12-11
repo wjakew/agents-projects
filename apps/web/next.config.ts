@@ -5,6 +5,8 @@ const api = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
 
 const config: NextConfig = {
   output: 'standalone',
+  // Osobny katalog budowania dla drugiego serwera dev w tym samym folderze (np. równoległa sesja).
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   outputFileTracingRoot: path.join(__dirname, '../..'),
   eslint: { ignoreDuringBuilds: true },
   poweredByHeader: false,

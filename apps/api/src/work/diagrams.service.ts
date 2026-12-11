@@ -14,6 +14,7 @@ import {
   type DiagramOp,
   DiagramOpError,
   type DiagramOpsInput,
+  type DiagramPreviewDto,
   type DiagramRefDto,
   type DiagramWriteDto,
   diagramDocSchema,
@@ -22,6 +23,7 @@ import {
   emptyDiagram,
   isDiagramChangeEmpty,
   MermaidError,
+  type PreviewDiagramInput,
   type PutDiagramDocInput,
   parseMermaid,
   type RevisionDto,
@@ -241,11 +243,34 @@ export class DiagramsService {
   }
 
   /** Diagram jako Mermaid albo SVG (dla agentów i miniatur). */
-  async render(actor: Actor, key: string, format: 'mermaid' | 'svg'): Promise<string> {
+  async render(
+    actor: Actor,
+    key: string,
+    format: 'mermaid' | 'svg',
+    theme: 'light' | 'dark' = 'light',
+  ): Promise<string> {
     assertCan(actor, 'diagrams', 'read');
     const r = await this.row(actor, key);
     if (format === 'mermaid') return `${toMermaid(r.doc)}\n`;
-    return renderDiagramSvg(r.doc, { title: `${r.key} ${r.title}`, refs: await this.refs(actor, r.doc) });
+    return renderDiagramSvg(r.doc, {
+      title: `${r.key} ${r.title}`,
+      refs: await this.refs(actor, r.doc),
+      theme,
+    });
+  }
+
+  /** Układ i SVG bez zapisu: podgląd w oknie tworzenia. */
+  async preview(actor: Actor, input: PreviewDiagramInput): Promise<DiagramPreviewDto> {
+    assertCan(actor, 'diagrams', 'read');
+    const { doc: src, warnings } = this.source(input);
+    if (input.direction) src.direction = input.direction;
+    const doc = await layoutDiagram(src, 'all');
+    return {
+      svg: renderDiagramSvg(doc, { title: 'Podgląd diagramu', theme: input.theme, pad: 16 }),
+      nodes: doc.nodes.length,
+      edges: doc.edges.length,
+      warnings,
+    };
   }
 
   private async written(

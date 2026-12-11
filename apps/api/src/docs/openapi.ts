@@ -17,6 +17,7 @@ import {
   MAX_ATTACHMENT_BYTES,
   markNotificationsSchema,
   NOTIFICATION_TYPES,
+  previewDiagramSchema,
   putDiagramDocSchema,
   TASK_PRIORITIES,
   TASK_STATUSES,
@@ -274,6 +275,13 @@ const schemas: Record<string, Json> = {
   PutDiagramDoc: input(putDiagramDocSchema),
   DiagramOps: input(diagramOpsSchema),
   DiagramLayout: input(diagramLayoutSchema),
+  PreviewDiagram: input(previewDiagramSchema),
+  DiagramPreview: obj({
+    svg: str('Dokument SVG'),
+    nodes: { type: 'integer' },
+    edges: { type: 'integer' },
+    warnings: arr(str()),
+  }),
   Proposed: obj({
     proposed: { type: 'boolean', const: true },
     changeRequest: ref('ChangeRequest'),
@@ -628,6 +636,14 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
           responses: { ...proposed, ...ok(ref('DiagramWrite'), 'Utworzono', '201'), ...errors },
         }),
       },
+      '/diagrams/preview': {
+        post: op('Podgląd bez zapisu: układ i SVG dla Mermaid lub dokumentu', {
+          tags: ['Diagramy'],
+          description: `${scope('diagrams.read')}. Nic nie zapisuje; pozwala sprawdzić kod Mermaid przed utworzeniem diagramu.`,
+          requestBody: body('PreviewDiagram'),
+          responses: { ...ok(ref('DiagramPreview')), ...errors },
+        }),
+      },
       '/diagrams/{key}': {
         parameters: [keyParam('key', 'D-4')],
         get: op('Diagram jako JSON, Mermaid albo SVG', {
@@ -637,6 +653,10 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
             q('format', 'json (domyślnie), mermaid albo svg', {
               type: 'string',
               enum: ['json', 'mermaid', 'svg'],
+            }),
+            q('theme', 'Kolory SVG: light (domyślnie) albo dark', {
+              type: 'string',
+              enum: ['light', 'dark'],
             }),
           ],
           responses: {

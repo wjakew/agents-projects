@@ -15,6 +15,7 @@ import {
   useState,
 } from 'react';
 import { useSearch } from '@/lib/collab';
+import { requestCreate } from './create-menu';
 import { Icons } from './icons';
 import { useTaskUi } from './task-ui';
 import { useTheme } from './theme';
@@ -34,6 +35,7 @@ export function usePalette() {
 const GO: Record<string, { href: string; label: string }> = {
   t: { href: '/tasks', label: 'Zadania' },
   n: { href: '/notes', label: 'Notatki' },
+  d: { href: '/diagrams', label: 'Diagramy' },
   p: { href: '/projects', label: 'Projekty' },
   a: { href: '/activity', label: 'Aktywność' },
   r: { href: '/proposals', label: 'Propozycje agentów' },
@@ -168,6 +170,14 @@ function Palette({ open, onClose, onHelp }: { open: boolean; onClose: () => void
         },
       });
       c.push({ id: 'note', label: 'Nowa notatka', run: () => go('/notes') });
+      c.push({
+        id: 'diagram',
+        label: 'Nowy diagram',
+        run: () => {
+          onClose();
+          requestCreate('diagram', window.location.pathname, router.push);
+        },
+      });
     }
     for (const [k, d] of Object.entries(GO))
       c.push({
@@ -200,7 +210,7 @@ function Palette({ open, onClose, onHelp }: { open: boolean; onClose: () => void
       c.push({ id: 'agents', label: 'Administracja: agenci i klucze API', run: () => go('/admin/agents') });
     }
     return c;
-  }, [canWrite, go, me.role, onClose, onHelp, openCreate, toggle]);
+  }, [canWrite, go, me.role, onClose, onHelp, openCreate, router, toggle]);
   const needle = q.trim().toLowerCase();
   const matched = needle ? commands.filter((c) => c.label.toLowerCase().includes(needle)) : commands;
   const results = debounced ? (search.data ?? []) : [];
@@ -376,6 +386,7 @@ const SHORTCUTS: { group: string; items: [string[], string][] }[] = [
     items: [
       [['G', 'T'], 'Zadania'],
       [['G', 'N'], 'Notatki'],
+      [['G', 'D'], 'Diagramy'],
       [['G', 'P'], 'Projekty'],
       [['G', 'A'], 'Aktywność'],
       [['G', 'R'], 'Propozycje agentów'],

@@ -24,6 +24,39 @@
       "runtimeExecutable": "corepack",
       "runtimeArgs": ["pnpm", "--filter", "@ap/web", "start"],
       "port": 3000
+    },
+    {
+      "name": "api-alt",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "API_PORT=4100",
+        "WEB_ORIGIN=http://localhost:3100",
+        "RUN_WORKER=false",
+        "corepack",
+        "pnpm",
+        "--filter",
+        "@ap/api",
+        "start"
+      ],
+      "port": 4100
+    },
+    {
+      "name": "web-alt",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "NEXT_DIST_DIR=.next-alt",
+        "API_INTERNAL_URL=http://localhost:4100",
+        "corepack",
+        "pnpm",
+        "--filter",
+        "@ap/web",
+        "exec",
+        "next",
+        "dev",
+        "--port",
+        "3100"
+      ],
+      "port": 3100
     }
   ]
 }
