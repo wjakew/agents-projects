@@ -4,6 +4,7 @@ import {
   createInvitationSchema,
   initials,
   loginSchema,
+  totpCodeSchema,
   updateUserSchema,
 } from './index';
 
@@ -77,5 +78,29 @@ describe('zadania', () => {
     const t = createTaskSchema.parse({ title: 'X', labels: ['bug', 'Bug', ' release '], parentKey: 'web-1' });
     expect(t.labels).toEqual(['Bug', 'release']);
     expect(t.parentKey).toBe('WEB-1');
+  });
+});
+
+describe('kod z aplikacji uwierzytelniającej', () => {
+  it('przyjmuje sześć cyfr', () => {
+    expect(totpCodeSchema.parse('123456')).toBe('123456');
+  });
+  it('usuwa spację i myślnik ASCII', () => {
+    expect(totpCodeSchema.parse('123 456')).toBe('123456');
+    expect(totpCodeSchema.parse('123-456')).toBe('123456');
+  });
+  it('usuwa myślnik nierozdzielający i półpauzę', () => {
+    expect(totpCodeSchema.parse('123\u2011456')).toBe('123456');
+    expect(totpCodeSchema.parse('123\u2013456')).toBe('123456');
+  });
+  it('sprowadza cyfry pełnej szerokości z trybu IME do ASCII', () => {
+    expect(totpCodeSchema.parse('\uff11\uff12\uff13\uff14\uff15\uff16')).toBe('123456');
+  });
+  it('usuwa znak zerowej szerokości doklejony przez autouzupełnianie', () => {
+    expect(totpCodeSchema.parse('123456\u200b')).toBe('123456');
+  });
+  it('odrzuca niepełny kod i litery', () => {
+    expect(totpCodeSchema.safeParse('12345').success).toBe(false);
+    expect(totpCodeSchema.safeParse('12345a').success).toBe(false);
   });
 });

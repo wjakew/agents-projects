@@ -1,6 +1,6 @@
 'use client';
 
-import type { RecoveryCodesDto, TotpSetupDto } from '@ap/shared';
+import { normalizeTotpCode, type RecoveryCodesDto, type TotpSetupDto } from '@ap/shared';
 import QRCode from 'qrcode';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
@@ -73,7 +73,7 @@ export function TotpEnroll({ onEnabled }: { onEnabled: (codes: string[]) => void
     setBusy(true);
     setError(null);
     try {
-      const r = await api<RecoveryCodesDto>('/auth/totp/enable', { body: { code } });
+      const r = await api<RecoveryCodesDto>('/auth/totp/enable', { body: { code: normalizeTotpCode(code) } });
       onEnabled(r.codes);
     } catch (err) {
       const msg =
