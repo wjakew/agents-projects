@@ -38,7 +38,7 @@ export class SelfController {
     return this.svc.skill(actor);
   }
 
-  /** Czy lokalny skill agenta jest aktualny: ?current=<zawartość pliku VERSION>. */
+  /** Czy lokalny skill agenta jest aktualny: ?current=<zawartość pliku VERSION> (+ koduj jako %2B). */
   @Get('me/skill/version')
   skillVersion(
     @CurrentActor() actor: Actor,

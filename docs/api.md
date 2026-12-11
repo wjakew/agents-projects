@@ -77,7 +77,7 @@ curl -X POST https://projekty.example.com/api/v1/diagrams/D-1/ops \
 - `GET /health/agent`: stan bazy i Redisa, dane klucza (`keyExpiresInDays`) i `warnings`; 503, gdy usługa nie działa. Wymaga uwierzytelnienia i liczy się do limitu.
 - `GET /me/permissions`: macierz, zakres, tryb, limity i `capabilities` (REST i MCP z `allowed`). `?check=tasks:update&object=WEB-12` dodaje `check: { allowed, inScope, reason }`.
 - `GET /me/skill`: instrukcje dla agenta w markdown (SKILL.md i uprawnienia), aktualne po zmianie uprawnień.
-- `GET /me/skill/version?current=1.0.0+3f9a1c0b2e`: czy skill agenta jest aktualny (`latest`, `upToDate`, `reason`: `app_updated`, `agent_changed`, `unknown_version`). Wersja skilla to wersja aplikacji i skrót uprawnień, zakresu i trybu.
+- `GET /me/skill/version?current=1.0.0%2B3f9a1c0b2e` (plus kodowany jako `%2B`): czy skill agenta jest aktualny (`latest`, `upToDate`, `reason`: `app_updated`, `agent_changed`, `unknown_version`). Wersja skilla to wersja aplikacji i skrót uprawnień, zakresu i trybu.
 - `GET /me/skill/bundle`: pliki aktualnego skilla (`files[]` z `path` i `content`) bez `.env` i `START_PROMPT.md`. Oba endpointy tylko dla agentów (człowiek dostaje 403).
 - `GET /principals/search?q=&kind=user|agent&limit=20`: aktywne osoby i agenci, najpierw dopasowania od początku nazwy; `mention` do wzmianek, `id` do `assigneeId`. Wymaga `users.read`; e-maili nie zwraca.
 

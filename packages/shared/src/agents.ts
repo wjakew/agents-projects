@@ -432,13 +432,21 @@ export interface AgentHealthDto {
   warnings: string[];
 }
 
-/** GET /me/skill/version?current=1.0.0+3f9a1c0b2e */
+/** GET /me/skill/version?current=1.0.0%2B3f9a1c0b2e (plus w query trzeba kodować jako %2B). */
 export const skillVersionQuerySchema = z.object({
   current: z
     .string()
     .trim()
-    .max(64, 'Wersja może mieć najwyżej 64 znaki')
-    .regex(/^[0-9A-Za-z.+-]*$/, 'Nieprawidłowa wersja, np. 1.0.0+3f9a1c0b2e')
+    // W query stringu "+" jest spacją (form-urlencoded), a wersja skilla ma format
+    // 1.0.0+<skrót>. Normalizacja sprawia, że ?current=1.0.0+3f9a1c0b2e (bez kodowania,
+    // tak jak w dokumentacji) też przechodzi walidację i nie kończy się błędem 400.
+    .transform((v) => v.replaceAll(' ', '+'))
+    .pipe(
+      z
+        .string()
+        .max(64, 'Wersja może mieć najwyżej 64 znaki')
+        .regex(/^[0-9A-Za-z.+-]*$/, 'Nieprawidłowa wersja, np. 1.0.0+3f9a1c0b2e'),
+    )
     .optional(),
 });
 export type SkillVersionQuery = z.infer<typeof skillVersionQuerySchema>;

@@ -770,7 +770,7 @@ function skillMd(o: AgentSkillOptions): string {
   const p = a.permissions;
   const canWrite = AGENT_RESOURCES.some((r) => p[r]?.some((x) => x !== 'read'));
   const workflow: string[] = [
-    `0. **Sprawdź, czy skill jest aktualny:** \`GET /api/v1/me/skill/version?current=${VERSION_TOKEN}\` (MCP: \`skill_version\`). Przy \`upToDate: false\` zaktualizuj skill (sekcja „Wersja i aktualizacja skilla”) i dopiero potem pracuj.`,
+    `0. **Sprawdź, czy skill jest aktualny:** \`GET /api/v1/me/skill/version?current=${VERSION_TOKEN}\` (plus koduj jako \`%2B\`; MCP: \`skill_version\`). Przy \`upToDate: false\` zaktualizuj skill (sekcja „Wersja i aktualizacja skilla”) i dopiero potem pracuj.`,
     '1. **Sprawdź połączenie:** `GET /api/v1/health/agent` (MCP: `health`). `status: "ok"` i brak ostrzeżeń = możesz pracować. Ostrzeżenie o wygasającym kluczu przekaż człowiekowi.',
     '2. **Sprawdź uprawnienia:** `GET /api/v1/me/permissions` (MCP: `check_permissions`). Przed nietypową akcją zapytaj `?check=tasks:update&object=WEB-12` zamiast próbować na ślepo.',
     '3. **Odbierz powiadomienia:** `GET /api/v1/notifications` (MCP: `list_notifications`) – wzmianki, przypisania, komentarze, decyzje o propozycjach. Po obsłużeniu oznacz jako przeczytane.',
@@ -802,7 +802,7 @@ ${a.description ? `> ${a.description.replace(/\n/g, '\n> ')}\n\n` : ''}Agents Pr
 
 Ten skill ma wersję \`${VERSION_TOKEN}\` (to samo jest w pliku \`VERSION\`). Część przed \`+\` to wersja aplikacji (\`${APP_VERSION_TOKEN}\`), część po \`+\` zmienia się, gdy administrator zmieni Twoje uprawnienia, zakres albo tryb.
 
-1. Na początku każdej sesji: \`GET /api/v1/me/skill/version?current=<zawartość VERSION>\` (MCP: \`skill_version\` z \`current\`). Odpowiedź: \`latest\`, \`upToDate\`, \`reason\` (\`app_updated\` – nowa wersja aplikacji, mogły dojść endpointy i zasady; \`agent_changed\` – zmiana Twoich uprawnień, zakresu lub trybu).
+1. Na początku każdej sesji: \`GET /api/v1/me/skill/version?current=<zawartość VERSION, plus jako %2B>\` (MCP: \`skill_version\` z \`current\`). Odpowiedź: \`latest\`, \`upToDate\`, \`reason\` (\`app_updated\` – nowa wersja aplikacji, mogły dojść endpointy i zasady; \`agent_changed\` – zmiana Twoich uprawnień, zakresu lub trybu).
 2. Gdy \`upToDate: false\`: \`GET /api/v1/me/skill/bundle\` (MCP: \`get_skill_bundle\`). Dostajesz \`version\` i \`files[]\` (\`path\` względem katalogu nadrzędnego skilla, np. \`agents-project/SKILL.md\`, oraz \`content\`). Zapisz każdy plik w miejscu starego; pliki, których nie ma w odpowiedzi, a są w \`references/\`, usuń.
 3. Nie nadpisuj \`.env\` ani \`START_PROMPT.md\`: nie ma ich w pakiecie, bo zawierają Twój klucz.
 4. Przeczytaj ponownie \`SKILL.md\` i postępuj według nowej wersji. Plików skilla nie edytuj ręcznie – aktualizacja je nadpisze.
@@ -1154,7 +1154,7 @@ ${keyLine}
 Instrukcje pracy z systemem są w skillu „agents-project” (plik SKILL.md i katalog references/). Przeczytaj je przed pierwszą akcją.
 
 Na start:
-0. Sprawdź, czy skill jest aktualny: GET ${o.baseUrl}/api/v1/me/skill/version?current=${VERSION_TOKEN} – przy "upToDate": false pobierz GET /api/v1/me/skill/bundle i nadpisz pliki skilla (bez .env).
+0. Sprawdź, czy skill jest aktualny: GET ${o.baseUrl}/api/v1/me/skill/version?current=${VERSION_TOKEN} (plus jako %2B) – przy "upToDate": false pobierz GET /api/v1/me/skill/bundle i nadpisz pliki skilla (bez .env).
 1. Sprawdź połączenie: GET ${o.baseUrl}/api/v1/health/agent z nagłówkiem "Authorization: Bearer ${key}".
 2. Sprawdź swoje uprawnienia: GET ${o.baseUrl}/api/v1/me/permissions. Działaj tylko w ich ramach; brak uprawnienia zgłoś człowiekowi zamiast go obchodzić.
 3. Odbierz powiadomienia (GET /api/v1/notifications) i zmiany od ostatniego razu (GET /api/v1/events?after=<kursor>).
