@@ -28,6 +28,9 @@ export function excerpt(md: string, max = 160): string {
     // wyróżnienia i kod w treści, bez ruszania myślników w słowach
     .replace(/(\*\*|__|\*|_|~~|`)(\S(?:.*?\S)?)\1/g, '$2')
     .replace(/^[ \t]*(?:-{3,}|\*{3,})[ \t]*$/gm, ' ')
+    // tabele: wiersz separatora znika, kreski między komórkami zamieniają się w odstępy
+    .replace(/^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)*\|?[ \t]*$/gm, ' ')
+    .replace(/[ \t]*\|[ \t]*/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
@@ -201,8 +204,27 @@ export class NotesService {
   ): Promise<Maybe<NoteDto>> {
     assertCan(user, 'notes', 'update');
     const cur = await this.row(user, key);
+    // Przeniesienie: cel musi być widoczny dla aktora i aktywny; agent z zakresem projektów nie wyniesie notatki poza nie.
+    let target: { id: string; key: string } | null | undefined;
+    if (input.projectKey !== undefined && (input.projectKey ?? null) !== (cur.projectKey ?? null)) {
+      if (input.projectKey === null) {
+        if (!inScope(user, { projectId: null, leadId: null }))
+          throw new ForbiddenException('Agent nie ma dostępu do notatek bez projektu');
+        target = null;
+      } else {
+        const p = await this.projectsSvc.findForActor(this.db, user, input.projectKey);
+        if (p.status === 'archived')
+          throw new ConflictException('Projekt jest zarchiwizowany, nie można przenosić do niego notatek');
+        target = { id: p.id, key: p.key };
+      }
+    }
     if (isDraft(user)) {
-      const before: Record<string, unknown> = { title: cur.title, body: cur.body, pinned: cur.pinned };
+      const before: Record<string, unknown> = {
+        title: cur.title,
+        body: cur.body,
+        pinned: cur.pinned,
+        projectKey: cur.projectKey ?? null,
+      };
       const fields = Object.keys(input).filter((k) => input[k as keyof UpdateNoteInput] !== undefined);
       return this.drafts.propose(user, {
         action: 'update',
@@ -212,7 +234,7 @@ export class NotesService {
         projectId: cur.projectId,
         payload: Object.fromEntries(fields.map((f) => [f, input[f as keyof UpdateNoteInput]])),
         base: Object.fromEntries(fields.map((f) => [f, before[f]])),
-        summary: `Zmiana ${key}: ${fields.map((f) => ({ title: 'tytuł', body: 'treść', pinned: 'przypięcie' })[f] ?? f).join(', ')}`,
+        summary: `Zmiana ${key}: ${fields.map((f) => ({ title: 'tytuł', body: 'treść', pinned: 'przypięcie', projectKey: 'projekt' })[f] ?? f).join(', ')}`,
       });
     }
     await this.db.transaction(async (tx) => {
@@ -222,6 +244,7 @@ export class NotesService {
           title: input.title,
           bodyMd: input.body,
           pinned: input.pinned,
+          ...(target !== undefined ? { projectId: target?.id ?? null } : {}),
           updatedBy: user.id,
           updatedAt: new Date(),
         })
@@ -233,9 +256,10 @@ export class NotesService {
         actorId: user.id,
         objectType: 'note',
         objectId: cur.id,
-        projectId: cur.projectId,
+        projectId: target !== undefined ? (target?.id ?? null) : cur.projectId,
         data: {
           key,
+          ...(target !== undefined ? { projectKey: [cur.projectKey ?? null, target?.key ?? null] } : {}),
           ...(input.title !== undefined && input.title !== cur.title
             ? { title: [cur.title, input.title] }
             : {}),

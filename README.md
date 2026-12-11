@@ -102,19 +102,19 @@ Wszystko pod `/api/v1`, błędy w formacie `application/problem+json` (RFC 9457)
 Odczyt: każdy zalogowany. Zapis: Member i Admin (Viewer dostaje 403). Usuwanie i przywracanie z kosza: autor, lider projektu albo Admin.
 Obiekty adresowane są kluczami: projekt `WEB`, zadanie `WEB-12` lub `T-3` (bez projektu), notatka `N-8`.
 
-| Metoda             | Ścieżka                                        | Uwagi                                                     |
-| ------------------ | ---------------------------------------------- | --------------------------------------------------------- |
-| GET, POST          | `/projects`                                    | `?status=active\|archived\|all`                           |
-| GET, PATCH, DELETE | `/projects/:key`                               | lider, członkowie, archiwizacja; DELETE przenosi do kosza |
-| GET                | `/projects/:key/attachments`                   | pliki projektu                                            |
-| GET, POST          | `/tasks`                                       | `?project=KEY\|none&assignee=id\|me\|none&status=&q=`     |
-| GET, PATCH, DELETE | `/tasks/:key`                                  | status, osoba, priorytet, termin, `position` (tablica)    |
-| GET, POST          | `/notes`                                       | `?project=KEY\|none&q=`                                   |
-| GET, PATCH, DELETE | `/notes/:key`                                  | tytuł, treść markdown, przypięcie                         |
-| POST               | `/attachments`                                 | multipart: `ownerType`, `ownerKey`, `file` (do 25 MB)     |
-| GET, DELETE        | `/attachments/:id/content`, `/attachments/:id` | obrazy inline, pozostałe pliki tylko do pobrania          |
-| GET, POST          | `/trash`, `/trash/:type/:id/restore`           | obiekty usunięte w ostatnich 30 dniach                    |
-| GET                | `/principals`                                  | aktywni użytkownicy i agenci do przypisania               |
+| Metoda             | Ścieżka                                        | Uwagi                                                           |
+| ------------------ | ---------------------------------------------- | --------------------------------------------------------------- |
+| GET, POST          | `/projects`                                    | `?status=active\|archived\|all`                                 |
+| GET, PATCH, DELETE | `/projects/:key`                               | lider, członkowie, archiwizacja; DELETE przenosi do kosza       |
+| GET                | `/projects/:key/attachments`                   | pliki projektu                                                  |
+| GET, POST          | `/tasks`                                       | `?project=KEY\|none&assignee=id\|me\|none&status=&q=`           |
+| GET, PATCH, DELETE | `/tasks/:key`                                  | status, osoba, priorytet, termin, `position` (tablica)          |
+| GET, POST          | `/notes`                                       | `?project=KEY\|none&q=`                                         |
+| GET, PATCH, DELETE | `/notes/:key`                                  | tytuł, treść markdown, przypięcie, `projectKey` (przeniesienie) |
+| POST               | `/attachments`                                 | multipart: `ownerType`, `ownerKey`, `file` (do 25 MB)           |
+| GET, DELETE        | `/attachments/:id/content`, `/attachments/:id` | obrazy inline, pozostałe pliki tylko do pobrania                |
+| GET, POST          | `/trash`, `/trash/:type/:id/restore`           | obiekty usunięte w ostatnich 30 dniach                          |
+| GET                | `/principals`                                  | aktywni użytkownicy i agenci do przypisania                     |
 
 ## API dla agentów (faza 3)
 

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { useMarkRead, useNotifications } from '@/lib/collab';
 import { Icons } from './icons';
+import { DesktopNotifyToggle } from './live-notifications';
 import { Button, cx, Spinner } from './ui';
 import { ago, PersonAvatar } from './work';
 
@@ -152,6 +153,7 @@ export function NotificationBell({ me }: { me: MeDto }) {
             Wysyłaj nieprzeczytane e-mailem (podsumowanie po 5 minutach)
           </label>
           {emailError ? <p className="px-4 pb-2 text-xs text-red">{emailError}</p> : null}
+          <DesktopNotifyToggle />
         </div>
       ) : null}
     </div>

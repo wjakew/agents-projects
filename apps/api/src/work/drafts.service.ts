@@ -277,8 +277,9 @@ export class DraftsService {
     }
     if (type === 'note') {
       const [n] = await this.db
-        .select({ title: notes.title, body: notes.bodyMd, pinned: notes.pinned })
+        .select({ title: notes.title, body: notes.bodyMd, pinned: notes.pinned, projectKey: projects.key })
         .from(notes)
+        .leftJoin(projects, eq(projects.id, notes.projectId))
         .where(and(eq(notes.id, id), isNull(notes.deletedAt)));
       return n ?? null;
     }

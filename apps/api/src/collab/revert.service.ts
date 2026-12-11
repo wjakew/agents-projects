@@ -21,7 +21,7 @@ import { TasksService } from '../work/tasks.service';
 /** Pola, które zdarzenie zapisuje jako [przed, po] i które można przywrócić. */
 const DIFF_FIELDS: Record<DraftObject, string[]> = {
   task: ['title', 'status', 'priority', 'assigneeId', 'dueDate', 'labels', 'parentKey'],
-  note: ['title'],
+  note: ['title', 'projectKey'],
   project: ['name', 'status', 'leadId'],
 };
 const CONTENT_FIELD: Record<DraftObject, string> = {
@@ -42,6 +42,7 @@ const FIELD_NAMES: Record<string, string> = {
   description: 'opis',
   body: 'treść',
   pinned: 'przypięcie',
+  projectKey: 'projekt',
   members: 'członkowie',
 };
 

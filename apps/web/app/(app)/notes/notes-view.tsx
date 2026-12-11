@@ -1,118 +1,57 @@
 'use client';
 
-import type { NoteDto } from '@ap/shared';
-import Link from 'next/link';
+import type { NoteListItemDto } from '@ap/shared';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { Comments } from '@/components/comments';
-import { HistoryButton } from '@/components/history';
+import { useEffect, useMemo, useState } from 'react';
 import { Picker } from '@/components/picker';
-import { Alert, Button, cx, EmptyState, FilterInput, PageHeader, Spinner } from '@/components/ui';
-import {
-  Attachments,
-  ago,
-  MdField,
-  Person,
-  projectOptions,
-  SectionLabel,
-  useCanDelete,
-  useCanWrite,
-} from '@/components/work';
-import { useCreateNote, useDelete, useNote, useNotes, useProjects, useUpdateNote } from '@/lib/queries';
+import { Alert, cx, FilterInput, Spinner } from '@/components/ui';
+import { ago, projectOptions, useCanWrite } from '@/components/work';
+import { useCreateNote, useNote, useNotes, useProjects } from '@/lib/queries';
+import { NoteDocument } from './note-document';
 
-function NoteEditor({ note, startEditing }: { note: NoteDto; startEditing: boolean }) {
-  const canWrite = useCanWrite();
-  const update = useUpdateNote(note.key);
-  const del = useDelete();
-  const router = useRouter();
-  const canDelete = useCanDelete({ createdBy: note.createdBy?.id, leadId: null });
-  const [title, setTitle] = useState(note.title);
-  const [confirm, setConfirm] = useState(false);
-  useEffect(() => setTitle(note.title), [note.title]);
-  const saveTitle = () => {
-    const t = title.trim();
-    if (!t) return setTitle(note.title);
-    if (t !== note.title) update.mutate({ title: t });
-  };
+type Sort = 'updated' | 'title';
+const SORTS: { value: Sort; label: string }[] = [
+  { value: 'updated', label: 'Ostatnio zmienione' },
+  { value: 'title', label: 'Tytuł A–Z' },
+];
+
+function NoteItem({ n, selected, onClick }: { n: NoteListItemDto; selected: boolean; onClick: () => void }) {
   return (
-    <article className="max-w-[760px] px-1 py-1 md:px-6 md:py-4">
-      <div className="text-xs font-medium text-sub">{note.key}</div>
-      <input
-        aria-label="Tytuł notatki"
-        value={title}
-        disabled={!canWrite}
-        onChange={(e) => setTitle(e.target.value)}
-        onBlur={saveTitle}
-        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-        className="-mx-2 mb-1 w-[calc(100%+16px)] rounded-[3px] bg-transparent px-2 py-1 text-[22px] font-semibold outline-none hover:bg-soft focus:ring-2 focus:ring-blue disabled:hover:bg-transparent"
-      />
-      <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sub">
-        <Person p={note.updatedBy ?? note.createdBy} size={20} />
-        <span>· zmieniono {ago(note.updatedAt)}</span>
-        <span>
-          ·{' '}
-          {note.project ? (
-            <Link href={`/projects/${note.project.key}?tab=notes`} className="text-blue hover:underline">
-              Projekt {note.project.key}
-            </Link>
-          ) : (
-            'Bez projektu'
-          )}
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={selected ? 'true' : undefined}
+      className={cx(
+        'relative block w-full cursor-pointer rounded-md px-3 py-2.5 text-left transition-colors',
+        selected ? 'bg-bluebg' : 'hover:bg-hover',
+      )}
+    >
+      <span className="flex items-baseline gap-2">
+        <span className={cx('min-w-0 flex-1 truncate text-sm font-medium', selected && 'text-blue')}>
+          {n.title}
         </span>
-        <span className="flex-1" />
-        <HistoryButton type="note" objectKey={note.key} />
-        {canWrite ? (
-          <Button variant="subtle" className="h-7" onClick={() => update.mutate({ pinned: !note.pinned })}>
-            {note.pinned ? 'Odepnij' : 'Przypnij'}
-          </Button>
-        ) : null}
-        {canDelete ? (
-          confirm ? (
-            <>
-              <Button
-                variant="danger"
-                className="h-7"
-                busy={del.isPending}
-                onClick={() =>
-                  del.mutate(`/notes/${note.key}`, { onSuccess: () => router.replace('/notes') })
-                }
-              >
-                Przenieś do kosza
-              </Button>
-              <Button variant="subtle" className="h-7" onClick={() => setConfirm(false)}>
-                Anuluj
-              </Button>
-            </>
-          ) : (
-            <Button variant="subtle" className="h-7" onClick={() => setConfirm(true)}>
-              Usuń
-            </Button>
-          )
-        ) : null}
-      </div>
-      {update.error ? <Alert>{update.error.message}</Alert> : null}
-      {note.pendingProposals ? (
-        <Alert tone="amber">
-          Agent zaproponował zmiany w tej notatce ({note.pendingProposals}).{' '}
-          <Link href="/proposals" className="font-medium text-blue hover:underline">
-            Przejrzyj propozycje
-          </Link>
-        </Alert>
-      ) : null}
-      <MdField
-        key={note.key}
-        value={note.body}
-        onSave={(body) => update.mutateAsync({ body })}
-        disabled={!canWrite}
-        startEditing={startEditing}
-        placeholder="Kliknij, aby pisać. Obsługuje markdown."
-        minRows={14}
-      />
-      <SectionLabel>Załączniki ({note.attachments.length})</SectionLabel>
-      <Attachments ownerType="note" ownerKey={note.key} items={note.attachments} />
-      <SectionLabel>Komentarze ({note.comments})</SectionLabel>
-      <Comments target={{ type: 'note', key: note.key }} />
-    </article>
+        <span className="shrink-0 text-[11px] text-sub">{ago(n.updatedAt)}</span>
+      </span>
+      <span className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-sub">
+        {n.excerpt || 'Pusta notatka'}
+      </span>
+      <span className="mt-1.5 flex items-center gap-1.5 text-[11px] text-sub">
+        <span className="rounded bg-soft px-1.5 py-px font-medium">{n.project?.key ?? 'Bez projektu'}</span>
+        <span>{n.key}</span>
+        {n.updatedBy ? <span className="truncate">· {n.updatedBy.name}</span> : null}
+      </span>
+    </button>
+  );
+}
+
+function Section({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
+  return (
+    <section className="mb-3">
+      <h2 className="flex items-center gap-1.5 px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-sub uppercase">
+        {title} <span className="font-normal">{count}</span>
+      </h2>
+      <div className="space-y-0.5">{children}</div>
+    </section>
   );
 }
 
@@ -124,19 +63,24 @@ export function NotesView() {
   const selected = params.get('note');
   const [q, setQ] = useState('');
   const [project, setProject] = useState('');
+  const [sort, setSort] = useState<Sort>('updated');
   const [debounced, setDebounced] = useState('');
   useEffect(() => {
     const h = setTimeout(() => setDebounced(q.trim()), 300);
     return () => clearTimeout(h);
   }, [q]);
+  useEffect(() => {
+    const s = localStorage.getItem('ap:notes-sort');
+    if (s === 'title' || s === 'updated') setSort(s);
+  }, []);
   const projects = useProjects();
   const list = useNotes({ project: project || undefined, q: debounced || undefined });
   const note = useNote(selected);
-  const startEditing = params.get('edit') === '1';
-  // Parametr edit działa raz: po otwarciu notatki znika z adresu (odświeżenie nie otwiera edytora ponownie).
+  const focusTitle = params.get('edit') === '1';
+  // Parametr edit działa raz: po otwarciu notatki znika z adresu (odświeżenie nie zaznacza tytułu ponownie).
   useEffect(() => {
-    if (startEditing && note.data) router.replace(`${pathname}?note=${note.data.key}`, { scroll: false });
-  }, [startEditing, note.data, router, pathname]);
+    if (focusTitle && note.data) router.replace(`${pathname}?note=${note.data.key}`, { scroll: false });
+  }, [focusTitle, note.data, router, pathname]);
   const create = useCreateNote();
   const select = (key: string | null, edit = false) => {
     const p = new URLSearchParams();
@@ -150,39 +94,61 @@ export function NotesView() {
     if (!selected && list.data?.[0] && window.matchMedia('(min-width: 900px)').matches)
       select(list.data[0].key);
   }, [list.data, selected]);
+
+  const { pinned, rest } = useMemo(() => {
+    const items = [...(list.data ?? [])];
+    if (sort === 'title') items.sort((a, b) => a.title.localeCompare(b.title, 'pl'));
+    else items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return { pinned: items.filter((n) => n.pinned), rest: items.filter((n) => !n.pinned) };
+  }, [list.data, sort]);
+  const newNote = () =>
+    create.mutate(
+      { title: 'Nowa notatka', projectKey: project && project !== 'none' ? project : null },
+      { onSuccess: (n) => select(n.key, true) },
+    );
+
   return (
-    <>
-      <PageHeader
-        crumb="Wszystkie notatki"
-        title="Notatki"
-        actions={
-          canWrite ? (
-            <Button
-              variant="primary"
-              busy={create.isPending}
-              onClick={() =>
-                create.mutate(
-                  { title: 'Nowa notatka', projectKey: project && project !== 'none' ? project : null },
-                  { onSuccess: (n) => select(n.key, true) },
-                )
-              }
+    // Układ na całą wysokość obszaru treści (znosi odstępy <main>).
+    <div className="-mx-4 -mt-5 -mb-10 flex h-[calc(100%+3.75rem)] min-h-[520px] md:-mx-6">
+      <aside
+        aria-label="Lista notatek"
+        className={cx(
+          'flex w-full shrink-0 flex-col border-line bg-side min-[900px]:w-[320px] min-[900px]:border-r',
+          selected && 'max-[899px]:hidden',
+        )}
+      >
+        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4">
+          <h1 className="text-[15px] font-semibold">Notatki</h1>
+          <span className="text-xs text-sub">{list.data ? list.data.length : ''}</span>
+          <span className="flex-1" />
+          {canWrite ? (
+            <button
+              type="button"
+              onClick={newNote}
+              disabled={create.isPending}
+              title="Nowa notatka"
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md bg-blue px-2.5 text-[13px] font-medium text-on-accent hover:brightness-110 disabled:opacity-60"
             >
-              + Nowa notatka
-            </Button>
-          ) : null
-        }
-      />
-      {create.error ? <Alert>{create.error.message}</Alert> : null}
-      <div className="grid min-h-[560px] grid-cols-1 rounded-md border border-line min-[900px]:grid-cols-[320px_minmax(0,1fr)]">
-        <div className={cx('border-line min-[900px]:border-r', selected && 'max-[899px]:hidden')}>
-          <div className="flex flex-col gap-2 border-b border-line p-3">
-            <FilterInput
-              placeholder="Szukaj w notatkach"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              className="w-full"
-              aria-label="Szukaj w notatkach"
-            />
+              {create.isPending ? (
+                <Spinner />
+              ) : (
+                <svg viewBox="0 0 16 16" width={14} height={14} aria-hidden>
+                  <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" />
+                </svg>
+              )}
+              Nowa
+            </button>
+          ) : null}
+        </div>
+        <div className="space-y-2 border-b border-line p-3">
+          <FilterInput
+            placeholder="Szukaj w notatkach…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            className="w-full"
+            aria-label="Szukaj w notatkach"
+          />
+          <div className="flex items-center gap-1">
             <Picker
               variant="filter"
               aria-label="Projekt"
@@ -190,71 +156,101 @@ export function NotesView() {
               searchPlaceholder="Szukaj projektu…"
               value={project}
               onChange={setProject}
+              className="min-w-0"
               options={[
                 { value: '', label: 'Wszystkie projekty' },
                 { value: 'none', label: 'Bez projektu' },
                 ...projectOptions(projects.data),
               ]}
             />
+            <span className="flex-1" />
+            <Picker
+              variant="inline"
+              align="end"
+              aria-label="Sortowanie"
+              value={sort}
+              onChange={(v) => {
+                setSort(v as Sort);
+                localStorage.setItem('ap:notes-sort', v);
+              }}
+              options={SORTS}
+              className="!w-auto shrink-0 text-xs text-sub"
+            />
           </div>
+        </div>
+        {create.error ? (
+          <div className="px-3 pt-3">
+            <Alert>{create.error.message}</Alert>
+          </div>
+        ) : null}
+        <div className="min-h-0 flex-1 overflow-auto p-2">
           {list.isPending ? (
-            <p className="flex items-center gap-2 p-4 text-sub">
+            <p className="flex items-center gap-2 p-3 text-sub">
               <Spinner /> Ładowanie…
             </p>
-          ) : !list.data?.length ? (
-            <p className="p-4 text-sub">
-              {debounced || project ? 'Brak notatek dla tych filtrów.' : 'Nie ma jeszcze notatek.'}
-            </p>
+          ) : list.error ? (
+            <Alert>{list.error.message}</Alert>
+          ) : !list.data.length ? (
+            <div className="px-4 py-10 text-center">
+              <p className="font-medium">
+                {debounced || project ? 'Brak wyników' : 'Nie ma jeszcze notatek'}
+              </p>
+              <p className="mt-1 text-[13px] text-sub">
+                {debounced || project
+                  ? 'Zmień wyszukiwanie albo filtr projektu.'
+                  : 'Notatki mogą należeć do projektu albo istnieć samodzielnie.'}
+              </p>
+            </div>
           ) : (
-            <ul className="max-h-[70vh] overflow-auto">
-              {list.data.map((n) => (
-                <li key={n.key}>
-                  <button
-                    type="button"
-                    onClick={() => select(n.key)}
-                    aria-current={n.key === selected ? 'true' : undefined}
-                    className={cx(
-                      'block w-full cursor-pointer border-b border-line px-4 py-2.5 text-left',
-                      n.key === selected ? 'bg-bluebg' : 'hover:bg-soft',
-                    )}
-                  >
-                    <b className="block truncate font-semibold">
-                      {n.pinned ? '📌 ' : ''}
-                      {n.title}
-                    </b>
-                    <span className="block truncate text-[13px] text-sub">
-                      {n.excerpt || 'Pusta notatka'}
-                    </span>
-                    <span className="block text-xs text-sub">
-                      {n.project?.key ?? 'Bez projektu'} · {n.updatedBy?.name ?? '—'} · {ago(n.updatedAt)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <>
+              {pinned.length ? (
+                <Section title="Przypięte" count={pinned.length}>
+                  {pinned.map((n) => (
+                    <NoteItem key={n.key} n={n} selected={n.key === selected} onClick={() => select(n.key)} />
+                  ))}
+                </Section>
+              ) : null}
+              {rest.length ? (
+                <Section title={pinned.length ? 'Pozostałe' : 'Wszystkie'} count={rest.length}>
+                  {rest.map((n) => (
+                    <NoteItem key={n.key} n={n} selected={n.key === selected} onClick={() => select(n.key)} />
+                  ))}
+                </Section>
+              ) : null}
+            </>
           )}
         </div>
-        <div className={cx('min-w-0 p-3', !selected && 'max-[899px]:hidden')}>
-          {selected ? (
-            <Button variant="subtle" className="mb-2 min-[900px]:hidden" onClick={() => select(null)}>
-              ← Lista notatek
-            </Button>
-          ) : null}
-          {!selected ? (
-            <EmptyState title="Wybierz notatkę">
-              Notatki mogą należeć do projektu albo istnieć samodzielnie.
-            </EmptyState>
-          ) : note.isPending ? (
-            <p className="flex items-center gap-2 p-4 text-sub">
-              <Spinner /> Ładowanie notatki…
-            </p>
-          ) : note.error ? (
+      </aside>
+
+      <section
+        aria-label="Notatka"
+        className={cx('min-w-0 flex-1 overflow-auto bg-bg', !selected && 'max-[899px]:hidden')}
+      >
+        {!selected ? (
+          <div className="grid h-full place-items-center p-8 text-center">
+            <div>
+              <p className="font-medium">Wybierz notatkę</p>
+              <p className="mt-1 text-[13px] text-sub">albo utwórz nową przyciskiem „Nowa”.</p>
+            </div>
+          </div>
+        ) : note.isPending ? (
+          <p className="flex items-center gap-2 p-6 text-sub">
+            <Spinner /> Ładowanie notatki…
+          </p>
+        ) : note.error ? (
+          <div className="p-6">
             <Alert>{note.error.message}</Alert>
-          ) : (
-            <NoteEditor note={note.data} startEditing={startEditing} />
-          )}
-        </div>
-      </div>
-    </>
+          </div>
+        ) : (
+          <NoteDocument
+            key={note.data.key}
+            note={note.data}
+            focusTitle={focusTitle}
+            onBack={() => select(null)}
+            onOpen={(k) => select(k, true)}
+          />
+        )}
+      </section>
+    </div>
   );
 }

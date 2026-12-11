@@ -136,6 +136,8 @@ export const updateNoteSchema = z
     title: title(200).optional(),
     body: md(200_000).optional(),
     pinned: z.boolean().optional(),
+    /** Przeniesienie do projektu (null: notatka bez projektu). Klucz notatki się nie zmienia. */
+    projectKey: projectKeySchema.nullable().optional(),
   })
   .refine(nonEmpty, { error: 'Brak zmian do zapisania' });
 export const noteListQuerySchema = z.object({

@@ -192,7 +192,36 @@ describe('notatki', () => {
       'Kontakt: e-mail hosting domena ok krok',
     );
     expect((await api(viewer).get('/notes?q=stycznia')).body[0].key).toBe('N-1');
+    await api(member)
+      .patch('/notes/N-2', { body: '| Kraj | Stolica |\n| --- | :---: |\n| PL | Warszawa |' })
+      .expect(200);
+    expect((await api(viewer).get('/notes?project=none')).body[0].excerpt).toBe('Kraj Stolica PL Warszawa');
     await api(viewer).patch('/notes/N-1', { title: 'X' }).expect(403);
+  });
+});
+
+describe('przenoszenie notatek', () => {
+  it('przenosi między projektami i poza projekt, z kontrolą uprawnień', async () => {
+    await api(member).post('/projects', { key: 'WEB', name: 'Strona' }).expect(201);
+    await api(member).post('/projects', { key: 'OPS', name: 'Infra' }).expect(201);
+    await api(member).post('/notes', { title: 'Plan', projectKey: 'WEB' }).expect(201);
+    const moved = await api(member).patch('/notes/N-1', { projectKey: 'ops' }).expect(200);
+    expect(moved.body).toMatchObject({ key: 'N-1', project: { key: 'OPS' } });
+    expect((await api(viewer).get('/notes?project=OPS')).body.map((n: { key: string }) => n.key)).toEqual([
+      'N-1',
+    ]);
+    expect((await api(viewer).get('/notes?project=WEB')).body).toHaveLength(0);
+    const evs = await t.db.select().from(events);
+    expect(evs.find((e) => e.type === 'note.updated')?.data).toMatchObject({ projectKey: ['WEB', 'OPS'] });
+    // Ten sam projekt: bez zmian i bez zdarzenia o przeniesieniu.
+    await api(member).patch('/notes/N-1', { projectKey: 'OPS', title: 'Plan 2' }).expect(200);
+    const last = (await t.db.select().from(events)).filter((e) => e.type === 'note.updated').at(-1);
+    expect(last?.data).not.toHaveProperty('projectKey');
+    expect((await api(member).patch('/notes/N-1', { projectKey: null }).expect(200)).body.project).toBeNull();
+    await api(viewer).patch('/notes/N-1', { projectKey: 'WEB' }).expect(403);
+    await api(member).patch('/notes/N-1', { projectKey: 'NOPE' }).expect(404);
+    await api(admin).patch('/projects/WEB', { status: 'archived' }).expect(200);
+    await api(member).patch('/notes/N-1', { projectKey: 'WEB' }).expect(409);
   });
 });
 

@@ -4,7 +4,7 @@ import { type MeDto, ROLE_LABELS } from '@ap/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, Suspense, useContext, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { useProposalCount } from '@/lib/collab';
 import { useLiveUpdates } from '@/lib/live';
@@ -13,6 +13,7 @@ import { AccountSecurityModal } from './account-security';
 import { CommandProvider, usePalette } from './command-palette';
 import { CreateMenu } from './create-menu';
 import { Icons } from './icons';
+import { LiveNotifications } from './live-notifications';
 import { LogoMark } from './logo';
 import { NotificationBell } from './notifications';
 import { TaskUiProvider } from './task-ui';
@@ -34,25 +35,49 @@ const ADMIN: NavItem[] = [
   { href: '/admin/agents', label: 'Agenci i klucze API', icon: Icons.bot },
 ];
 
+/** Panel zwinięty do ikon (tylko od md; na telefonie panel i tak jest wysuwany). */
+const NavCollapsed = createContext(false);
+
 function NavLink({ item, active, badge }: { item: NavItem; active: boolean; badge?: number }) {
+  const collapsed = useContext(NavCollapsed);
   return (
     <Link
       href={item.href}
       aria-current={active ? 'page' : undefined}
+      title={collapsed ? item.label : undefined}
       className={cx(
-        'flex h-[34px] items-center gap-2.5 rounded-[3px] px-2 font-medium',
-        active ? 'bg-bluebg text-blue shadow-[inset_3px_0_0_var(--blue)]' : 'text-ink hover:bg-hover',
+        'relative flex h-[34px] items-center gap-2.5 rounded-[3px] px-2 font-medium',
+        collapsed && 'md:justify-center md:px-0',
+        active ? 'bg-bluebg text-blue' : 'text-ink hover:bg-hover',
       )}
     >
       {item.icon}
-      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      <span className={cx('min-w-0 flex-1 truncate', collapsed && 'md:sr-only')}>{item.label}</span>
       {badge ? (
-        <span className="rounded-full bg-agent px-1.5 text-[11px] leading-[18px] font-bold text-on-accent">
+        <span
+          className={cx(
+            'rounded-full bg-agent px-1.5 text-[11px] leading-[18px] font-bold text-on-accent',
+            collapsed && 'md:absolute md:top-0.5 md:right-0.5 md:px-1 md:text-[10px] md:leading-[14px]',
+          )}
+        >
           {badge}
           <span className="sr-only"> oczekujących</span>
         </span>
       ) : null}
     </Link>
+  );
+}
+
+/** Nagłówek grupy w panelu; po zwinięciu zostaje tylko kreska oddzielająca. */
+function NavHeading({ children }: { children: ReactNode }) {
+  const collapsed = useContext(NavCollapsed);
+  return collapsed ? (
+    <>
+      <hr aria-hidden className="mx-2 mt-3 mb-2 hidden border-line md:block" />
+      <h2 className="mx-2 mt-4 mb-1 text-[11px] font-semibold text-sub md:sr-only">{children}</h2>
+    </>
+  ) : (
+    <h2 className="mx-2 mt-4 mb-1 text-[11px] font-semibold text-sub">{children}</h2>
   );
 }
 
@@ -62,7 +87,7 @@ function SidebarProjects({ isActive }: { isActive: (h: string) => boolean }) {
   if (!active.length) return null;
   return (
     <>
-      <h2 className="mx-2 mt-4 mb-1 text-[11px] font-semibold text-sub">Projekty</h2>
+      <NavHeading>Projekty</NavHeading>
       {active.map((p) => (
         <NavLink
           key={p.key}
@@ -218,6 +243,13 @@ export function Shell({ me, children }: { me: MeDto; children: ReactNode }) {
     () => new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: 1 } } }),
   );
   const [sideOpen, setSideOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => setCollapsed(localStorage.getItem('ap:nav-collapsed') === '1'), []);
+  const toggleCollapsed = () =>
+    setCollapsed((c) => {
+      localStorage.setItem('ap:nav-collapsed', c ? '0' : '1');
+      return !c;
+    });
   const pathname = usePathname();
   // biome-ignore lint/correctness/useExhaustiveDependencies: zamknięcie menu po zmianie strony
   useEffect(() => setSideOpen(false), [pathname]);
@@ -234,7 +266,12 @@ export function Shell({ me, children }: { me: MeDto; children: ReactNode }) {
               >
                 Przejdź do treści
               </a>
-              <div className="grid h-full grid-rows-[48px_minmax(0,1fr)] md:grid-cols-[232px_minmax(0,1fr)]">
+              <div
+                className={cx(
+                  'grid h-full grid-rows-[48px_minmax(0,1fr)]',
+                  collapsed ? 'md:grid-cols-[56px_minmax(0,1fr)]' : 'md:grid-cols-[232px_minmax(0,1fr)]',
+                )}
+              >
                 <header className="col-span-full flex items-center gap-2.5 border-b border-line px-3">
                   <button
                     type="button"
@@ -245,9 +282,15 @@ export function Shell({ me, children }: { me: MeDto; children: ReactNode }) {
                   >
                     {Icons.menu}
                   </button>
-                  <Link href="/" className="flex items-center gap-2 font-bold md:w-[208px]">
+                  <Link
+                    href="/"
+                    className={cx(
+                      'flex items-center gap-2 font-bold',
+                      collapsed ? 'md:w-[34px]' : 'md:w-[208px]',
+                    )}
+                  >
                     <LogoMark size={24} className="shrink-0" />
-                    Agents Project
+                    <span className={cx(collapsed && 'md:sr-only')}>Agents Project</span>
                   </Link>
                   <span className="flex-1" />
                   <SearchButton />
@@ -258,27 +301,63 @@ export function Shell({ me, children }: { me: MeDto; children: ReactNode }) {
                 </header>
                 <aside
                   className={cx(
-                    'overflow-y-auto border-r border-line bg-side px-2 py-3',
+                    'flex flex-col overflow-y-auto border-r border-line bg-side px-2 py-3',
                     'max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:w-64 max-md:transition-transform',
                     sideOpen ? 'max-md:translate-x-0 max-md:shadow-xl' : 'max-md:-translate-x-full',
                   )}
                 >
-                  <nav aria-label="Główna nawigacja">
-                    {MAIN.map((i) => (
-                      <NavLink key={i.href} item={i} active={isActive(i.href)} />
-                    ))}
-                    {me.role !== 'viewer' ? <ProposalsLink active={isActive(PROPOSALS.href)} /> : null}
-                    <NavLink item={TRASH} active={isActive(TRASH.href)} />
-                    <SidebarProjects isActive={isActive} />
-                    {me.role === 'admin' ? (
-                      <>
-                        <h2 className="mx-2 mt-4 mb-1 text-[11px] font-semibold text-sub">Administracja</h2>
-                        {ADMIN.map((i) => (
-                          <NavLink key={i.href} item={i} active={isActive(i.href)} />
-                        ))}
-                      </>
-                    ) : null}
-                  </nav>
+                  <NavCollapsed.Provider value={collapsed}>
+                    <nav aria-label="Główna nawigacja" className="flex-1">
+                      {MAIN.map((i) => (
+                        <NavLink key={i.href} item={i} active={isActive(i.href)} />
+                      ))}
+                      {me.role !== 'viewer' ? <ProposalsLink active={isActive(PROPOSALS.href)} /> : null}
+                      <NavLink item={TRASH} active={isActive(TRASH.href)} />
+                      <SidebarProjects isActive={isActive} />
+                      {me.role === 'admin' ? (
+                        <>
+                          <NavHeading>Administracja</NavHeading>
+                          {ADMIN.map((i) => (
+                            <NavLink key={i.href} item={i} active={isActive(i.href)} />
+                          ))}
+                        </>
+                      ) : null}
+                    </nav>
+                  </NavCollapsed.Provider>
+                  <button
+                    type="button"
+                    onClick={toggleCollapsed}
+                    aria-label={collapsed ? 'Rozwiń panel boczny' : 'Zwiń panel boczny'}
+                    aria-expanded={!collapsed}
+                    title={collapsed ? 'Rozwiń panel' : 'Zwiń panel'}
+                    className={cx(
+                      'mt-3 hidden h-[34px] shrink-0 cursor-pointer items-center gap-2.5 rounded-[3px] px-2 text-[13px] text-sub hover:bg-hover hover:text-ink md:flex',
+                      collapsed && 'justify-center px-0',
+                    )}
+                  >
+                    <svg viewBox="0 0 16 16" width={16} height={16} aria-hidden className="shrink-0">
+                      <rect
+                        x="1.75"
+                        y="2.75"
+                        width="12.5"
+                        height="10.5"
+                        rx="1.75"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={1.4}
+                      />
+                      <path d="M6 2.75v10.5" stroke="currentColor" strokeWidth={1.4} />
+                      <path
+                        d={collapsed ? 'm9 6 2 2-2 2' : 'm11 6-2 2 2 2'}
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={1.4}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    {collapsed ? null : <span>Zwiń panel</span>}
+                  </button>
                 </aside>
                 {sideOpen ? (
                   <button
@@ -288,6 +367,7 @@ export function Shell({ me, children }: { me: MeDto; children: ReactNode }) {
                     onClick={() => setSideOpen(false)}
                   />
                 ) : null}
+                <LiveNotifications />
                 <main id="main" tabIndex={-1} className="overflow-auto px-4 pt-5 pb-10 outline-none md:px-6">
                   {children}
                 </main>

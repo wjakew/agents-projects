@@ -385,6 +385,23 @@ describe('cofanie zmian agenta', () => {
     expect(last.actor.name).toBe('Piotr Kowal');
   });
 
+  it('cofa przeniesienie notatki; agent z zakresem projektów nie wynosi notatek poza nie', async () => {
+    await project('WEB');
+    await project('OPS');
+    const n = (await as(admin).post('/notes', { title: 'Plan', projectKey: 'WEB' }).expect(201)).body;
+    const hermes = await agent();
+    await as(hermes.secret).patch(`/notes/${n.key}`, { projectKey: 'OPS' }).expect(200);
+    const [ev] = (await as(admin).get('/events?types=note.updated').expect(200)).body.items;
+    await as(member).post(`/events/${ev.seq}/revert`).expect(200);
+    expect((await as(member).get(`/notes/${n.key}`).expect(200)).body.project.key).toBe('WEB');
+    const scoped = await agent({
+      name: 'Iris',
+      scope: { mode: 'projects', projectKeys: ['WEB'], standalone: false },
+    });
+    await as(scoped.secret).patch(`/notes/${n.key}`, { projectKey: null }).expect(403);
+    await as(scoped.secret).patch(`/notes/${n.key}`, { projectKey: 'OPS' }).expect(404);
+  });
+
   it('utworzone przez agenta trafia do kosza, komentarz znika; zmian ludzi nie cofa się tak', async () => {
     const hermes = await agent();
     const tk = (await as(hermes.secret).post('/tasks', { title: 'Od agenta' }).expect(201)).body;
