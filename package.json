@@ -6,7 +6,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "turbo run dev",
+    "dev": "docker compose up -d --wait && pnpm db:build && pnpm db:migrate && turbo run dev",
+    "dev:reset": "bash scripts/dev-reset.sh",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
@@ -15,8 +16,8 @@
     "db:up": "docker compose up -d",
     "db:generate": "pnpm --filter @ap/db generate",
     "db:migrate": "pnpm --filter @ap/db migrate",
+    "db:build": "pnpm --filter @ap/shared --filter @ap/db build",
     "admin:create": "pnpm --filter @ap/api admin:create",
-    "admin:create:dev": "pnpm --filter @ap/api admin:create:dev",
     "seed:dev": "node --env-file=.env scripts/seed-dev.mjs"
   },
   "devDependencies": {

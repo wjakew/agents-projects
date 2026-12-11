@@ -12,6 +12,18 @@
       "runtimeExecutable": "corepack",
       "runtimeArgs": ["pnpm", "--filter", "@ap/web", "dev"],
       "port": 3000
+    },
+    {
+      "name": "api-prod",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["NODE_ENV=production", "corepack", "pnpm", "--filter", "@ap/api", "start"],
+      "port": 4000
+    },
+    {
+      "name": "web-prod",
+      "runtimeExecutable": "corepack",
+      "runtimeArgs": ["pnpm", "--filter", "@ap/web", "start"],
+      "port": 3000
     }
   ]
 }

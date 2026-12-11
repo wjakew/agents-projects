@@ -8,8 +8,7 @@
     "start": "node --env-file-if-exists=../../.env dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "admin:create": "node --env-file-if-exists=../../.env dist/cli/create-admin.js",
-    "admin:create:dev": "node --env-file=../../.env -e \"process.env.ADMIN_PASSWORD=process.env.DEV_ADMIN_PASSWORD;process.argv.push('--email',process.env.DEV_ADMIN_EMAIL,'--name','Admin Dev');require('./dist/cli/create-admin.js')\""
+    "admin:create": "node --env-file-if-exists=../../.env dist/cli/create-admin.js"
   },
   "dependencies": {
     "@ap/db": "workspace:*",

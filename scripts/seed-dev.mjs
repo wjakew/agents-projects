@@ -6,16 +6,19 @@
  * Użycie: pnpm seed:dev
  */
 import { createHmac } from 'node:crypto';
+
 const base = process.env.SEED_API_URL ?? 'http://localhost:4000/api/v1';
 const email = process.env.DEV_ADMIN_EMAIL;
 const password = process.env.DEV_ADMIN_PASSWORD;
-if (!email || !password) throw new Error('Ustaw DEV_ADMIN_EMAIL i DEV_ADMIN_PASSWORD w .env');
+if (!email || !password)
+  throw new Error('Ustaw DEV_ADMIN_EMAIL i DEV_ADMIN_PASSWORD w .env (konto z kreatora /welcome)');
 
 /** Kod TOTP (RFC 6238, SHA1, 30 s, 6 cyfr) z sekretu base32. */
 function totp(secret) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
   let bits = '';
-  for (const ch of secret.replace(/[\s=]/g, '').toUpperCase()) bits += alphabet.indexOf(ch).toString(2).padStart(5, '0');
+  for (const ch of secret.replace(/[\s=]/g, '').toUpperCase())
+    bits += alphabet.indexOf(ch).toString(2).padStart(5, '0');
   const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((b) => Number.parseInt(b, 2)));
   const counter = Buffer.alloc(8);
   counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
@@ -47,10 +50,13 @@ const login = await call('POST', '/auth/login', { email, password });
 if (login.status === 'totp_required') {
   const secret = process.env.DEV_ADMIN_TOTP_SECRET;
   const code = process.env.TOTP_CODE ?? (secret ? totp(secret) : null);
-  if (!code) throw new Error('Konto ma TOTP: ustaw DEV_ADMIN_TOTP_SECRET w .env albo uruchom z TOTP_CODE=123456');
+  if (!code)
+    throw new Error('Konto ma TOTP: ustaw DEV_ADMIN_TOTP_SECRET w .env albo uruchom z TOTP_CODE=123456');
   await call('POST', '/auth/login/totp', { code });
 } else if ((await call('GET', '/auth/me')).setup) {
-  throw new Error('Konto wymaga konfiguracji: zaloguj się w przeglądarce, ustaw hasło i weryfikację dwuetapową');
+  throw new Error(
+    'Konto wymaga konfiguracji: zaloguj się w przeglądarce, ustaw hasło i weryfikację dwuetapową',
+  );
 }
 const existing = await call('GET', '/projects?status=all');
 if (existing.some((p) => p.key === 'WEB')) {

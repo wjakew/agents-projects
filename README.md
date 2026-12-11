@@ -34,12 +34,10 @@ pnpm install
 cp .env.example .env
 ```
 
-```bash
-pnpm db:up
-```
+Uruchomienie (`pnpm dev` sam podnosi kontenery z `docker-compose.yml`, buduje `@ap/shared` i `@ap/db` i wykonuje migracje; web na http://localhost:3000, API na :4000, poczta w Mailpit na http://localhost:8025, pliki w SeaweedFS S3 na :8333):
 
 ```bash
-pnpm build && pnpm db:migrate
+pnpm dev
 ```
 
 Pierwszy administrator: przy pierwszym uruchomieniu (pusta baza) aplikacja pokazuje kreator pod `/welcome`: imię, e-mail i hasło administratora, potem weryfikacja dwuetapowa. Na serwerze publicznym ustaw `SETUP_TOKEN`, wtedy kreator wymaga jego podania. Kreator zamyka się na zawsze po utworzeniu pierwszego konta.
@@ -50,31 +48,26 @@ Albo z wiersza poleceń (hasło z `ADMIN_PASSWORD` albo wygenerowane i wypisane 
 pnpm admin:create --email anna@firma.pl --name "Anna Nowak"
 ```
 
-Albo konto deweloperskie z `.env` (`DEV_ADMIN_EMAIL` / `DEV_ADMIN_PASSWORD`):
-
-```bash
-pnpm admin:create:dev
-```
-
-Uruchomienie (web na http://localhost:3000, API na :4000, poczta w Mailpit na http://localhost:8025, pliki w SeaweedFS S3 na :8333):
-
-```bash
-pnpm dev
-```
-
 Przy pierwszym logowaniu każde konto (także administratora) włącza weryfikację dwuetapową: zeskanuj kod QR w aplikacji uwierzytelniającej i zapisz kody zapasowe.
 
-Przykładowe projekty, zadania i notatki (przy działającym API, konto z `pnpm admin:create:dev` po konfiguracji TOTP; klucz z kodu QR wpisz jako `DEV_ADMIN_TOTP_SECRET` w `.env` albo uruchom z `TOTP_CODE=123456`):
+Przykładowe projekty, zadania i notatki (przy działającym API): wpisz w `.env` e-mail i hasło konta z kreatora jako `DEV_ADMIN_EMAIL` / `DEV_ADMIN_PASSWORD`, a klucz TOTP jako `DEV_ADMIN_TOTP_SECRET` (albo uruchom z `TOTP_CODE=123456`):
 
 ```bash
 pnpm seed:dev
+```
+
+Powrót do stanu świeżej instalacji (usuwa bazę, pliki, kolejki i pocztę; zatrzymaj wcześniej `pnpm dev`):
+
+```bash
+pnpm dev:reset
 ```
 
 ## Polecenia
 
 | Polecenie                   | Co robi                                                                                     |
 | --------------------------- | ------------------------------------------------------------------------------------------- |
-| `pnpm dev`                  | API i web w trybie watch                                                                    |
+| `pnpm dev`                  | Kontenery, migracje, potem API i web w trybie watch                                         |
+| `pnpm dev:reset`            | Usuwa wszystkie lokalne dane i wolumeny, stawia usługi od nowa i migruje (bez kont)         |
 | `pnpm build`                | Build wszystkich pakietów (Turborepo)                                                       |
 | `pnpm typecheck`            | TypeScript bez emisji                                                                       |
 | `pnpm test`                 | Vitest: testy schematów i e2e API na prawdziwym Postgresie (Testcontainers, wymaga Dockera) |
