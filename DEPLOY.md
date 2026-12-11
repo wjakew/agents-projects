@@ -28,7 +28,7 @@ Kompletny przewodnik po instalacji Agents Project na własnym serwerze: od puste
 - [Skalowanie i wydajność](#skalowanie-i-wydajność)
 - [Utwardzenie: lista kontrolna](#utwardzenie-lista-kontrolna)
 - [Rozwiązywanie problemów](#rozwiązywanie-problemów)
-- [Dodatek: obrazy Docker i CI](#dodatek-obrazy-docker-i-ci)
+- [Dodatek: obrazy Docker](#dodatek-obrazy-docker)
 
 ---
 
@@ -452,7 +452,7 @@ Szczegóły mechanizmów bezpieczeństwa i wyniki przeglądu OWASP ASVS L2: [doc
 | E-maile nie dochodzą                                    | `dc logs api                                                                                                                                                                         | grep -i mail`, poprawność `SMTP_URL`, rekordy SPF/DKIM |
 | Brak miejsca na dysku                                   | `docker system df`, `docker image prune -a`, `docker builder prune`. Nigdy nie usuwaj wolumenów `pgdata`, `uploads`, `redisdata`                                                     |
 
-## Dodatek: obrazy Docker i CI
+## Dodatek: obrazy Docker
 
 Obrazy budują się z katalogu głównego repozytorium (monorepo pnpm + Turborepo):
 
@@ -464,6 +464,6 @@ docker build -f apps/web/Dockerfile --build-arg API_INTERNAL_URL=http://api:4000
 - Wieloetapowe buildy na `node:22-alpine`, uruchamiane jako użytkownik `node` (nie root).
 - `api` zawiera tylko zależności produkcyjne (`pnpm deploy --prod`) i `HEALTHCHECK` na `/api/v1/health`; ten sam obraz uruchamia `worker` (`node dist/worker.js`) i migracje.
 - `web` to tryb `standalone` Next.js. **`API_INTERNAL_URL` jest wpisywany w obraz podczas budowania** (rewrites), więc zmiana adresu API wymaga przebudowy.
-- Aby budować obrazy w CI i wdrażać gotowe z rejestru, zastąp w `docker-compose.prod.yml` sekcje `build:` polami `image:` (np. `ghcr.io/<org>/agents-project-api:1.0.0`) i wykonuj `dc pull && dc up -d`.
+- Obrazy budują się na serwerze podczas `dc up -d --build`. Aby wdrażać gotowe obrazy z rejestru, zbuduj je i wypchnij ręcznie, zastąp w `docker-compose.prod.yml` sekcje `build:` polami `image:` (np. `ghcr.io/<org>/agents-project-api:1.0.0`) i wykonuj `dc pull && dc up -d`.
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) dla każdego pull requesta i pushu do `main` uruchamia `pnpm lint`, `pnpm build`, `pnpm typecheck` i `pnpm test` (testy API na prawdziwym Postgresie przez Testcontainers).
+Repozytorium nie ma CI/CD ([ADR-021](docs/architektura.html)). Przed wydaniem uruchom lokalnie `pnpm lint`, `pnpm build`, `pnpm typecheck` i `pnpm test` (testy API na prawdziwym Postgresie przez Testcontainers, wymagają Dockera).

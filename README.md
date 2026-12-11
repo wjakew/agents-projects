@@ -299,7 +299,7 @@ Caddyfile                           TLS i routing
 ## Jakość i testy
 
 - **Testy e2e API** na prawdziwym PostgreSQL przez Testcontainers, w tym testy regresji bezpieczeństwa (`apps/api/test/security.test.ts`) i scenariusze prawdziwego klienta MCP (`apps/api/test/mcp.test.ts`).
-- **CI** (GitHub Actions) dla każdego PR: lint, build, typecheck i testy.
+- **Kontrole przed commitem** uruchamiane lokalnie: `pnpm lint`, `pnpm build`, `pnpm typecheck`, `pnpm test` (repozytorium nie ma CI, [ADR-021](docs/architektura.html)).
 - **Wydajność:** 25 równoległych agentów, p95 **45,6 ms** przy progu 200 ms, 0 błędów ([raport](docs/testy-obciazeniowe.md)).
 - **Dostępność:** audyt axe-core wszystkich widoków w obu motywach, 0 naruszeń WCAG 2.1 A/AA; pełna obsługa z klawiatury.
 - **Odtwarzanie:** baza 1,4 GB z 2 mln zdarzeń odtwarza się z kopii w 21 s.
