@@ -158,7 +158,7 @@ export class RevertService {
 
     // Komentarz agenta: usunięcie.
     if (ev.type === 'comment.created' && typeof ev.data.commentId === 'string') {
-      assertCan(user, type === 'task' ? 'tasks' : 'notes', 'update');
+      assertCan(user, type === 'task' ? 'tasks' : type === 'note' ? 'notes' : 'diagrams', 'update');
       if (!(await this.supervises(user, ev)))
         throw new ForbiddenException(
           'Komentarz agenta usuwa właściciel agenta, lider projektu albo administrator',

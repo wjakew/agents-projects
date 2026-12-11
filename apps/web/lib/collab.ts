@@ -15,8 +15,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import { invalidateWork } from './queries';
 
-export type CommentTarget = { type: 'task' | 'note'; key: string };
-const targetPath = (t: CommentTarget) => `/${t.type === 'task' ? 'tasks' : 'notes'}/${t.key}`;
+export type CommentTarget = { type: 'task' | 'note' | 'diagram'; key: string };
+const PLURAL = { task: 'tasks', note: 'notes', diagram: 'diagrams' } as const;
+const targetPath = (t: CommentTarget) => `/${PLURAL[t.type]}/${t.key}`;
 
 // ---------- Komentarze ----------
 
@@ -31,7 +32,7 @@ export function useCommentMutations(t: CommentTarget) {
   const done = () => {
     qc.invalidateQueries({ queryKey: ['comments', t.type, t.key] });
     qc.invalidateQueries({ queryKey: [t.type] });
-    qc.invalidateQueries({ queryKey: [t.type === 'task' ? 'tasks' : 'notes'] });
+    qc.invalidateQueries({ queryKey: [PLURAL[t.type]] });
   };
   return {
     create: useMutation({
@@ -108,7 +109,7 @@ export function useSavedFilterMutations() {
 // ---------- Historia wersji ----------
 
 const revPath = (type: RevisionObject, key: string) =>
-  `/${type === 'task' ? 'tasks' : type === 'note' ? 'notes' : 'projects'}/${key}/revisions`;
+  `/${type === 'task' ? 'tasks' : type === 'note' ? 'notes' : type === 'diagram' ? 'diagrams' : 'projects'}/${key}/revisions`;
 
 export const useRevisions = (type: RevisionObject, key: string, enabled: boolean) =>
   useQuery({

@@ -47,7 +47,13 @@ const parentT = alias(tasks, 'parent_task');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Dodatkowe dane zdarzenia: kto zaakceptował propozycję, którą zmianę cofnięto. */
-export type ChangeMeta = { approvedBy?: string; changeRequestId?: string; revertOf?: number };
+export type ChangeMeta = {
+  approvedBy?: string;
+  changeRequestId?: string;
+  revertOf?: number;
+  /** Przywrócenie wersji z historii (id wersji). */
+  restoredFrom?: number;
+};
 
 @Injectable()
 export class TasksService {

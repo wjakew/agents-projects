@@ -282,6 +282,17 @@ const schemas: Record<string, Json> = {
     edges: { type: 'integer' },
     warnings: arr(str()),
   }),
+  DiagramProposalPreview: obj({
+    svg: str('SVG stanu po zmianie; obrysy: zielony dodane, bursztynowy zmienione, czerwony usunięte'),
+    changes: obj({
+      nodes: obj({ added: arr(str()), changed: arr(str()), removed: arr(str()) }),
+      edges: obj({ added: arr(str()), changed: arr(str()), removed: arr(str()) }),
+    }),
+    summary: str('Np. „dodano 2 węzły, zmieniono 1 połączenie”'),
+    baseVersion: nullable({ type: 'integer' }),
+    currentVersion: nullable({ type: 'integer' }),
+    error: nullable(str('Propozycji nie da się zastosować na bieżącej wersji')),
+  }),
   Proposed: obj({
     proposed: { type: 'boolean', const: true },
     changeRequest: ref('ChangeRequest'),
@@ -882,6 +893,21 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
           responses: { ...ok(ref('Comment'), 'Dodano', '201'), ...errors },
         }),
       },
+      '/diagrams/{key}/comments': {
+        parameters: [keyParam('key', 'D-3')],
+        get: op('Komentarze pod diagramem', {
+          tags: ['Komentarze'],
+          description: scope('diagrams.read'),
+          responses: { ...ok(arr(ref('Comment'))), ...errors },
+        }),
+        post: op('Dodaj komentarz pod diagramem', {
+          tags: ['Komentarze'],
+          description: scope('diagrams.update'),
+          parameters: [idem],
+          requestBody: body('CreateComment'),
+          responses: { ...ok(ref('Comment'), 'Dodano', '201'), ...errors },
+        }),
+      },
       '/comments/{id}': {
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
         patch: op('Edytuj własny komentarz', {
@@ -985,6 +1011,20 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
         get: op('Propozycja', {
           tags: ['Propozycje'],
           responses: { ...ok(ref('ChangeRequest')), ...errors },
+        }),
+      },
+      '/proposals/{id}/preview': {
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        get: op('Podgląd propozycji zmiany diagramu', {
+          tags: ['Propozycje'],
+          description: `${scope('diagrams.read')}. Zmiana zastosowana na bieżącej wersji, bez zapisu.`,
+          parameters: [
+            q('theme', 'Kolory SVG: light (domyślnie) albo dark', {
+              type: 'string',
+              enum: ['light', 'dark'],
+            }),
+          ],
+          responses: { ...ok(ref('DiagramProposalPreview')), ...errors },
         }),
       },
       '/principals': {

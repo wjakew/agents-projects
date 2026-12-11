@@ -529,7 +529,7 @@ export const taskLabels = pgTable(
   (t) => [primaryKey({ columns: [t.taskId, t.labelId] }), index('task_labels_label_idx').on(t.labelId)],
 );
 
-export const commentTarget = pgEnum('comment_target', ['task', 'note']);
+export const commentTarget = pgEnum('comment_target', ['task', 'note', 'diagram']);
 
 /** Komentarz pod zadaniem albo notatką; autorem może być człowiek albo agent. */
 export const comments = pgTable(

@@ -24,7 +24,28 @@ export type EditorApi = {
   commitLabel: (id: string, label: string) => void;
   openLink: (key: string) => void;
   onResizeStart: () => void;
-  highlight: ReadonlySet<string>;
+  /** Obrysy: zmiana agenta na żywo albo podgląd różnic z historii. */
+  marks: FlowMarks;
+};
+
+/** agent: zmiana agenta na żywo; add / chg / del: podgląd różnic (dodane, zmienione, usunięte). */
+export type FlowMark = 'agent' | 'add' | 'chg' | 'del';
+export type FlowMarks = {
+  nodes: Readonly<Record<string, FlowMark>>;
+  edges: Readonly<Record<string, FlowMark>>;
+};
+export const NO_MARKS: FlowMarks = { nodes: {}, edges: {} };
+const MARK_CLS: Record<FlowMark, string> = {
+  agent: 'outline-2 outline-offset-4 outline-agent',
+  add: 'outline-2 outline-offset-4 outline-green',
+  chg: 'outline-2 outline-offset-4 outline-amber',
+  del: 'opacity-50 outline-2 outline-offset-4 outline-dashed outline-red',
+};
+export const MARK_COLOR: Record<FlowMark, string> = {
+  agent: 'var(--agent)',
+  add: 'var(--green)',
+  chg: 'var(--amber)',
+  del: 'var(--red)',
 };
 export const EditorCtx = createContext<EditorApi | null>(null);
 const useEditor = () => useContext(EditorCtx)!;
@@ -153,7 +174,7 @@ function ShapeNodeView({ id, data, selected, width, height }: NodeProps<ShapeFlo
   const n = data.node;
   const w = width ?? 120;
   const h = height ?? 56;
-  const lit = ed.highlight.has(id);
+  const mark = ed.marks.nodes[id];
   const resizer = !ed.readOnly ? (
     <NodeResizer
       isVisible={selected}
@@ -177,7 +198,7 @@ function ShapeNodeView({ id, data, selected, width, height }: NodeProps<ShapeFlo
         className={cx(
           'relative h-full w-full rounded-md border-[1.5px] border-dashed text-left',
           selected ? 'border-blue bg-blue/5' : 'border-sub/60 bg-ink/[0.025]',
-          lit && 'ring-2 ring-agent',
+          mark && MARK_CLS[mark],
         )}
       >
         {resizer}
@@ -198,7 +219,7 @@ function ShapeNodeView({ id, data, selected, width, height }: NodeProps<ShapeFlo
         className={cx(
           'relative flex h-full w-full flex-col overflow-hidden rounded border bg-bg text-left shadow-[0_1px_2px_rgba(9,30,66,.12)]',
           selected ? 'border-blue ring-1 ring-blue' : 'border-line',
-          lit && 'ring-2 ring-agent',
+          mark && MARK_CLS[mark],
         )}
       >
         {resizer}
@@ -233,12 +254,7 @@ function ShapeNodeView({ id, data, selected, width, height }: NodeProps<ShapeFlo
   const color = colorOf(n);
   const inset = n.shape === 'diamond' ? 'px-[18%]' : n.shape === 'ellipse' ? 'px-[12%]' : 'px-2';
   return (
-    <div
-      className={cx(
-        'relative h-full w-full',
-        lit && 'rounded ring-2 ring-agent ring-offset-2 ring-offset-bg',
-      )}
-    >
+    <div className={cx('relative h-full w-full', mark && cx('rounded', MARK_CLS[mark]))}>
       {resizer}
       <svg className="absolute inset-0 overflow-visible" width={w} height={h} aria-hidden>
         <ShapeBg shape={n.shape} w={w} h={h} color={color} selected={selected} />
@@ -293,9 +309,9 @@ function DiagramEdgeView({
     offset: 18,
   });
   const e = data?.edge;
-  const lit = ed.highlight.has(id);
-  const dash = e?.style === 'dashed' ? '6 4' : undefined;
-  const color = lit ? 'var(--agent)' : selected ? 'var(--blue)' : 'var(--sub)';
+  const mark = ed.marks.edges[id];
+  const dash = e?.style === 'dashed' || mark === 'del' ? '6 4' : undefined;
+  const color = mark ? MARK_COLOR[mark] : selected ? 'var(--blue)' : 'var(--sub)';
   const arrow = e?.arrow ?? 'end';
   // Grot w tym samym <svg> co krawędź: Chrome nie rysuje markerów z innego elementu svg.
   const mid = `dgm-${id}`;
@@ -324,8 +340,9 @@ function DiagramEdgeView({
         interactionWidth={14}
         style={{
           stroke: color,
-          strokeWidth: selected || lit ? 2 : 1.6,
+          strokeWidth: selected || mark ? 2.2 : 1.6,
           strokeDasharray: dash,
+          opacity: mark === 'del' ? 0.55 : undefined,
         }}
       />
       {e?.label ? (

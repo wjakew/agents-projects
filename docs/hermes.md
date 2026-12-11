@@ -61,8 +61,8 @@ Agent widzi tylko narzędzia, do których ma uprawnienia. Jeśli brakuje narzęd
 | `list_people` | `users.read` | identyfikatory osób do `assigneeId` |
 | `get_changes_since` | odczyt projektów, zadań, notatek lub diagramów | zmiany od kursora, także ludzi |
 | `search` | odczyt projektów, zadań, notatek lub diagramów | wyszukiwanie pełnotekstowe z tolerancją literówek, tylko w zakresie agenta |
-| `list_comments` | `tasks.read` / `notes.read` | komentarze pod zadaniem lub notatką |
-| `add_comment` | `tasks.update` / `notes.update` | komentarz w markdown, `@Imię Nazwisko` wysyła powiadomienie |
+| `list_comments` | `tasks.read` / `notes.read` / `diagrams.read` | komentarze pod zadaniem, notatką lub diagramem |
+| `add_comment` | `tasks.update` / `notes.update` / `diagrams.update` | komentarz w markdown, `@Imię Nazwisko` wysyła powiadomienie |
 | `list_notifications`, `mark_notifications_read` | zawsze | @wzmianki, przypisania, komentarze, decyzje o propozycjach |
 | `list_my_proposals` | zawsze | propozycje w trybie draft i ich status |
 

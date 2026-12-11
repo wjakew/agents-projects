@@ -42,7 +42,9 @@ Usunąć obiekt (do kosza) może jego autor, lider projektu albo administrator.
 - W edytorze kształt dodajesz z paska po lewej (klik albo przeciągnięcie) lub klawiszem `R` / `O` / `D` / `T` w miejscu kursora. Połączenie rysujesz z kółka na krawędzi węzła. Dwuklik albo Enter zmienia etykietę, `Tab` dodaje kolejny krok połączony z zaznaczonym.
 - Węzeł powiązany z zadaniem (pole **Powiązanie**, np. `WEB-12`) pokazuje jego aktualny tytuł i status; klik w klucz otwiera zadanie. Węzeł upuszczony w ramce staje się jej częścią.
 - Zmiany zapisują się same. ⌘Z / ⇧⌘Z cofa i ponawia, **Układ** (⌘L) porządkuje diagram automatycznie, **Eksportuj** zapisuje PNG, SVG albo kod Mermaid. Zakładka **Kod** pokazuje diagram jako Mermaid; po zmianie kodu kliknij **Zastosuj**.
-- Agenci rysują diagramy przez API i MCP. Jeśli ktoś zapisze diagram w tym samym czasie co Ty, edytor pokaże konflikt i pozwoli wybrać wersję. Na wąskim ekranie diagram jest tylko do podglądu.
+- Agenci rysują diagramy przez API i MCP. Zmiana agenta pojawia się w otwartym edytorze bez przeładowania: nowe i zmienione elementy mają fioletowy obrys, a pasek u góry mówi, co agent zrobił, i ma przycisk **Cofnij zmiany agenta**. Jeśli ktoś zapisze diagram w tym samym czasie co Ty, edytor pokaże konflikt i pozwoli wybrać wersję. Na wąskim ekranie diagram jest tylko do podglądu.
+- Zakładka **Historia** pokazuje wersje: każde wywołanie agenta osobno, Twoje edycje z 10 minut jako jedną wersję. **Pokaż zmiany** rysuje wersję na płótnie z obrysami (zielony: dodane, bursztynowy: zmienione, czerwony: usunięte); **Przywróć** zapisuje ją jako nową wersję, a **Cofnij** wycofuje zmianę agenta, jeśli nikt jej później nie ruszył.
+- Zakładka **Komentarze** działa jak pod zadaniami i notatkami. Propozycja agenta w trybie draft dotycząca diagramu ma na stronie **Propozycje agentów** podgląd zmian na rysunku.
 
 ## Komentarze, wzmianki i powiadomienia
 

@@ -2,6 +2,7 @@ import {
   type DiagramColor,
   type DiagramDoc,
   type DiagramEdge,
+  type DiagramMark,
   type DiagramNode,
   type DiagramRefDto,
   defaultNodeColor,
@@ -25,7 +26,10 @@ export type SvgTheme = {
   accent: string;
   group: string;
   status: Record<string, Status>;
+  /** Kolory podglądu różnic: dodane, zmienione, usunięte. */
+  marks: Record<DiagramMark, string>;
 };
+export type SvgMarks = { nodes: Record<string, DiagramMark>; edges: Record<string, DiagramMark> };
 const STATUS_LABELS = {
   todo: 'DO ZROBIENIA',
   in_progress: 'W TOKU',
@@ -59,6 +63,7 @@ export const SVG_THEMES: Record<'light' | 'dark', SvgTheme> = {
       in_review: { label: STATUS_LABELS.in_review, fg: '#7f5f01', bg: '#fff7d6' },
       done: { label: STATUS_LABELS.done, fg: '#216e4e', bg: '#dcfff1' },
     },
+    marks: { add: '#1f845a', chg: '#b38600', del: '#c9372c' },
   },
   dark: {
     palette: {
@@ -84,6 +89,7 @@ export const SVG_THEMES: Record<'light' | 'dark', SvgTheme> = {
       in_review: { label: STATUS_LABELS.in_review, fg: '#e2b203', bg: '#332e1b' },
       done: { label: STATUS_LABELS.done, fg: '#4bce97', bg: '#1c3329' },
     },
+    marks: { add: '#4bce97', chg: '#e2b203', del: '#f87168' },
   },
 };
 const FONT = 'Inter,system-ui,-apple-system,Segoe UI,sans-serif';
@@ -170,6 +176,15 @@ function nodeSvg(t: SvgTheme, n: DiagramNode, refs: Record<string, DiagramRefDto
   }
 }
 
+/** Węzeł z obrysem zmiany (podgląd różnic); usunięty jest przygaszony. */
+function markedNode(t: SvgTheme, n: DiagramNode, refs: Record<string, DiagramRefDto>, mark?: DiagramMark) {
+  const body = nodeSvg(t, n, refs);
+  if (!mark) return body;
+  const { x, y, w, h } = boxOf(n);
+  const ring = `<rect x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="8" fill="none" stroke="${t.marks[mark]}" stroke-width="2.2"${mark === 'del' ? ' stroke-dasharray="5 4"' : ''}/>`;
+  return mark === 'del' ? `<g opacity="0.55">${body}${ring}</g>` : `<g>${body}${ring}</g>`;
+}
+
 /** Łamana pod kątem prostym między bokami węzłów; punkt etykiety w połowie. */
 export function edgeRoute(a: Box, b: Box): { d: string; lx: number; ly: number } {
   const ax = a.x + a.w / 2;
@@ -192,30 +207,43 @@ export function edgeRoute(a: Box, b: Box): { d: string; lx: number; ly: number }
   return { d: `M${r1(ax)} ${r1(y1)}V${r1(my)}H${r1(bx)}V${r1(y2)}`, lx: (ax + bx) / 2, ly: my };
 }
 
-function edgeSvg(t: SvgTheme, e: DiagramEdge, nodes: Map<string, DiagramNode>): string {
+function edgeSvg(t: SvgTheme, e: DiagramEdge, nodes: Map<string, DiagramNode>, mark?: DiagramMark): string {
   const a = nodes.get(e.from);
   const b = nodes.get(e.to);
   if (!a || !b) return '';
   const p = edgeRoute(boxOf(a), boxOf(b));
   const arrow = e.arrow ?? 'end';
-  const marks = `${arrow !== 'none' ? ' marker-end="url(#ar)"' : ''}${arrow === 'both' ? ' marker-start="url(#ar)"' : ''}`;
-  const dash = e.style === 'dashed' ? ' stroke-dasharray="6 4"' : '';
+  const m = mark ? `ar-${mark}` : 'ar';
+  const marks = `${arrow !== 'none' ? ` marker-end="url(#${m})"` : ''}${arrow === 'both' ? ` marker-start="url(#${m})"` : ''}`;
+  const dash = e.style === 'dashed' || mark === 'del' ? ' stroke-dasharray="6 4"' : '';
+  const stroke = mark ? t.marks[mark] : t.sub;
   let label = '';
   if (e.label) {
     const w = Math.min(220, e.label.length * 6.4 + 12);
     label = `<rect x="${r1(p.lx - w / 2)}" y="${r1(p.ly - 9)}" width="${r1(w)}" height="18" rx="3" fill="${t.bg}"/><text x="${r1(p.lx)}" y="${r1(p.ly)}" text-anchor="middle" dominant-baseline="central" font-size="11.5" fill="${t.sub}">${esc(e.label)}</text>`;
   }
-  return `<g><path d="${p.d}" fill="none" stroke="${t.sub}" stroke-width="1.6"${dash}${marks}/>${label}</g>`;
+  return `<g${mark === 'del' ? ' opacity="0.55"' : ''}><path d="${p.d}" fill="none" stroke="${stroke}" stroke-width="${mark ? 2.2 : 1.6}"${dash}${marks}/>${label}</g>`;
 }
+
+const arrowDef = (id: string, fill: string) =>
+  `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="${fill}"/></marker>`;
 
 /** Cały diagram jako samodzielny dokument SVG. */
 export function renderDiagramSvg(
   doc: DiagramDoc,
-  opts: { title?: string; refs?: Record<string, DiagramRefDto>; pad?: number; theme?: 'light' | 'dark' } = {},
+  opts: {
+    title?: string;
+    refs?: Record<string, DiagramRefDto>;
+    pad?: number;
+    theme?: 'light' | 'dark';
+    marks?: SvgMarks;
+  } = {},
 ): string {
   const t = SVG_THEMES[opts.theme ?? 'light'];
   const refs = opts.refs ?? {};
-  const pad = opts.pad ?? 24;
+  const pad = (opts.pad ?? 24) + (opts.marks ? 6 : 0);
+  const nm = opts.marks?.nodes ?? {};
+  const em = opts.marks?.edges ?? {};
   const boxes = doc.nodes.map(boxOf);
   const x0 = boxes.length ? Math.min(...boxes.map((b) => b.x)) - pad : 0;
   const y0 = boxes.length ? Math.min(...boxes.map((b) => b.y)) - pad : 0;
@@ -223,12 +251,12 @@ export function renderDiagramSvg(
   const h = boxes.length ? Math.max(...boxes.map((b) => b.y + b.h)) + pad - y0 : 160;
   const nodes = new Map(doc.nodes.map((n) => [n.id, n]));
   const body = [
-    ...doc.nodes.filter((n) => n.shape === 'group').map((n) => nodeSvg(t, n, refs)),
-    ...doc.edges.map((e) => edgeSvg(t, e, nodes)),
-    ...doc.nodes.filter((n) => n.shape !== 'group').map((n) => nodeSvg(t, n, refs)),
+    ...doc.nodes.filter((n) => n.shape === 'group').map((n) => markedNode(t, n, refs, nm[n.id])),
+    ...doc.edges.map((e) => edgeSvg(t, e, nodes, em[e.id])),
+    ...doc.nodes.filter((n) => n.shape !== 'group').map((n) => markedNode(t, n, refs, nm[n.id])),
   ].join('');
   const empty = doc.nodes.length
     ? ''
     : `<text x="160" y="80" text-anchor="middle" dominant-baseline="central" font-size="13" fill="${t.sub}">Pusty diagram</text>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r1(x0)} ${r1(y0)} ${r1(w)} ${r1(h)}" width="${Math.ceil(w)}" height="${Math.ceil(h)}" font-family="${FONT}" role="img"><title>${esc(opts.title ?? 'Diagram')}</title><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="${t.sub}"/></marker></defs><rect x="${r1(x0)}" y="${r1(y0)}" width="${r1(w)}" height="${r1(h)}" fill="${t.bg}"/>${body}${empty}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r1(x0)} ${r1(y0)} ${r1(w)} ${r1(h)}" width="${Math.ceil(w)}" height="${Math.ceil(h)}" font-family="${FONT}" role="img"><title>${esc(opts.title ?? 'Diagram')}</title><defs>${arrowDef('ar', t.sub)}${opts.marks ? (['add', 'chg', 'del'] as const).map((m) => arrowDef(`ar-${m}`, t.marks[m])).join('') : ''}</defs><rect x="${r1(x0)}" y="${r1(y0)}" width="${r1(w)}" height="${r1(h)}" fill="${t.bg}"/>${body}${empty}</svg>`;
 }

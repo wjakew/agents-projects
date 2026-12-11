@@ -15,10 +15,14 @@ import {
   DiagramOpError,
   type DiagramOpsInput,
   type DiagramPreviewDto,
+  type DiagramProposalPreviewDto,
   type DiagramRefDto,
   type DiagramWriteDto,
+  describeDiagramChanges,
+  diagramDiffView,
   diagramDocSchema,
   diagramLabelsText,
+  diagramOpsSchema,
   diffDiagrams,
   emptyDiagram,
   isDiagramChangeEmpty,
@@ -26,6 +30,7 @@ import {
   type PreviewDiagramInput,
   type PutDiagramDocInput,
   parseMermaid,
+  putDiagramDocSchema,
   type RevisionDto,
   toMermaid,
   type UpdateDiagramInput,
@@ -33,6 +38,7 @@ import {
 import {
   ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -66,6 +72,9 @@ function changesForEvent(c: DiagramChanges) {
     edges: { added: cut(c.edges.added), changed: cut(c.edges.changed), removed: cut(c.edges.removed) },
   };
 }
+
+/** Edycje człowieka w tym oknie trafiają do jednej wersji w historii. */
+const REVISION_SESSION_MS = 10 * 60_000;
 
 type Row = Awaited<ReturnType<DiagramsService['row']>>;
 
@@ -465,9 +474,89 @@ export class DiagramsService {
         content: canonicalJson(doc),
         actorId: user.id,
         eventSeq: seq,
+        // Edycje człowieka łączymy w sesje; każde wywołanie agenta (i cofnięcie) to osobna wersja.
+        sessionMs:
+          user.kind === 'user' && !meta.revertOf && !meta.restoredFrom ? REVISION_SESSION_MS : undefined,
       });
       return changes;
     });
+  }
+
+  /** Dokument po operacjach i układzie (zapis i podgląd propozycji). */
+  private async withOps(cur: DiagramDoc, input: Pick<DiagramOpsInput, 'ops' | 'layout'>) {
+    const { doc, near } = this.applyOps(cur, input.ops);
+    return layoutDiagram(doc, input.layout, near);
+  }
+
+  /** Nowa treść w miejsce bieżącej; Mermaid nie ma pozycji, więc przenosimy je dla tych samych id. */
+  private async withDoc(cur: DiagramDoc, src: DiagramDoc, input: PutDiagramDocInput) {
+    if (input.mermaid !== undefined) {
+      const prev = new Map(cur.nodes.map((n) => [n.id, n]));
+      for (const n of src.nodes) {
+        const p = prev.get(n.id);
+        if (p && p.shape === n.shape) Object.assign(n, { x: p.x, y: p.y, w: p.w, h: p.h });
+      }
+    }
+    return layoutDiagram(src, input.layout);
+  }
+
+  /**
+   * Podgląd propozycji agenta: zmiana zastosowana na bieżącej wersji, bez zapisu. Błąd stosowania
+   * (np. węzeł usunięty od czasu propozycji) wraca w polu error, jak przy akceptacji.
+   */
+  async proposalPreview(
+    actor: Actor,
+    cr: {
+      action: string;
+      objectKey: string | null;
+      payload: Record<string, unknown>;
+      base: Record<string, unknown>;
+    },
+    theme: 'light' | 'dark',
+  ): Promise<DiagramProposalPreviewDto> {
+    assertCan(actor, 'diagrams', 'read');
+    const cur = cr.action === 'create' || !cr.objectKey ? null : await this.row(actor, cr.objectKey);
+    const before = cur?.doc ?? emptyDiagram();
+    const p = cr.payload;
+    let after = before;
+    let error: string | null = null;
+    try {
+      if (cr.action === 'delete') after = emptyDiagram();
+      else if (cr.action === 'create') {
+        const { doc: src } = this.source(p as { doc?: DiagramDoc; mermaid?: string });
+        if (typeof p.direction === 'string') src.direction = p.direction as DiagramDoc['direction'];
+        const placed = src.nodes.some((n) => n.x !== undefined && n.y !== undefined);
+        after = await layoutDiagram(
+          src,
+          (p.layout as DiagramLayoutMode | undefined) ?? (placed ? 'new' : 'all'),
+        );
+      } else if (Array.isArray(p.ops) && !p.ops.length)
+        // Propozycja układu automatycznego (relayout) ma pustą listę operacji.
+        after = await layoutDiagram(structuredClone(before), 'all');
+      else if ('ops' in p) after = await this.withOps(before, diagramOpsSchema.parse(p));
+      else if ('doc' in p || 'mermaid' in p) {
+        const input = putDiagramDocSchema.parse({ baseVersion: cur?.version ?? 1, ...p });
+        after = await this.withDoc(before, this.source(input).doc, input);
+      }
+    } catch (e) {
+      if (!(e instanceof HttpException) && !(e instanceof Error && e.name === 'ZodError')) throw e;
+      const r = e instanceof HttpException ? e.getResponse() : null;
+      error =
+        r && typeof r === 'object' && 'message' in r
+          ? String((r as { message: unknown }).message)
+          : e.message;
+    }
+    const view = diagramDiffView(before, after);
+    const refs = await this.refs(actor, view.doc);
+    const base = Number(cr.base.version);
+    return {
+      svg: renderDiagramSvg(view.doc, { refs, pad: 16, theme, marks: view, title: 'Podgląd propozycji' }),
+      changes: view.changes,
+      summary: describeDiagramChanges(view.changes),
+      baseVersion: Number.isFinite(base) && base > 0 ? base : null,
+      currentVersion: cur?.version ?? null,
+      error,
+    };
   }
 
   /** Operacje na elementach (główna ścieżka agentów). */
@@ -494,16 +583,10 @@ export class DiagramsService {
         summary: `Zmiana ${key}: ${describeOps(input.ops)}`,
       });
     }
-    const changes = await this.mutate(
-      user,
-      key,
-      input.baseVersion,
-      async (cur) => {
-        const { doc, near } = this.applyOps(cur, input.ops);
-        return layoutDiagram(doc, input.layout, near);
-      },
-      { ...meta, ops: input.ops.length },
-    );
+    const changes = await this.mutate(user, key, input.baseVersion, (cur) => this.withOps(cur, input), {
+      ...meta,
+      ops: input.ops.length,
+    });
     return this.written(user, key, changes);
   }
 
@@ -534,17 +617,7 @@ export class DiagramsService {
       user,
       key,
       input.baseVersion,
-      async (cur) => {
-        if (input.mermaid !== undefined) {
-          // Mermaid nie ma pozycji: przenosimy je z bieżącej wersji dla węzłów o tym samym id.
-          const prev = new Map(cur.nodes.map((n) => [n.id, n]));
-          for (const n of src.nodes) {
-            const p = prev.get(n.id);
-            if (p && p.shape === n.shape) Object.assign(n, { x: p.x, y: p.y, w: p.w, h: p.h });
-          }
-        }
-        return layoutDiagram(src, input.layout);
-      },
+      (cur) => this.withDoc(cur, src, input),
       meta,
     );
     return this.written(user, key, changes, warnings);
@@ -712,6 +785,11 @@ export class DiagramsService {
       const r = await this.update(user, key, { title: v.title }, meta);
       if (isProposed(r)) return r;
     }
-    return this.putDoc(user, key, { baseVersion: cur.version, doc, layout: 'none' }, meta);
+    return this.putDoc(
+      user,
+      key,
+      { baseVersion: cur.version, doc, layout: 'none' },
+      { ...meta, restoredFrom: id },
+    );
   }
 }

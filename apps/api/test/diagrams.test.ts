@@ -387,3 +387,98 @@ describe('diagramy: uprawnienia, kosz, wyszukiwanie', () => {
     await as(member).get('/diagrams/D-1').expect(200);
   });
 });
+
+describe('diagramy: współpraca (D4)', () => {
+  it('edycje człowieka łączą się w sesję historii, zmiana agenta i przywrócenie to osobne wersje', async () => {
+    await project();
+    const c = await created();
+    const put = async (version: number, label: string) => {
+      const d = (await as(member).get('/diagrams/D-1').expect(200)).body as DiagramDto;
+      const doc = { ...d.doc, nodes: d.doc.nodes.map((n) => (n.id === 'f' ? { ...n, label } : n)) };
+      return as(member).put('/diagrams/D-1/doc', { baseVersion: version, doc }).expect(200);
+    };
+    expect(c.version).toBe(1);
+    await put(1, 'Formularz A');
+    await put(2, 'Formularz B');
+    const revs = async () =>
+      (await as(member).get('/diagrams/D-1/revisions').expect(200)).body as {
+        id: number;
+        actor: { name: string } | null;
+        eventSeq: number;
+      }[];
+    // Utworzenie + jedna sesja edycji (dwa zapisy).
+    expect((await revs()).map((r) => r.actor?.name)).toEqual(['Piotr Kowal', 'Piotr Kowal']);
+    const a = await agent();
+    await as(a.secret)
+      .post('/diagrams/D-1/ops', { ops: [{ op: 'update_node', id: 'f', label: 'Formularz agenta' }] })
+      .expect(200);
+    await put(4, 'Formularz C');
+    const r = await revs();
+    expect(r.map((x) => x.actor?.name)).toEqual(['Piotr Kowal', 'Hermes', 'Piotr Kowal', 'Piotr Kowal']);
+    // Przywrócenie nie nadpisuje bieżącej sesji, a kolejna edycja nie łączy się z przywróceniem.
+    await as(member).post(`/diagrams/D-1/revisions/${r[3]!.id}/restore`).expect(200);
+    await put(6, 'Formularz D');
+    expect(await revs()).toHaveLength(6);
+  });
+
+  it('komentarze pod diagramem z @wzmianką; Viewer czyta, ale nie pisze', async () => {
+    await project();
+    await created();
+    const c = await as(member)
+      .post('/diagrams/D-1/comments', { body: 'Czy @Anna Nowak zatwierdza ten przepływ?' })
+      .expect(201);
+    expect(c.body.mentions).toMatchObject([{ name: 'Anna Nowak' }]);
+    expect((await as(viewer).get('/diagrams/D-1/comments').expect(200)).body).toHaveLength(1);
+    await as(viewer).post('/diagrams/D-1/comments', { body: 'Nie wolno' }).expect(403);
+    const n = (await as(admin).get('/notifications').expect(200)).body;
+    expect(n.items[0]).toMatchObject({ type: 'mention', objectType: 'diagram', objectKey: 'D-1' });
+    // Agent komentuje diagram (np. przez MCP add_comment z kluczem D-…).
+    const a = await agent();
+    await as(a.secret).post('/diagrams/D-1/comments', { body: 'Dodałem integrację z CRM.' }).expect(201);
+    await as(member).del('/diagrams/D-1').expect(204);
+    await as(member).get('/diagrams/D-1/comments').expect(404);
+  });
+
+  it('podgląd propozycji draft: obrysy zmian na bieżącej wersji i błąd po kolizji', async () => {
+    await project();
+    await created();
+    const draft = await agent({ name: 'Scribe', mode: 'draft', ownerId: adminId });
+    const p = (
+      await as(draft.secret)
+        .post('/diagrams/D-1/ops', {
+          ops: [
+            { op: 'add_node', id: 'inf', label: 'Influencerzy', near: 'f' },
+            { op: 'add_edge', from: 'f', to: 'inf' },
+            { op: 'update_node', id: 'db', label: 'Baza klientów' },
+          ],
+        })
+        .expect(202)
+    ).body as ProposedDto;
+    const id = p.changeRequest.id;
+    const v = (await as(member).get(`/proposals/${id}/preview?theme=dark`).expect(200)).body;
+    expect(v).toMatchObject({
+      summary: 'dodano 1 węzeł i 1 połączenie, zmieniono 1 węzeł',
+      changes: { nodes: { added: ['inf'], changed: ['db'] } },
+      baseVersion: 1,
+      currentVersion: 1,
+      error: null,
+    });
+    expect(v.svg).toContain('#4bce97'); // obrys dodanego (ciemny motyw)
+    expect(v.svg).toContain('Influencerzy');
+    // Podgląd niczego nie zapisuje.
+    expect((await as(member).get('/diagrams/D-1').expect(200)).body.version).toBe(1);
+    // Ktoś usunął węzeł, przy którym agent chciał dodać nowy: podgląd pokazuje błąd.
+    await as(member)
+      .post('/diagrams/D-1/ops', { ops: [{ op: 'remove_node', id: 'f' }] })
+      .expect(200);
+    const late = (await as(member).get(`/proposals/${id}/preview`).expect(200)).body;
+    expect(late.currentVersion).toBe(2);
+    expect(late.error).toMatch(/Operacja/);
+    // Agent widzi podgląd tylko własnych propozycji; inne obiekty nie mają podglądu.
+    const other = await agent({ name: 'Inny' });
+    await as(other.secret).get(`/proposals/${id}/preview`).expect(404);
+    const tp = (await as(draft.secret).post('/tasks', { title: 'Zadanie', projectKey: 'WEB' }).expect(202))
+      .body as ProposedDto;
+    await as(member).get(`/proposals/${tp.changeRequest.id}/preview`).expect(404);
+  });
+});

@@ -1,4 +1,13 @@
-import { agents, comments, type Db, notes as notesT, principals, tasks as tasksT, users } from '@ap/db';
+import {
+  agents,
+  comments,
+  type Db,
+  diagrams as diagramsT,
+  notes as notesT,
+  principals,
+  tasks as tasksT,
+  users,
+} from '@ap/db';
 import { type CommentDto, findMentions, type PrincipalRef } from '@ap/shared';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm';
@@ -8,12 +17,14 @@ import type { Actor } from '../common/decorators';
 import { InjectDb } from '../db/db.module';
 import { assertCan, inScope } from '../work/access';
 import { asRef, iso, isoOrNull, pref } from '../work/common';
+import { DiagramsService } from '../work/diagrams.service';
 import { excerpt, NotesService } from '../work/notes.service';
 import { NotificationsService, type NotifyItem } from '../work/notifications.service';
 import { TasksService } from '../work/tasks.service';
 
-export type CommentTarget = 'task' | 'note';
-const RESOURCE = { task: 'tasks', note: 'notes' } as const;
+export type CommentTarget = 'task' | 'note' | 'diagram';
+export const COMMENT_RESOURCE = { task: 'tasks', note: 'notes', diagram: 'diagrams' } as const;
+const RESOURCE = COMMENT_RESOURCE;
 
 interface Target {
   type: CommentTarget;
@@ -27,7 +38,7 @@ interface Target {
 }
 
 /**
- * Komentarze pod zadaniami i notatkami. Czytać może każdy z odczytem obiektu, pisać: ludzie poza
+ * Komentarze pod zadaniami, notatkami i diagramami. Czytać może każdy z odczytem obiektu, pisać: ludzie poza
  * rolą Viewer i agenci z uprawnieniem edycji obiektu. Edytuje autor, usuwa autor albo administrator.
  * @wzmianki dostają powiadomienie, ale agent tylko wtedy, gdy widzi obiekt (uprawnienie i zakres).
  */
@@ -38,6 +49,7 @@ export class CommentsService {
     private readonly audit: AuditService,
     private readonly tasks: TasksService,
     private readonly notes: NotesService,
+    private readonly diagrams: DiagramsService,
     private readonly notifications: NotificationsService,
     private readonly agentAuth: AgentAuthService,
   ) {}
@@ -54,6 +66,18 @@ export class CommentsService {
         projectId: r.projectId,
         leadId: r.leadId,
         watchers: [r.assignee?.id, r.createdById].filter((x): x is string => !!x),
+      };
+    }
+    if (type === 'diagram') {
+      const r = await this.diagrams.row(actor, key);
+      return {
+        type,
+        id: r.id,
+        key: r.key,
+        title: r.title,
+        projectId: r.projectId,
+        leadId: r.leadId,
+        watchers: [r.createdById].filter((x): x is string => !!x),
       };
     }
     const r = await this.notes.row(actor, key);
@@ -186,7 +210,7 @@ export class CommentsService {
   }
 
   private async keyOf(type: CommentTarget, id: string): Promise<string> {
-    const table = type === 'task' ? tasksT : notesT;
+    const table = type === 'task' ? tasksT : type === 'note' ? notesT : diagramsT;
     const [r] = await this.db.select({ key: table.key }).from(table).where(eq(table.id, id));
     if (!r) throw new NotFoundException('Nie znaleziono komentarza');
     return r.key;

@@ -1,11 +1,19 @@
 'use client';
 
-import { CHANGE_REQUEST_STATUS_LABELS, type ChangeRequestDto, objectHref } from '@ap/shared';
+import {
+  CHANGE_REQUEST_STATUS_LABELS,
+  type ChangeRequestDto,
+  type DiagramProposalPreviewDto,
+  objectHref,
+} from '@ap/shared';
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Alert, Button, cx, EmptyState, Lozenge, PageHeader, Spinner } from '@/components/ui';
 import { ago, Person } from '@/components/work';
+import { api } from '@/lib/api';
 import { useDecideProposal, useProposals } from '@/lib/collab';
+import { useIsDark } from '@/lib/diagrams';
 
 const TABS = [
   ['pending', 'Oczekujące'],
@@ -27,6 +35,60 @@ function Value({ v }: { v: string | null }) {
   if (v === null || v === '') return <span className="text-sub italic">brak</span>;
   return (
     <span className="break-words whitespace-pre-wrap">{v.length > 400 ? `${v.slice(0, 400)}…` : v}</span>
+  );
+}
+
+/** Podgląd propozycji zmiany diagramu: stan po zmianie na bieżącej wersji z obrysami różnic. */
+function DiagramProposalPreview({ cr }: { cr: ChangeRequestDto }) {
+  const dark = useIsDark();
+  const theme = dark ? 'dark' : 'light';
+  const q = useQuery({
+    queryKey: ['proposals', 'preview', cr.id, theme],
+    queryFn: () => api<DiagramProposalPreviewDto>(`/proposals/${cr.id}/preview?theme=${theme}`),
+  });
+  if (q.isPending)
+    return (
+      <p className="mb-3 flex items-center gap-2 text-[13px] text-sub">
+        <Spinner /> Przygotowuję podgląd…
+      </p>
+    );
+  if (q.error) return <p className="mb-3 text-[13px] text-sub">Podgląd niedostępny: {q.error.message}</p>;
+  const p = q.data;
+  return (
+    <figure className="mb-3">
+      <div className="grid max-h-[360px] place-items-center overflow-hidden rounded-md border border-line bg-bg p-2">
+        {/* biome-ignore lint/performance/noImgElement: SVG z API, bez optymalizacji Next.js */}
+        <img
+          alt={`Podgląd zmian: ${p.summary}`}
+          className="max-h-[340px] max-w-full"
+          src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.svg)}`}
+        />
+      </div>
+      <figcaption className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-sub">
+        <span className="font-medium text-ink">{p.summary}</span>
+        {[
+          ['var(--green)', 'dodane'],
+          ['var(--amber)', 'zmienione'],
+          ['var(--red)', 'usunięte'],
+        ].map(([c, l]) => (
+          <span key={l} className="inline-flex items-center gap-1">
+            <i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: c }} aria-hidden />
+            {l}
+          </span>
+        ))}
+        {p.baseVersion && p.currentVersion ? (
+          <span>
+            bazuje na v{p.baseVersion}
+            {p.baseVersion === p.currentVersion ? ' (aktualna)' : `, aktualna v${p.currentVersion}`}
+          </span>
+        ) : null}
+      </figcaption>
+      {p.error ? (
+        <div className="mt-2">
+          <Alert>Na bieżącej wersji tej zmiany nie da się zastosować: {p.error}</Alert>
+        </div>
+      ) : null}
+    </figure>
   );
 }
 
@@ -63,6 +125,7 @@ function ProposalCard({ cr }: { cr: ChangeRequestDto }) {
             zmiany.
           </Alert>
         ) : null}
+        {cr.objectType === 'diagram' && cr.status === 'pending' ? <DiagramProposalPreview cr={cr} /> : null}
         {cr.changes.length ? (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-[13px]">

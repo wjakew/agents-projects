@@ -1,10 +1,20 @@
 'use client';
 
-import type { DiagramDoc, DiagramDto, DiagramRefDto, DiagramWriteDto } from '@ap/shared';
+import {
+  type DiagramChanges,
+  type DiagramDoc,
+  type DiagramDto,
+  type DiagramRefDto,
+  type DiagramWriteDto,
+  diffDiagrams,
+  type PrincipalRef,
+  type RevisionDto,
+} from '@ap/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { diagramKeys, useDiagram } from '@/lib/diagrams';
+import { useMe } from '../work';
 
 export type SaveState =
   | { kind: 'saved' }
@@ -15,6 +25,14 @@ export type SaveState =
 
 const MAX_UNDO = 100;
 
+/** Zmiana z serwera przyjęta w otwartym edytorze (np. agent przez API). */
+export type RemoteChange = {
+  by: PrincipalRef | null;
+  fromVersion: number;
+  version: number;
+  changes: DiagramChanges;
+};
+
 /**
  * Stan edytora: dokument, wersja z serwera, cofnij/ponów i autozapis 1 s po ostatniej zmianie
  * (jedno żądanie naraz; zmiany w trakcie zapisu idą w następnym). Samo otwarcie niczego nie zapisuje.
@@ -22,6 +40,7 @@ const MAX_UNDO = 100;
  */
 export function useDiagramState(initial: DiagramDto, readOnly: boolean) {
   const qc = useQueryClient();
+  const me = useMe();
   const key = initial.key;
   const [doc, setDoc] = useState<DiagramDoc>(initial.doc);
   const [version, setVersion] = useState(initial.version);
@@ -39,7 +58,7 @@ export function useDiagramState(initial: DiagramDto, readOnly: boolean) {
     },
     [bump],
   );
-  const [remote, setRemote] = useState<{ by: string | null; version: number } | null>(null);
+  const [remote, setRemote] = useState<RemoteChange | null>(null);
 
   const docRef = useRef(doc);
   docRef.current = doc;
@@ -185,9 +204,31 @@ export function useDiagramState(initial: DiagramDto, readOnly: boolean) {
   useEffect(() => {
     if (!server || server.version <= versionRef.current) return;
     if (dirty.current || inFlight.current || blocked.current) return;
+    const fromVersion = versionRef.current;
+    const changes = diffDiagrams(docRef.current, server.doc);
     adopt(server);
-    setRemote({ by: server.updatedBy?.name ?? null, version: server.version });
-  }, [server, adopt]);
+    // Własne zmiany z innej karty albo przez cofnięcie w historii nie potrzebują paska.
+    if (server.updatedBy?.id !== me.id)
+      setRemote({ by: server.updatedBy, fromVersion, version: server.version, changes });
+  }, [server, adopt, me.id]);
+
+  /**
+   * Cofnięcie zmian agenta widocznych w pasku: każde wywołanie agenta to osobna wersja w historii,
+   * więc cofamy jego zdarzenia od najnowszego (jak „Cofnij” w Aktywności).
+   */
+  const undoRemote = useCallback(async () => {
+    const r = remote;
+    if (r?.by?.kind !== 'agent') return;
+    const revs = await api<RevisionDto[]>(`/diagrams/${key}/revisions`);
+    const count = r.version - r.fromVersion;
+    const mine = revs.slice(0, count);
+    if (mine.length < count || mine.some((x) => x.actor?.kind !== 'agent' || x.eventSeq === null))
+      throw new Error('Po agencie zmieniał diagram ktoś jeszcze: cofnij zmiany w zakładce Historia.');
+    for (const x of mine) await api(`/events/${x.eventSeq}/revert`, { method: 'POST' });
+    adopt(await api<DiagramDto>(`/diagrams/${key}`), { record: true });
+    setRemote(null);
+    qc.invalidateQueries({ queryKey: ['revisions', 'diagram', key] });
+  }, [remote, key, adopt, qc]);
 
   // Zapis przed zamknięciem karty i przy wyjściu z edytora.
   useEffect(() => {
@@ -217,6 +258,7 @@ export function useDiagramState(initial: DiagramDto, readOnly: boolean) {
     save,
     remote,
     dismissRemote: () => setRemote(null),
+    undoRemote,
     canUndo: past.current.length > 0,
     canRedo: future.current.length > 0,
     change,

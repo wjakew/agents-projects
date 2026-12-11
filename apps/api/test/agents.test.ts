@@ -457,6 +457,8 @@ describe('dokumentacja OpenAPI', () => {
         'POST /tasks/{key}/comments',
         'GET /notes/{key}/comments',
         'POST /notes/{key}/comments',
+        'GET /diagrams/{key}/comments',
+        'POST /diagrams/{key}/comments',
         'PATCH /comments/{id}',
         'DELETE /comments/{id}',
         'GET /notifications',
@@ -471,6 +473,7 @@ describe('dokumentacja OpenAPI', () => {
         'POST /projects/{key}/revisions/{id}/restore',
         'GET /proposals',
         'GET /proposals/{id}',
+        'GET /proposals/{id}/preview',
       ].sort(),
     );
     // Schematy wejścia pochodzą z walidacji Zod.

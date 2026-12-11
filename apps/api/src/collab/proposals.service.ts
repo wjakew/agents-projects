@@ -5,6 +5,7 @@ import {
   createNoteSchema,
   createProjectSchema,
   createTaskSchema,
+  type DiagramProposalPreviewDto,
   diagramOpsSchema,
   putDiagramDocSchema,
   updateDiagramSchema,
@@ -70,6 +71,23 @@ export class ProposalsService {
     const [dto] = await this.drafts.load(where, 1);
     if (!dto) throw new NotFoundException('Nie znaleziono propozycji');
     return dto;
+  }
+
+  /** Podgląd propozycji zmiany diagramu na bieżącej wersji (tylko diagramy). */
+  async diagramPreview(
+    actor: Actor,
+    id: string,
+    theme: 'light' | 'dark',
+  ): Promise<DiagramProposalPreviewDto> {
+    const where: (SQL | undefined)[] = [eq(changeRequests.id, id)];
+    if (actor.kind === 'agent') where.push(eq(changeRequests.agentId, actor.id));
+    const [cr] = await this.db
+      .select()
+      .from(changeRequests)
+      .where(and(...where));
+    if (!cr) throw new NotFoundException('Nie znaleziono propozycji');
+    if (cr.objectType !== 'diagram') throw new NotFoundException('Podgląd jest dostępny tylko dla diagramów');
+    return this.diagrams.proposalPreview(actor, cr, theme);
   }
 
   private async assertCanDecide(user: AuthUser, cr: typeof changeRequests.$inferSelect) {

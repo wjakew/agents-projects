@@ -1,7 +1,13 @@
 'use client';
 
 import '@xyflow/react/dist/style.css';
-import { type DiagramDto, type DiagramShape, type DiagramWriteDto, toMermaid } from '@ap/shared';
+import {
+  type DiagramDto,
+  type DiagramShape,
+  type DiagramWriteDto,
+  describeDiagramChanges,
+  toMermaid,
+} from '@ap/shared';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import {
   Background,
@@ -22,15 +28,18 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { ApiError, api } from '@/lib/api';
 import { useDeleteDiagram, useIsDark, useUpdateDiagram } from '@/lib/diagrams';
 import { useProjects } from '@/lib/queries';
+import { Comments } from '../comments';
 import { Icons } from '../icons';
 import { Chevron, Picker } from '../picker';
 import { useOpenTask } from '../task-ui';
 import { Alert, Button, ConfirmDialog, cx, Kbd } from '../ui';
 import { projectOptions, useCanWrite } from '../work';
+import { HistoryPanel, type HistoryPreview } from './history-panel';
 import { CodePanel, Inspector } from './inspector';
 import {
   addConnected,
   applyGeometry,
+  boxOf,
   type DiagramFlowEdge,
   duplicate,
   makeNode,
@@ -41,7 +50,7 @@ import {
   type ShapeFlowNode,
   toFlow,
 } from './model';
-import { type EditorApi, EditorCtx, edgeTypes, nodeTypes } from './nodes';
+import { type EditorApi, EditorCtx, edgeTypes, type FlowMarks, NO_MARKS, nodeTypes } from './nodes';
 import { DRAG_TYPE, Palette } from './palette';
 import { type SaveState, useDiagramState } from './use-diagram-state';
 
@@ -188,9 +197,13 @@ const menuCls =
 function Inner({ diagram }: { diagram: DiagramDto }) {
   const canWrite = useCanWrite();
   const narrow = useNarrow();
-  const readOnly = !canWrite || narrow;
-  const st = useDiagramState(diagram, readOnly);
-  const { doc, refs, change } = st;
+  const canEdit = canWrite && !narrow;
+  const st = useDiagramState(diagram, !canEdit);
+  const { refs, change } = st;
+  // Podgląd wersji z historii: płótno pokazuje tamtą wersję z obrysami zmian, bez edycji.
+  const [preview, setPreview] = useState<HistoryPreview | null>(null);
+  const readOnly = !canEdit || !!preview;
+  const doc = preview?.view.doc ?? st.doc;
   const rf = useReactFlow<ShapeFlowNode, DiagramFlowEdge>();
   const dark = useIsDark();
   const router = useRouter();
@@ -200,7 +213,8 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
   const del = useDeleteDiagram();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [editing, setEditing] = useState<string | null>(null);
-  const [tab, setTab] = useState<'insp' | 'code'>('insp');
+  const [tab, setTab] = useState<'insp' | 'code' | 'hist' | 'comments'>('insp');
+  const [undoBusy, setUndoBusy] = useState(false);
   const [title, setTitle] = useState(diagram.title);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -350,10 +364,12 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
       lastKey.current = { key: k, at: Date.now() };
       // „G, potem litera” to nawigacja palety poleceń, nie skrót edytora.
       const afterG = prev.key === 'g' && Date.now() - prev.at < 1200;
-      if (mod && k === 'z') {
+      if (preview && e.key === 'Escape') {
+        setPreview(null);
+      } else if (mod && k === 'z' && !readOnly) {
         e.preventDefault();
         e.shiftKey ? st.redo() : st.undo();
-      } else if (mod && k === 'y') {
+      } else if (mod && k === 'y' && !readOnly) {
         e.preventDefault();
         st.redo();
       } else if (e.shiftKey && (e.code === 'Digit1' || e.key === '!')) {
@@ -401,7 +417,41 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [editing, readOnly, st, rf, relayout, change, selected, select, deleteSelected, doc, addShape]);
+  }, [editing, readOnly, preview, st, rf, relayout, change, selected, select, deleteSelected, doc, addShape]);
+
+  // Obrysy: podgląd z historii albo świeża zmiana agenta (fiolet) do pierwszej własnej edycji.
+  const marks = useMemo<FlowMarks>(() => {
+    if (preview) return { nodes: preview.view.nodes, edges: preview.view.edges };
+    const r = st.remote;
+    if (r?.by?.kind !== 'agent') return NO_MARKS;
+    const pick = (ids: string[]) => Object.fromEntries(ids.map((id) => [id, 'agent' as const]));
+    return {
+      nodes: pick([...r.changes.nodes.added, ...r.changes.nodes.changed]),
+      edges: pick([...r.changes.edges.added, ...r.changes.edges.changed]),
+    };
+  }, [preview, st.remote]);
+
+  // Zmiana z serwera dodała węzły poza widokiem: dopasuj widok, żeby było je widać.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tylko przy nowej zmianie z serwera
+  useEffect(() => {
+    const added = st.remote?.changes.nodes.added ?? [];
+    const el = wrapper.current;
+    if (!added.length || !el) return;
+    const { x, y, zoom } = rf.getViewport();
+    const outside = added.some((id) => {
+      const n = st.doc.nodes.find((m) => m.id === id);
+      if (!n) return false;
+      const b = boxOf(n);
+      const sx = b.x * zoom + x;
+      const sy = b.y * zoom + y;
+      return sx < 0 || sy < 0 || sx + b.w * zoom > el.clientWidth || sy + b.h * zoom > el.clientHeight;
+    });
+    if (outside) window.setTimeout(() => rf.fitView({ padding: '48px', maxZoom: 1.2, duration: 300 }), 50);
+  }, [st.remote]);
+
+  const reload = async (dto?: DiagramDto) => {
+    st.adopt(dto ?? (await api<DiagramDto>(`/diagrams/${diagram.key}`)), { record: true });
+  };
 
   const api_: EditorApi = useMemo(
     () => ({
@@ -412,9 +462,9 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
         change((d) => ({ ...d, nodes: d.nodes.map((n) => (n.id === id ? relabel(n, label) : n)) })),
       openLink: (k) => (k.startsWith('N-') ? router.push(`/notes?note=${k}`) : openTask(k)),
       onResizeStart: st.checkpoint,
-      highlight: new Set<string>(),
+      marks,
     }),
-    [readOnly, editing, change, router, openTask, st.checkpoint],
+    [readOnly, editing, change, router, openTask, st.checkpoint, marks],
   );
 
   const saveTitle = () => {
@@ -549,18 +599,57 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
             </Button>
           </div>
         ) : null}
-        {st.remote ? (
-          <div className="flex items-center gap-2 border-b border-line bg-agentbg px-4 py-1.5 text-[13px] text-agent">
-            <span className="flex-1">
-              {st.remote.by ? `${st.remote.by} zmienił diagram` : 'Diagram zmienił się'} · wersja{' '}
-              {st.remote.version}
+        {preview ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-soft px-4 py-1.5 text-[13px]">
+            <span className="min-w-0 flex-1">
+              <b className="font-semibold">Podgląd wersji</b> · {preview.label} ·{' '}
+              {describeDiagramChanges(preview.view.changes)}
             </span>
+            <span className="flex items-center gap-3 text-xs text-sub">
+              <Legend color="var(--green)">dodane</Legend>
+              <Legend color="var(--amber)">zmienione</Legend>
+              <Legend color="var(--red)">usunięte</Legend>
+            </span>
+            <Button className="h-7 px-2 text-[12px]" onClick={() => setPreview(null)}>
+              Zamknij podgląd
+            </Button>
+          </div>
+        ) : st.remote ? (
+          <div
+            role="status"
+            className="flex flex-wrap items-center gap-2 border-b border-line bg-agentbg px-4 py-1.5 text-[13px]"
+          >
+            <span className="min-w-0 flex-1">
+              <b className="font-semibold">{st.remote.by?.name ?? 'Ktoś'}</b>
+              {st.remote.by?.kind === 'agent' ? ' (agent)' : ''} zmienił diagram:{' '}
+              {describeDiagramChanges(st.remote.changes)} · wersja {st.remote.version}
+            </span>
+            {canEdit && st.remote.by?.kind === 'agent' ? (
+              <Button
+                className="h-7 px-2 text-[12px]"
+                busy={undoBusy}
+                onClick={async () => {
+                  setUndoBusy(true);
+                  setError(null);
+                  try {
+                    await st.undoRemote();
+                  } catch (e) {
+                    setError((e as Error).message);
+                  } finally {
+                    setUndoBusy(false);
+                  }
+                }}
+              >
+                Cofnij zmiany agenta
+              </Button>
+            ) : null}
             <button
               type="button"
-              className="cursor-pointer text-xs hover:underline"
+              aria-label="Zamknij pasek zmian"
+              className="grid h-7 w-7 cursor-pointer place-items-center rounded text-sub hover:bg-hover"
               onClick={st.dismissRemote}
             >
-              Zamknij
+              ✕
             </button>
           </div>
         ) : null}
@@ -670,6 +759,8 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
                   [
                     ['insp', 'Inspektor'],
                     ['code', 'Kod'],
+                    ['hist', 'Historia'],
+                    ['comments', 'Komentarze'],
                   ] as const
                 ).map(([k, l]) => (
                   <button
@@ -677,7 +768,10 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
                     type="button"
                     role="tab"
                     aria-selected={tab === k}
-                    onClick={() => setTab(k)}
+                    onClick={() => {
+                      setTab(k);
+                      if (k !== 'hist') setPreview(null);
+                    }}
                     className={cx(
                       '-mb-px cursor-pointer border-b-2 px-2 py-2.5 text-[13px] font-medium',
                       tab === k ? 'border-blue text-blue' : 'border-transparent text-sub hover:text-ink',
@@ -688,7 +782,24 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
                 ))}
               </div>
               <div role="tabpanel" className="min-h-0 flex-1 overflow-auto">
-                {tab === 'insp' ? (
+                {tab === 'hist' ? (
+                  <HistoryPanel
+                    diagramKey={diagram.key}
+                    canEdit={canEdit}
+                    preview={preview}
+                    onPreview={(p) => {
+                      setSelected(new Set());
+                      setEditing(null);
+                      setPreview(p);
+                    }}
+                    onChanged={(dto) => reload(dto)}
+                    flush={() => st.flush()}
+                  />
+                ) : tab === 'comments' ? (
+                  <div className="dg-comments p-4">
+                    <Comments target={{ type: 'diagram', key: diagram.key }} />
+                  </div>
+                ) : tab === 'insp' ? (
                   <Inspector
                     doc={doc}
                     selected={selected}
@@ -744,6 +855,15 @@ function Inner({ diagram }: { diagram: DiagramDto }) {
         }
       />
     </EditorCtx.Provider>
+  );
+}
+
+function Legend({ color, children }: { color: string; children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: color }} aria-hidden />
+      {children}
+    </span>
   );
 }
 

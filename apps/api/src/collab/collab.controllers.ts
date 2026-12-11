@@ -4,6 +4,8 @@ import {
   type CommentDto,
   changeRequestListQuerySchema,
   createCommentSchema,
+  type DiagramProposalPreviewDto,
+  diagramThemeQuerySchema,
   type LabelDto,
   type LabelWithCountDto,
   markNotificationsSchema,
@@ -36,7 +38,7 @@ import { type Actor, AgentAllowed, type AuthUser, CurrentActor, CurrentUser } fr
 import { ZodPipe } from '../common/zod.pipe';
 import { InjectDb } from '../db/db.module';
 import { assertCan } from '../work/access';
-import { KeyPipe, NOTE_KEY, PROJECT_KEY, TASK_KEY } from '../work/common';
+import { DIAGRAM_KEY, KeyPipe, NOTE_KEY, PROJECT_KEY, TASK_KEY } from '../work/common';
 import type { Maybe } from '../work/drafts.service';
 import { LabelsService } from '../work/labels.service';
 import { NotesService } from '../work/notes.service';
@@ -52,6 +54,7 @@ import { SearchService } from './search.service';
 
 const taskKey = new KeyPipe(TASK_KEY);
 const noteKey = new KeyPipe(NOTE_KEY);
+const diagramKey = new KeyPipe(DIAGRAM_KEY);
 const projectKey = new KeyPipe(PROJECT_KEY);
 const revId = new ParseIntPipe({ errorHttpStatusCode: 404 });
 
@@ -86,6 +89,20 @@ export class CommentsController {
     @Body(new ZodPipe(createCommentSchema)) b: { body: string },
   ): Promise<CommentDto> {
     return this.svc.create(a, 'note', key, b.body);
+  }
+
+  @Get('diagrams/:key/comments')
+  diagramComments(@CurrentActor() a: Actor, @Param('key', diagramKey) key: string): Promise<CommentDto[]> {
+    return this.svc.list(a, 'diagram', key);
+  }
+
+  @Post('diagrams/:key/comments')
+  addDiagramComment(
+    @CurrentActor() a: Actor,
+    @Param('key', diagramKey) key: string,
+    @Body(new ZodPipe(createCommentSchema)) b: { body: string },
+  ): Promise<CommentDto> {
+    return this.svc.create(a, 'diagram', key, b.body);
   }
 
   @Patch('comments/:id')
@@ -287,6 +304,16 @@ export class ProposalsController {
   @Get(':id')
   get(@CurrentActor() a: Actor, @Param('id', new ParseUUIDPipe()) id: string): Promise<ChangeRequestDto> {
     return this.svc.get(a, id);
+  }
+
+  /** Podgląd propozycji zmiany diagramu: SVG z obrysami dodanych, zmienionych i usuniętych elementów. */
+  @Get(':id/preview')
+  preview(
+    @CurrentActor() a: Actor,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query(new ZodPipe(diagramThemeQuerySchema)) q: { theme: 'light' | 'dark' },
+  ): Promise<DiagramProposalPreviewDto> {
+    return this.svc.diagramPreview(a, id, q.theme);
   }
 
   @Post(':id/accept')

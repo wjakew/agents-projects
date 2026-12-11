@@ -61,7 +61,10 @@ Diagram (klucz `D-x`, projekt opcjonalny) to dokument JSON: węzły (`id`, `labe
 - **Konflikty:** z `baseVersion` (wymagane w `PUT /diagrams/:key/doc`) serwer zwraca 409 i `currentVersion`, gdy diagram zmienił się w międzyczasie.
 - **Odczyt:** `GET /diagrams/:key?format=mermaid` zwraca najkrótszy opis (text/plain), `format=svg` obraz do podglądu, domyślnie JSON z `refs` (aktualny tytuł i status powiązanych zadań).
 - **Limity:** 500 węzłów, 1000 połączeń, 200 operacji na żądanie, 512 KB dokumentu.
-- **MCP:** `list_diagrams`, `get_diagram`, `create_diagram`, `edit_diagram`, `delete_diagram` (przykłady w `docs/hermes.md`).
+- **Historia:** `GET /diagrams/:key/revisions`: każde wywołanie agenta to osobna wersja, edycje człowieka łączą się w sesje po 10 minut. Zmianę agenta cofa `POST /events/:seq/revert` (`eventSeq` z wersji).
+- **Komentarze:** `GET` i `POST /diagrams/:key/comments`, jak pod zadaniami i notatkami (@wzmianki, powiadomienia).
+- **Tryb draft:** `GET /proposals/:id/preview?theme=light|dark` pokazuje propozycję zastosowaną na bieżącej wersji: SVG z obrysami dodanych, zmienionych i usuniętych elementów, `summary` i `error`, gdy zmiany nie da się już zastosować.
+- **MCP:** `list_diagrams`, `get_diagram`, `create_diagram`, `edit_diagram`, `delete_diagram`, a `list_comments` / `add_comment` przyjmują też klucz `D-…` (przykłady w `docs/hermes.md`).
 
 ```bash
 curl -X POST https://projekty.example.com/api/v1/diagrams/D-1/ops \

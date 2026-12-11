@@ -651,14 +651,15 @@ Podaj baseVersion z get_diagram, żeby nie nadpisać zmian ludzi: przy nieaktual
 
   // ---------- Komentarze, powiadomienia, wyszukiwanie ----------
 
-  const commentTarget = (k: string) => (/^N-\d+$/.test(k) ? ('note' as const) : ('task' as const));
-  const targetKey = key('Klucz zadania albo notatki', 'WEB-12 albo N-8');
-  if (can(actor, 'tasks', 'read') || can(actor, 'notes', 'read'))
+  const commentTarget = (k: string) =>
+    /^N-\d+$/.test(k) ? ('note' as const) : /^D-\d+$/.test(k) ? ('diagram' as const) : ('task' as const);
+  const targetKey = key('Klucz zadania, notatki albo diagramu', 'WEB-12, N-8 albo D-3');
+  if (can(actor, 'tasks', 'read') || can(actor, 'notes', 'read') || can(actor, 'diagrams', 'read'))
     server.registerTool(
       'list_comments',
       {
         title: 'Komentarze',
-        description: 'Komentarze pod zadaniem albo notatką, od najstarszego.',
+        description: 'Komentarze pod zadaniem, notatką albo diagramem, od najstarszego.',
         inputSchema: { key: targetKey },
         annotations: readOnly,
       },
@@ -666,13 +667,13 @@ Podaj baseVersion z get_diagram, żeby nie nadpisać zmian ludzi: przy nieaktual
         d.comments.list(actor, commentTarget(k), k),
       ),
     );
-  if (can(actor, 'tasks', 'update') || can(actor, 'notes', 'update'))
+  if (can(actor, 'tasks', 'update') || can(actor, 'notes', 'update') || can(actor, 'diagrams', 'update'))
     server.registerTool(
       'add_comment',
       {
         title: 'Dodaj komentarz',
         description:
-          'Komentarz w markdown pod zadaniem albo notatką. Wspomnij osobę, pisząc @Imię Nazwisko (dokładnie jak w list_people): dostanie powiadomienie. Komentarze nie przechodzą przez tryb draft.',
+          'Komentarz w markdown pod zadaniem, notatką albo diagramem. Wspomnij osobę, pisząc @Imię Nazwisko (dokładnie jak w list_people): dostanie powiadomienie. Komentarze nie przechodzą przez tryb draft.',
         inputSchema: { key: targetKey, body: createCommentSchema.shape.body },
         annotations: writes,
       },

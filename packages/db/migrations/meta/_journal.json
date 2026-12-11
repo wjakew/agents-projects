@@ -71,6 +71,13 @@
       "when": 1796992480998,
       "tag": "0009_diagrams_agent_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796995243091,
+      "tag": "0010_diagram_comments",
+      "breakpoints": true
     }
   ]
 }

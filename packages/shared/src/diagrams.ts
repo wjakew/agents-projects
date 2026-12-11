@@ -378,6 +378,74 @@ export function isDiagramChangeEmpty(c: DiagramChanges): boolean {
   return ![...Object.values(c.nodes), ...Object.values(c.edges)].some((x) => x.length);
 }
 
+// ---------- Różnice do podglądu (historia, propozycje, zmiany agenta) ----------
+
+/** Oznaczenie elementu w podglądzie różnic. */
+export type DiagramMark = 'add' | 'chg' | 'del';
+export interface DiagramDiffView {
+  /** Stan „po” z dołożonymi usuniętymi elementami (rysowanymi jako duchy). */
+  doc: DiagramDoc;
+  nodes: Record<string, DiagramMark>;
+  edges: Record<string, DiagramMark>;
+  changes: DiagramChanges;
+}
+
+/** Stan „po” z naniesionymi zmianami względem „przed”; usunięte elementy zostają jako duchy. */
+export function diagramDiffView(before: DiagramDoc, after: DiagramDoc): DiagramDiffView {
+  const changes = diffDiagrams(before, after);
+  const nodes: Record<string, DiagramMark> = {};
+  const edges: Record<string, DiagramMark> = {};
+  for (const id of changes.nodes.added) nodes[id] = 'add';
+  for (const id of changes.nodes.changed) nodes[id] = 'chg';
+  for (const id of changes.nodes.removed) nodes[id] = 'del';
+  for (const id of changes.edges.added) edges[id] = 'add';
+  for (const id of changes.edges.changed) edges[id] = 'chg';
+  for (const id of changes.edges.removed) edges[id] = 'del';
+  const gone = new Set(changes.nodes.removed);
+  const ghostNodes = before.nodes.filter((n) => gone.has(n.id));
+  const ids = new Set([...after.nodes, ...ghostNodes].map((n) => n.id));
+  const goneEdges = new Set(changes.edges.removed);
+  const ghostEdges = before.edges.filter((e) => goneEdges.has(e.id) && ids.has(e.from) && ids.has(e.to));
+  return {
+    doc: {
+      ...after,
+      // Duch w ramce, której już nie ma, rysujemy bez ramki.
+      nodes: [
+        ...after.nodes,
+        ...ghostNodes.map((n) => (n.parent && !ids.has(n.parent) ? { ...n, parent: undefined } : n)),
+      ],
+      edges: [...after.edges, ...ghostEdges],
+    },
+    nodes,
+    edges,
+    changes,
+  };
+}
+
+function plPlural(n: number, [one, few, many]: [string, string, string]): string {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  return `${n} ${n === 1 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many}`;
+}
+
+/** Opis zmian po polsku, np. „dodano 2 węzły i 1 połączenie, zmieniono 1 węzeł”. */
+export function describeDiagramChanges(c: DiagramChanges): string {
+  const N: [string, string, string] = ['węzeł', 'węzły', 'węzłów'];
+  const E: [string, string, string] = ['połączenie', 'połączenia', 'połączeń'];
+  const part = (verb: string, k: 'added' | 'changed' | 'removed') => {
+    const xs = [
+      c.nodes[k].length ? plPlural(c.nodes[k].length, N) : '',
+      c.edges[k].length ? plPlural(c.edges[k].length, E) : '',
+    ].filter(Boolean);
+    return xs.length ? `${verb} ${xs.join(' i ')}` : '';
+  };
+  return (
+    [part('dodano', 'added'), part('zmieniono', 'changed'), part('usunięto', 'removed')]
+      .filter(Boolean)
+      .join(', ') || 'bez zmian w elementach'
+  );
+}
+
 /** Etykiety do wyszukiwania pełnotekstowego. */
 export function diagramLabelsText(d: DiagramDoc): string {
   return [...d.nodes.map((n) => n.label), ...d.edges.map((e) => e.label ?? '')]
@@ -874,6 +942,24 @@ export interface DiagramPreviewDto {
   nodes: number;
   edges: number;
   warnings: string[];
+}
+
+export const diagramThemeQuerySchema = z.object({
+  theme: z.enum(DIAGRAM_THEMES, { error: 'Motyw: light albo dark' }).default('light'),
+});
+
+/** Podgląd propozycji agenta (tryb draft) na bieżącej wersji diagramu. */
+export interface DiagramProposalPreviewDto {
+  /** SVG stanu po zmianie z obrysami: dodane, zmienione, usunięte (duchy). */
+  svg: string;
+  changes: DiagramChanges;
+  /** Np. „dodano 2 węzły, zmieniono 1 połączenie”. */
+  summary: string;
+  /** Wersja, na której agent oparł propozycję, i wersja aktualna (null dla nowego diagramu). */
+  baseVersion: number | null;
+  currentVersion: number | null;
+  /** Propozycji nie da się zastosować na bieżącej wersji (np. usunięty węzeł). */
+  error: string | null;
 }
 export const diagramListQuerySchema = z.object({
   project: z.string().trim().max(10).optional(),
