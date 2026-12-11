@@ -242,7 +242,7 @@ export class AttachmentsController {
   }
 }
 
-const TRASH_TYPES = ['project', 'task', 'note', 'attachment'] as const;
+const TRASH_TYPES = ['project', 'task', 'note', 'diagram', 'attachment'] as const;
 
 @Controller('trash')
 export class TrashController {

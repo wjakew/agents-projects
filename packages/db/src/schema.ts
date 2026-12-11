@@ -168,7 +168,7 @@ const actorCols = () => ({
   deletedBy: uuid('deleted_by').references(() => principals.id, { onDelete: 'set null' }),
 });
 
-/** Liczniki kluczy biznesowych: project:<id> dla WEB-1…, "task" dla T-1…, "note" dla N-1… */
+/** Liczniki kluczy biznesowych: project:<id> dla WEB-1…, "task" dla T-1…, "note" dla N-1…, "diagram" dla D-1… */
 export const counters = pgTable('counters', {
   scope: text('scope').primaryKey(),
   value: integer('value').notNull().default(0),
@@ -253,6 +253,37 @@ export const notes = pgTable(
     index('notes_project_idx').on(t.projectId),
     index('notes_search_idx').using('gin', t.search),
     index('notes_title_trgm_idx').using('gin', sql`${t.title} gin_trgm_ops`),
+  ],
+);
+
+/** Diagram (ADR-017): dokument JSON z węzłami i krawędziami, wersjonowany licznikiem. */
+export const diagrams = pgTable(
+  'diagrams',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    key: text('key').notNull(),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'restrict' }),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    /** DiagramDoc z @ap/shared, walidowany przy każdym zapisie. */
+    doc: jsonb('doc').$type<Record<string, unknown>>().notNull(),
+    /** Rośnie o 1 przy każdej zmianie dokumentu; podstawa blokady optymistycznej (baseVersion). */
+    version: integer('version').notNull().default(1),
+    nodeCount: integer('node_count').notNull().default(0),
+    edgeCount: integer('edge_count').notNull().default(0),
+    /** Etykiety węzłów i krawędzi do wyszukiwania. */
+    labelsText: text('labels_text').notNull().default(''),
+    pinned: boolean('pinned').notNull().default(false),
+    search: tsvector('search').generatedAlwaysAs(
+      sql`setweight(to_tsvector('simple', coalesce(key, '') || ' ' || coalesce(title, '')), 'A') || setweight(to_tsvector('simple', coalesce(description, '') || ' ' || coalesce(labels_text, '')), 'B')`,
+    ),
+    ...actorCols(),
+  },
+  (t) => [
+    uniqueIndex('diagrams_key_uq').on(t.key),
+    index('diagrams_project_idx').on(t.projectId),
+    index('diagrams_search_idx').using('gin', t.search),
+    index('diagrams_title_trgm_idx').using('gin', sql`${t.title} gin_trgm_ops`),
   ],
 );
 
@@ -561,7 +592,7 @@ export const savedFilters = pgTable(
   (t) => [uniqueIndex('saved_filters_owner_name_uq').on(t.ownerId, sql`lower(${t.name})`)],
 );
 
-export const revisionObject = pgEnum('revision_object', ['project', 'task', 'note']);
+export const revisionObject = pgEnum('revision_object', ['project', 'task', 'note', 'diagram']);
 
 /** Wersja tytułu i treści (opis zadania / projektu, treść notatki) po zmianie. */
 export const revisions = pgTable(

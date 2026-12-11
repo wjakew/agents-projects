@@ -1,9 +1,13 @@
 import { agents, changeRequests, type Db, projects } from '@ap/db';
 import {
   type ChangeRequestDto,
+  createDiagramSchema,
   createNoteSchema,
   createProjectSchema,
   createTaskSchema,
+  diagramOpsSchema,
+  putDiagramDocSchema,
+  updateDiagramSchema,
   updateNoteSchema,
   updateProjectSchema,
   updateTaskSchema,
@@ -20,6 +24,7 @@ import { AgentAuthService } from '../agents/agent-auth.service';
 import { AuditService } from '../audit/audit.service';
 import type { Actor, AgentActor, AuthUser } from '../common/decorators';
 import { InjectDb } from '../db/db.module';
+import { DiagramsService } from '../work/diagrams.service';
 import { DraftsService } from '../work/drafts.service';
 import { NotesService } from '../work/notes.service';
 import { NotificationsService } from '../work/notifications.service';
@@ -44,6 +49,7 @@ export class ProposalsService {
     private readonly tasks: TasksService,
     private readonly notes: NotesService,
     private readonly projectsSvc: ProjectsService,
+    private readonly diagrams: DiagramsService,
   ) {}
 
   async list(
@@ -168,6 +174,17 @@ export class ProposalsService {
         } else if (cr.action === 'update')
           await this.notes.update(agent, cr.objectKey!, updateNoteSchema.parse(p), meta);
         else await this.notes.remove(agent, cr.objectKey!, meta);
+      } else if (cr.objectType === 'diagram') {
+        if (cr.action === 'create') {
+          const r = await this.diagrams.create(agent, createDiagramSchema.parse(p), meta);
+          resultKey = 'key' in r ? r.key : null;
+        } else if (cr.action === 'delete') await this.diagrams.remove(agent, cr.objectKey!, meta);
+        else if (Array.isArray(p.ops) && !p.ops.length)
+          await this.diagrams.relayout(agent, cr.objectKey!, {}, meta);
+        else if ('ops' in p) await this.diagrams.ops(agent, cr.objectKey!, diagramOpsSchema.parse(p), meta);
+        else if ('doc' in p || 'mermaid' in p)
+          await this.diagrams.putDoc(agent, cr.objectKey!, putDiagramDocSchema.parse(p), meta);
+        else await this.diagrams.update(agent, cr.objectKey!, updateDiagramSchema.parse(p), meta);
       } else if (cr.action === 'create') {
         const r = await this.projectsSvc.create(agent, createProjectSchema.parse(p), meta);
         resultKey = 'key' in r ? r.key : null;

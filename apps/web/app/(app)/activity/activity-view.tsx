@@ -36,11 +36,13 @@ const OBJECT: Record<EventDto['objectType'], string> = {
   project: 'Projekt',
   task: 'Zadanie',
   note: 'Notatka',
+  diagram: 'Diagram',
 };
 const RESTORED: Record<EventDto['objectType'], string> = {
   project: 'Projekt przywrócony z kosza',
   task: 'Zadanie przywrócone z kosza',
   note: 'Notatka przywrócona z kosza',
+  diagram: 'Diagram przywrócony z kosza',
 };
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const q = (s: string) => (s ? ` „${s}”` : '');

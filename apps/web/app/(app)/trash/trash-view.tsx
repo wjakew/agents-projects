@@ -10,6 +10,7 @@ const TYPE: Record<TrashType, string> = {
   project: 'Projekt',
   task: 'Zadanie',
   note: 'Notatka',
+  diagram: 'Diagram',
   attachment: 'Plik',
 };
 const th = 'border-b-2 border-line px-2 py-2 text-left text-xs font-semibold whitespace-nowrap text-sub';

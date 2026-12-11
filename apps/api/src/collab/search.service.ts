@@ -1,4 +1,4 @@
-import { type Db, type DbOrTx, notes, projects, tasks } from '@ap/db';
+import { type Db, type DbOrTx, diagrams, notes, projects, tasks } from '@ap/db';
 import { type SearchResultDto, TASK_STATUS_LABELS } from '@ap/shared';
 import { Injectable } from '@nestjs/common';
 import { and, desc, eq, ilike, isNull, or, type SQL, sql } from 'drizzle-orm';
@@ -8,8 +8,8 @@ import { scopeWhere } from '../work/access';
 import { likeEscape } from '../work/common';
 import { excerpt } from '../work/notes.service';
 
-const canRead = (a: Actor, r: 'projects' | 'tasks' | 'notes') =>
-  a.kind === 'user' || a.permissions[r].includes('read');
+const canRead = (a: Actor, r: 'projects' | 'tasks' | 'notes' | 'diagrams') =>
+  a.kind === 'user' || !!a.permissions[r]?.includes('read');
 
 /**
  * Globalne wyszukiwanie (ADR-005): pełnotekstowe po tytule i treści (tsvector, konfiguracja
@@ -103,6 +103,40 @@ export class SearchService {
           key: r.key,
           title: r.title,
           subtitle: [r.projectName ?? 'Bez projektu', excerpt(r.body, 80)].filter(Boolean).join(' · '),
+          project: r.projectKey ? { key: r.projectKey, name: r.projectName! } : null,
+          rank: Number(r.rank),
+        });
+    }
+
+    if (canRead(actor, 'diagrams')) {
+      const rank = sql<number>`ts_rank(${diagrams.search}, ${tsq}) + word_similarity(${q}, ${diagrams.title}) + case when ${diagrams.key} = ${exactKey} then 10 else 0 end`;
+      const rows = await db
+        .select({
+          key: diagrams.key,
+          title: diagrams.title,
+          nodes: diagrams.nodeCount,
+          projectKey: projects.key,
+          projectName: projects.name,
+          rank,
+        })
+        .from(diagrams)
+        .leftJoin(projects, eq(projects.id, diagrams.projectId))
+        .where(
+          and(
+            isNull(diagrams.deletedAt),
+            isNull(projects.deletedAt),
+            scopeWhere(actor, { projectId: diagrams.projectId, leadId: projects.leadId }),
+            or(sql`${diagrams.search} @@ ${tsq}`, sql`${q} <% ${diagrams.title}`, eq(diagrams.key, exactKey)),
+          ),
+        )
+        .orderBy(desc(rank))
+        .limit(limit);
+      for (const r of rows)
+        hits.push({
+          type: 'diagram',
+          key: r.key,
+          title: r.title,
+          subtitle: [r.projectName ?? 'Bez projektu', `Diagram · ${r.nodes} el.`].join(' · '),
           project: r.projectKey ? { key: r.projectKey, name: r.projectName! } : null,
           rank: Number(r.rank),
         });

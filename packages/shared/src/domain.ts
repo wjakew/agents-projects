@@ -249,7 +249,7 @@ export interface NoteListItemDto {
   updatedBy: PrincipalRef | null;
   updatedAt: string;
 }
-export type TrashType = 'project' | 'task' | 'note' | 'attachment';
+export type TrashType = 'project' | 'task' | 'note' | 'diagram' | 'attachment';
 export interface TrashItemDto {
   type: TrashType;
   id: string;

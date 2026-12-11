@@ -11,6 +11,7 @@ const LABEL: Record<RevisionObject, string> = {
   task: 'opisu zadania',
   note: 'notatki',
   project: 'opisu projektu',
+  diagram: 'diagramu',
 };
 
 /** Przycisk „Historia” z oknem wersji tytułu i treści (opis zadania, notatka, opis projektu). */

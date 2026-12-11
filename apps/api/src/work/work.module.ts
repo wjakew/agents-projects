@@ -6,6 +6,8 @@ import { StreamController } from '../realtime/stream.controller';
 import { WebhooksController } from '../webhooks/webhooks.controller';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import { AttachmentsService } from './attachments.service';
+import { DiagramsController } from './diagrams.controller';
+import { DiagramsService } from './diagrams.service';
 import { DraftsService } from './drafts.service';
 import { LabelsService } from './labels.service';
 import { NotesService } from './notes.service';
@@ -30,6 +32,7 @@ import {
     ProjectsController,
     TasksController,
     NotesController,
+    DiagramsController,
     AttachmentsController,
     TrashController,
     PrincipalsController,
@@ -43,6 +46,7 @@ import {
     ProjectsService,
     TasksService,
     NotesService,
+    DiagramsService,
     TrashService,
     EventsService,
     WebhooksService,
@@ -56,6 +60,7 @@ import {
     ProjectsService,
     TasksService,
     NotesService,
+    DiagramsService,
     AttachmentsService,
     EventsService,
     LabelsService,

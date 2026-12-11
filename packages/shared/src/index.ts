@@ -220,5 +220,6 @@ export function initials(name: string): string {
 }
 export * from './agents';
 export * from './collab';
+export * from './diagrams';
 export * from './domain';
 export * from './realtime';

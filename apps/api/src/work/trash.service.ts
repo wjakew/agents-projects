@@ -1,4 +1,4 @@
-import { attachments, type Db, notes, principals, projects, tasks } from '@ap/db';
+import { attachments, type Db, diagrams, notes, principals, projects, tasks } from '@ap/db';
 import { TRASH_RETENTION_DAYS, type TrashItemDto, type TrashType } from '@ap/shared';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, type Column, eq, gt, isNotNull } from 'drizzle-orm';
@@ -15,7 +15,13 @@ const DAY = 24 * 60 * 60 * 1000;
  * Kosz: obiekty usunięte w ciągu ostatnich 30 dni. Trwałe czyszczenie starszych
  * wykona worker w fazie 4; do tego czasu są tylko ukryte.
  */
-const TRASH_RESOURCE = { project: 'projects', task: 'tasks', note: 'notes', attachment: 'files' } as const;
+const TRASH_RESOURCE = {
+  project: 'projects',
+  task: 'tasks',
+  note: 'notes',
+  diagram: 'diagrams',
+  attachment: 'files',
+} as const;
 
 @Injectable()
 export class TrashService {
@@ -29,7 +35,7 @@ export class TrashService {
     const since = new Date(Date.now() - TRASH_RETENTION_DAYS * DAY);
     const recent = (c: Column) => and(isNotNull(c), gt(c, since));
     const by = pref(principals);
-    const [p, t, n, a] = await Promise.all([
+    const [p, t, n, d, a] = await Promise.all([
       this.db
         .select({
           id: projects.id,
@@ -51,6 +57,17 @@ export class TrashService {
         .from(notes)
         .leftJoin(principals, eq(principals.id, notes.deletedBy))
         .where(recent(notes.deletedAt)),
+      this.db
+        .select({
+          id: diagrams.id,
+          key: diagrams.key,
+          title: diagrams.title,
+          deletedAt: diagrams.deletedAt,
+          by,
+        })
+        .from(diagrams)
+        .leftJoin(principals, eq(principals.id, diagrams.deletedBy))
+        .where(recent(diagrams.deletedAt)),
       this.db
         .select({
           id: attachments.id,
@@ -84,13 +101,19 @@ export class TrashService {
           purgeAt: iso(new Date(r.deletedAt!.getTime() + TRASH_RETENTION_DAYS * DAY)),
         }),
       );
-    return [...map('project', p), ...map('task', t), ...map('note', n), ...map('attachment', a)].sort(
-      (x, y) => y.deletedAt.localeCompare(x.deletedAt),
-    );
+    return [
+      ...map('project', p),
+      ...map('task', t),
+      ...map('note', n),
+      ...map('diagram', d),
+      ...map('attachment', a),
+    ].sort((x, y) => y.deletedAt.localeCompare(x.deletedAt));
   }
 
   async restore(user: AuthUser, type: TrashType, id: string): Promise<void> {
-    const t = { project: projects, task: tasks, note: notes, attachment: attachments }[type];
+    const t = { project: projects, task: tasks, note: notes, diagram: diagrams, attachment: attachments }[
+      type
+    ];
     if (!t) throw new NotFoundException('Nieznany typ obiektu');
     let owner: {
       createdBy: string | null;
@@ -113,7 +136,7 @@ export class TrashService {
       if (!r) throw new NotFoundException('Nie ma tego obiektu w koszu');
       owner = { createdBy: r.uploadedBy, ...(await this.files.ownerScope(r.ownerType, r.ownerId)) };
     } else {
-      const tbl = type === 'task' ? tasks : notes;
+      const tbl = type === 'task' ? tasks : type === 'note' ? notes : diagrams;
       const [r] = await this.db
         .select({
           createdBy: tbl.createdBy,

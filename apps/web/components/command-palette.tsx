@@ -122,6 +122,7 @@ const TYPE_LABEL: Record<SearchResultDto['type'], string> = {
   task: 'Zadanie',
   note: 'Notatka',
   project: 'Projekt',
+  diagram: 'Diagram',
 };
 
 function Palette({ open, onClose, onHelp }: { open: boolean; onClose: () => void; onHelp: () => void }) {

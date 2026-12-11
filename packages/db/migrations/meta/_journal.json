@@ -57,6 +57,20 @@
       "when": 1796987993666,
       "tag": "0007_harsh_layla_miller",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796992478810,
+      "tag": "0008_diagrams",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796992480998,
+      "tag": "0009_diagrams_agent_permissions",
+      "breakpoints": true
     }
   ]
 }

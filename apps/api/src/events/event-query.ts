@@ -1,4 +1,4 @@
-import { type DbOrTx, events, notes, principals, projects, tasks } from '@ap/db';
+import { type DbOrTx, diagrams, events, notes, principals, projects, tasks } from '@ap/db';
 import type { EventDto } from '@ap/shared';
 import { and, asc, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import type { Actor } from '../common/decorators';
@@ -6,7 +6,12 @@ import { inScope } from '../work/access';
 import { asRef, iso, pref } from '../work/common';
 
 /** Typy obiektów w feedzie i ich zasób w macierzy uprawnień agenta. */
-export const FEED_RESOURCE = { project: 'projects', task: 'tasks', note: 'notes' } as const;
+export const FEED_RESOURCE = {
+  project: 'projects',
+  task: 'tasks',
+  note: 'notes',
+  diagram: 'diagrams',
+} as const;
 export type FeedObjectType = keyof typeof FEED_RESOURCE;
 export const FEED_OBJECT_TYPES = Object.keys(FEED_RESOURCE) as FeedObjectType[];
 
@@ -36,6 +41,7 @@ export async function loadEvents(
       leadId: projects.leadId,
       taskKey: tasks.key,
       noteKey: notes.key,
+      diagramKey: diagrams.key,
     })
     .from(events)
     .leftJoin(principals, eq(principals.id, events.actorId))
@@ -43,6 +49,7 @@ export async function loadEvents(
     // Aktualny klucz dla zdarzeń bez klucza w danych (pliki, przywrócenie z kosza).
     .leftJoin(tasks, and(eq(events.objectType, 'task'), eq(sql`${tasks.id}::text`, events.objectId)))
     .leftJoin(notes, and(eq(events.objectType, 'note'), eq(sql`${notes.id}::text`, events.objectId)))
+    .leftJoin(diagrams, and(eq(events.objectType, 'diagram'), eq(sql`${diagrams.id}::text`, events.objectId)))
     .where(and(inArray(events.objectType, FEED_OBJECT_TYPES), ...where))
     .orderBy(opts.forward ? asc(events.seq) : desc(events.seq))
     .limit(opts.limit);
@@ -59,7 +66,7 @@ export async function loadEvents(
         ? r.data.key
         : r.objectType === 'project'
           ? (r.projectKey ?? null)
-          : (r.taskKey ?? r.noteKey ?? null),
+          : (r.taskKey ?? r.noteKey ?? r.diagramKey ?? null),
     project: r.projectKey ? { key: r.projectKey, name: r.projectName! } : null,
     data: r.data,
     projectId: r.projectId,

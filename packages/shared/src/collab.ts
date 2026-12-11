@@ -147,7 +147,7 @@ export const searchQuerySchema = z.object({
   q: z.string({ error: 'Wpisz frazę' }).trim().min(1, 'Wpisz frazę').max(200),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
-export type SearchResultType = 'task' | 'note' | 'project';
+export type SearchResultType = 'task' | 'note' | 'project' | 'diagram';
 export interface SearchResultDto {
   type: SearchResultType;
   key: string;
@@ -159,7 +159,7 @@ export interface SearchResultDto {
 
 // ---------- Historia wersji ----------
 
-export type RevisionObject = 'project' | 'task' | 'note';
+export type RevisionObject = 'project' | 'task' | 'note' | 'diagram';
 export interface RevisionDto {
   id: number;
   title: string;
@@ -173,7 +173,7 @@ export interface RevisionDto {
 
 /** Wynik cofnięcia zmiany. */
 export interface RevertResultDto {
-  objectType: 'project' | 'task' | 'note';
+  objectType: 'project' | 'task' | 'note' | 'diagram';
   objectKey: string | null;
   message: string;
 }
@@ -204,7 +204,7 @@ export interface ChangeRequestDto {
   id: string;
   agent: PrincipalRef;
   action: 'create' | 'update' | 'delete';
-  objectType: 'project' | 'task' | 'note';
+  objectType: 'project' | 'task' | 'note' | 'diagram';
   objectKey: string | null;
   project: ProjectRef | null;
   summary: string;
@@ -236,6 +236,7 @@ export const rejectChangeRequestSchema = z.object({
 export function objectHref(objectType: string, key: string | null): string {
   if (objectType === 'task' && key) return `/tasks?task=${encodeURIComponent(key)}`;
   if (objectType === 'note' && key) return `/notes?note=${encodeURIComponent(key)}`;
+  if (objectType === 'diagram' && key) return `/diagrams/${encodeURIComponent(key)}`;
   if (objectType === 'project' && key) return `/projects/${encodeURIComponent(key)}`;
   if (objectType === 'proposal') return '/proposals';
   return '/';

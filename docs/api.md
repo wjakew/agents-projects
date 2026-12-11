@@ -52,6 +52,16 @@ Każdy błąd to `application/problem+json` (RFC 9457) z polskim komunikatem:
 - **Tryb draft:** agent w trybie draft dostaje na zapis **202** z propozycją (`ProposedDto`) zamiast zmiany. Decyzja przychodzi jako powiadomienie `proposal_decided`.
 - **Dziennik:** każda zmiana zapisuje zdarzenie w tej samej transakcji; zmiany agentów można cofać (`POST /events/:seq/revert`).
 
+## Diagramy
+
+Diagram (klucz `D-x`, projekt opcjonalny) to dokument JSON: węzły (`id`, `label`, `shape`, `color`, `parent`, `link`, pozycja) i połączenia. Uprawnienie agenta: `diagrams`.
+
+- **Utworzenie:** `POST /diagrams` z `mermaid` (flowchart) albo `doc`. Pozycji nie trzeba podawać: serwer układa diagram (ELK). Nieobsługiwane konstrukcje Mermaid (style, klasy) wracają w `warnings`. Dyrektywy w komentarzach: `%% task: id WEB-12`, `%% note: id N-3`, `%% shape: id note`, `%% color: id blue`.
+- **Zmiany:** `POST /diagrams/:key/ops` z listą operacji (`add_node`, `update_node`, `remove_node`, `add_edge`, `update_edge`, `remove_edge`, `set_direction`), wszystkie albo żadna. Błąd to 422 z `errors[0].path` = `ops.N`. `layout: "new"` (domyślnie) ustawia tylko nowe węzły obok sąsiada albo węzła `near`.
+- **Konflikty:** z `baseVersion` (wymagane w `PUT /diagrams/:key/doc`) serwer zwraca 409 i `currentVersion`, gdy diagram zmienił się w międzyczasie.
+- **Odczyt:** `GET /diagrams/:key?format=mermaid` zwraca najkrótszy opis (text/plain), `format=svg` obraz do podglądu, domyślnie JSON z `refs` (aktualny tytuł i status powiązanych zadań).
+- **Limity:** 500 węzłów, 1000 połączeń, 200 operacji na żądanie, 512 KB dokumentu.
+
 ## Zmiany na żywo
 
 | Sposób | Kiedy |
