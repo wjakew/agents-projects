@@ -128,7 +128,7 @@ export function TotpEnroll({ onEnabled }: { onEnabled: (codes: string[]) => void
             id={id}
             inputMode="numeric"
             autoComplete="one-time-code"
-            placeholder="123 456"
+            placeholder="6 cyfr"
             maxLength={7}
             required
             value={code}
