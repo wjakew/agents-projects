@@ -510,6 +510,7 @@ describe('dokumentacja OpenAPI', () => {
     expect(routes.sort()).toEqual(
       [
         'GET /me',
+        'GET /me/activity',
         'GET /me/permissions',
         'GET /me/skill',
         'GET /me/skill/version',

@@ -372,6 +372,56 @@ const schemas: Record<string, Json> = {
     ),
     warnings: arr(str()),
   }),
+  AgentActivity: obj({
+    me: obj({
+      id: str(undefined, { format: 'uuid' }),
+      name: str(),
+      kind: str(undefined, { enum: ['user', 'agent'] }),
+      mode: nullable(str(undefined, { enum: ['full', 'draft'] })),
+    }),
+    cursor: nullable({ type: 'integer' }),
+    nextCursor: { type: 'integer', description: 'Podaj jako ?after= w kolejnym wywołaniu' },
+    summary: obj(
+      Object.fromEntries(
+        [
+          'unreadNotifications',
+          'unreadMentions',
+          'assignedOpen',
+          'overdue',
+          'inReview',
+          'pendingProposals',
+          'decidedProposals',
+          'relatedChanges',
+        ].map((k) => [k, { type: 'integer' }]),
+      ),
+    ),
+    mentions: arr(ref('Notification')),
+    notifications: arr(ref('Notification')),
+    tasks: arr({ allOf: [ref('Task'), obj({ overdue: { type: 'boolean' } })] }),
+    reviews: arr(ref('Task')),
+    changes: arr(ref('Event')),
+    proposals: obj({ pending: arr(ref('ChangeRequest')), decided: arr(ref('ChangeRequest')) }),
+    nextActions: arr(
+      obj({
+        kind: str(undefined, {
+          enum: [
+            'reply_mention',
+            'reply_comment',
+            'overdue_task',
+            'start_task',
+            'review_task',
+            'proposal_rejected',
+            'mark_read',
+          ],
+        }),
+        objectType: nullable(str()),
+        objectKey: nullable(str()),
+        title: str(),
+        call: str('Wywołanie REST, które wykonuje krok'),
+        notificationId: nullable(str(undefined, { format: 'uuid' })),
+      }),
+    ),
+  }),
   SkillVersion: obj({
     latest: str('Aktualna wersja skilla: <wersja aplikacji>+<skrót>, np. 1.0.0+3f9a1c0b2e'),
     appVersion: str(),
@@ -572,6 +622,8 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
         '  bez projektu. Obiekty spoza zakresu nie istnieją dla agenta: **404**.',
         '- Zacznij od `GET /health/agent` (stan usługi i klucza) oraz `GET /me/permissions` (uprawnienia,',
         '  zakres i lista możliwości; `?check=tasks:update&object=WEB-12` sprawdza konkretną akcję).',
+        '- Aktywna praca: `GET /me/activity?after=<kursor>` (wzmianki, przypisane zadania, przeglądy, zmiany przy',
+        '  Twoich obiektach, propozycje i `nextActions`) na starcie sesji i co kilka minut.',
         '- Osoby do przypisania i @wzmianek: `GET /principals/search?q=…`.',
         '- Artefakty: raporty HTML (`POST /artifacts`), widoczne dla wszystkich użytkowników.',
         '- Zmiany zrobione przez ludzi: webhooki (`POST /webhooks`), strumień `GET /stream` (SSE)',
@@ -641,6 +693,19 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
             q('object', 'Klucz obiektu: WEB, WEB-12, T-3, N-8, D-4, A-5'),
           ],
           responses: { ...ok(ref('PermissionsReport')), ...errors },
+        }),
+      },
+      '/me/activity': {
+        get: op('Moja skrzynka: wzmianki, zadania, zmiany i następne kroki', {
+          tags: ['Tożsamość'],
+          description:
+            'Jedno wywołanie do aktywnej pracy agenta: nieprzeczytane @wzmianki i inne powiadomienia, otwarte zadania przypisane do Ciebie (`overdue`), zadania do przeglądu, cudze zmiany przy Twoich obiektach od kursora, Twoje propozycje (tryb draft) i `nextActions`. Sekcje respektują uprawnienia i zakres. Bez `after` zmiany z ostatniej doby. Tylko odczyt: powiadomienia oznaczasz przez `POST /notifications/read`.',
+          parameters: [
+            q('after', 'Kursor: nextCursor z poprzedniej odpowiedzi', { type: 'integer', minimum: 0 }),
+            q('limit', '1–100, domyślnie 50', { type: 'integer', minimum: 1, maximum: 100 }),
+            q('include', 'Sekcje po przecinku: mentions,notifications,tasks,reviews,changes,proposals'),
+          ],
+          responses: { ...ok(ref('AgentActivity')), ...errors },
         }),
       },
       '/me/skill': {

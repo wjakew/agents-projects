@@ -21,6 +21,7 @@ import { type AppConfig, CONFIG } from '../config';
 import { EventsService } from '../events/events.service';
 import { RedisService } from '../redis/redis.service';
 import { RedisThrottlerStorage } from '../redis/throttler-storage';
+import { ActivityService } from '../self/activity.service';
 import { SelfService } from '../self/self.service';
 import { ArtifactsService } from '../work/artifacts.service';
 import { AttachmentsService } from '../work/attachments.service';
@@ -62,6 +63,7 @@ export class McpController {
     private readonly proposals: ProposalsService,
     private readonly artifacts: ArtifactsService,
     private readonly self: SelfService,
+    private readonly activity: ActivityService,
   ) {
     this.limiter = new RedisThrottlerStorage(redis);
   }
@@ -83,6 +85,7 @@ export class McpController {
       diagrams: this.diagrams,
       artifacts: this.artifacts,
       self: this.self,
+      activity: this.activity,
       attachments: this.attachments,
       events: this.events,
       principals: this.principals,

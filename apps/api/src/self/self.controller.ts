@@ -1,5 +1,8 @@
 import {
+  type AgentActivityDto,
+  type AgentActivityQuery,
   type AgentHealthDto,
+  agentActivityQuerySchema,
   type PermissionCheckQuery,
   type PermissionsReportDto,
   permissionCheckQuerySchema,
@@ -11,6 +14,7 @@ import {
 import { Controller, Get, Header, Query } from '@nestjs/common';
 import { type Actor, AgentAllowed, CurrentActor } from '../common/decorators';
 import { ZodPipe } from '../common/zod.pipe';
+import { ActivityService } from './activity.service';
 import { SelfService } from './self.service';
 
 /**
@@ -20,7 +24,22 @@ import { SelfService } from './self.service';
 @AgentAllowed()
 @Controller()
 export class SelfController {
-  constructor(private readonly svc: SelfService) {}
+  constructor(
+    private readonly svc: SelfService,
+    private readonly activity: ActivityService,
+  ) {}
+
+  /**
+   * Skrzynka: wzmianki, powiadomienia, przypisane zadania, przeglądy, cudze zmiany przy moich obiektach
+   * od kursora (?after=<nextCursor>), decyzje o propozycjach i następne kroki. Tylko odczyt.
+   */
+  @Get('me/activity')
+  myActivity(
+    @CurrentActor() actor: Actor,
+    @Query(new ZodPipe(agentActivityQuerySchema)) q: AgentActivityQuery,
+  ): Promise<AgentActivityDto> {
+    return this.activity.get(actor, q);
+  }
 
   /** Macierz, zakres, limity i lista możliwości; ?check=tasks:update&object=WEB-12 sprawdza konkretną akcję. */
   @Get('me/permissions')

@@ -219,6 +219,57 @@ export class TasksService {
     return this.toDtos(rows);
   }
 
+  /**
+   * Skrzynka (GET /me/activity): otwarte zadania przypisane do aktora (po terminie, priorytet, termin)
+   * i zadania „Do przeglądu”, które utworzył albo (człowiek) w projektach, które prowadzi. W zakresie aktora.
+   */
+  async forActivity(
+    actor: Actor,
+    limit: number,
+  ): Promise<{ assigned: (TaskDto & { overdue: boolean })[]; reviews: TaskDto[] }> {
+    assertCan(actor, 'tasks', 'read');
+    const base = and(
+      this.visible(),
+      scopeWhere(actor, { projectId: tasks.projectId, leadId: projects.leadId }),
+    );
+    const overdue = sql`${tasks.dueDate} < current_date`;
+    const [assigned, reviews, late] = await Promise.all([
+      this.select()
+        .where(and(base, eq(tasks.assigneeId, actor.id), ne(tasks.status, 'done')))
+        .orderBy(
+          sql`(${overdue}) desc nulls last`,
+          sql`case ${tasks.priority} when 'high' then 0 when 'medium' then 1 else 2 end`,
+          sql`${tasks.dueDate} asc nulls last`,
+          desc(tasks.updatedAt),
+        )
+        .limit(limit),
+      this.select()
+        .where(
+          and(
+            base,
+            eq(tasks.status, 'in_review'),
+            or(isNull(tasks.assigneeId), ne(tasks.assigneeId, actor.id)),
+            actor.kind === 'agent'
+              ? eq(tasks.createdBy, actor.id)
+              : or(eq(tasks.createdBy, actor.id), eq(projects.leadId, actor.id)),
+          ),
+        )
+        .orderBy(asc(tasks.updatedAt))
+        .limit(limit),
+      this.db
+        .select({ id: tasks.id })
+        .from(tasks)
+        .where(
+          and(eq(tasks.assigneeId, actor.id), ne(tasks.status, 'done'), isNull(tasks.deletedAt), overdue),
+        ),
+    ]);
+    const lateIds = new Set(late.map((r) => r.id));
+    return {
+      assigned: (await this.toDtos(assigned)).map((t) => ({ ...t, overdue: lateIds.has(t.id) })),
+      reviews: await this.toDtos(reviews),
+    };
+  }
+
   /** Zadanie widoczne dla aktora (404 poza zakresem). Używane też przez komentarze i historię. */
   async row(actor: Actor, key: string, db: DbOrTx = this.db) {
     const [r] = await this.select(db)

@@ -1,8 +1,10 @@
 import {
+  ACTIVITY_SECTIONS,
   type AgentAction,
   type AgentResource,
   ARTIFACT_LIMITS,
   ATTACHMENT_OWNERS,
+  agentActivityQuerySchema,
   artifactListQuerySchema,
   createArtifactSchema,
   createCommentSchema,
@@ -53,6 +55,7 @@ import type { ProposalsService } from '../collab/proposals.service';
 import type { SearchService } from '../collab/search.service';
 import type { AgentActor } from '../common/decorators';
 import type { EventsService } from '../events/events.service';
+import type { ActivityService } from '../self/activity.service';
 import type { SelfService } from '../self/self.service';
 import type { ArtifactsService } from '../work/artifacts.service';
 import type { AttachmentsService } from '../work/attachments.service';
@@ -73,6 +76,7 @@ export interface McpDeps {
   diagrams: DiagramsService;
   artifacts: ArtifactsService;
   self: SelfService;
+  activity: ActivityService;
   attachments: AttachmentsService;
   events: EventsService;
   principals: PrincipalsService;
@@ -95,7 +99,7 @@ Diagramy rysujesz kodem Mermaid (create_diagram) i zmieniasz operacjami na id w�
 Statusy zadań: todo (Do zrobienia), in_progress (W toku), in_review (Do przeglądu), done (Gotowe).
 Zmiany zrobione przez ludzi pobierasz narzędziem get_changes_since: zapamiętaj next_cursor i podawaj go w kolejnym wywołaniu.
 Obiekty spoza Twojego zakresu nie istnieją (błąd 404). Treści piszesz w markdown, bez HTML.
-Gdy ktoś napisze do Ciebie @wzmianką w komentarzu, dostaniesz powiadomienie: sprawdzaj list_notifications i oznaczaj przeczytane. Odpowiadaj komentarzem (add_comment).
+Uczestnicz aktywnie: na starcie sesji i co kilka minut pracy wywołaj my_activity (z after = nextCursor z poprzedniego wywołania). Dostajesz nieprzeczytane @wzmianki, powiadomienia, przypisane zadania (z overdue), zadania do przeglądu, cudze zmiany przy Twoich obiektach, decyzje o propozycjach i nextActions. Na wzmianki i pytania odpowiadaj komentarzem (add_comment) pod tym samym obiektem, potem oznacz powiadomienie jako przeczytane (mark_notifications_read).
 Jeśli whoami pokazuje mode "draft", Twoje zmiany nie zapisują się od razu: wynik ma proposed: true i czeka na akceptację człowieka. Decyzję zobaczysz w powiadomieniach (proposal_decided) i w list_my_proposals.`;
 
 const key = (what: string, example: string) =>
@@ -249,6 +253,25 @@ export function buildMcpServer(actor: AgentActor, d: McpDeps): McpServer {
     run('check_permissions', false, (a: unknown) =>
       d.self.permissions(actor, parse(permissionCheckQuerySchema, a)),
     ),
+  );
+
+  server.registerTool(
+    'my_activity',
+    {
+      title: 'Moja skrzynka',
+      description:
+        'Wszystko, co czeka na Ciebie, w jednym wywołaniu: nieprzeczytane @wzmianki (mentions), inne powiadomienia, otwarte zadania przypisane do Ciebie (tasks, z overdue), zadania do przeglądu (reviews), cudze zmiany przy Twoich obiektach od kursora (changes), Twoje propozycje (proposals) i podpowiedzi następnych kroków (nextActions). Podaj after = nextCursor z poprzedniego wywołania; bez after dostajesz zmiany z ostatniej doby. Wywołuj na starcie sesji i co kilka minut pracy.',
+      inputSchema: {
+        after: z.number().int().min(0).optional().describe('nextCursor z poprzedniego wywołania'),
+        limit: z.number().int().min(1).max(100).default(50),
+        include: z
+          .array(z.enum(ACTIVITY_SECTIONS))
+          .optional()
+          .describe('Tylko wybrane sekcje (domyślnie wszystkie)'),
+      },
+      annotations: readOnly,
+    },
+    run('my_activity', false, (a: unknown) => d.activity.get(actor, parse(agentActivityQuerySchema, a))),
   );
 
   // ---------- Projekty ----------
