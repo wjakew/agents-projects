@@ -9,7 +9,8 @@
       "!**/migrations",
       "!docs",
       "!**/next-env.d.ts",
-      "!**/.turbo"
+      "!**/.turbo",
+      "!agents-project-ios"
     ]
   },
   "formatter": {
