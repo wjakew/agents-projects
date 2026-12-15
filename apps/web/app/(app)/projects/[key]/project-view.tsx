@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Board } from '@/components/board';
+import { ActivityHeatmap } from '@/components/heatmap';
 import { HistoryButton } from '@/components/history';
 import { Picker } from '@/components/picker';
 import { Alert, Button, EmptyState, FilterInput, Input, Lozenge, Spinner } from '@/components/ui';
@@ -341,6 +342,7 @@ export function ProjectView({ projectKey }: { projectKey: string }) {
           ))}
         </div>
       </div>
+      <ActivityHeatmap project={p.key} title="Aktywność w projekcie" className="mb-4" />
       <div
         role="tablist"
         aria-label="Widoki projektu"

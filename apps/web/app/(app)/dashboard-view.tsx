@@ -15,8 +15,9 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { type ReactNode, useState } from 'react';
 import { describeEvent, EventObjectLink } from '@/components/events';
+import { ActivityHeatmap } from '@/components/heatmap';
 import { useOpenTask, useTaskUi } from '@/components/task-ui';
-import { Alert, Button, cx, Lozenge, plural } from '@/components/ui';
+import { Alert, Button, cx, Lozenge, plural, Segmented } from '@/components/ui';
 import { ago, PersonAvatar, PriorityIcon, StatusLozenge, useCanWrite, useMe } from '@/components/work';
 import { api } from '@/lib/api';
 import { useDecideProposal, useMarkRead } from '@/lib/collab';
@@ -87,38 +88,6 @@ function Section({
       </div>
       {children}
     </section>
-  );
-}
-
-function Segmented<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: { v: T; label: string }[];
-  onChange: (v: T) => void;
-}) {
-  return (
-    <fieldset className="inline-flex rounded-[3px] bg-soft p-0.5">
-      <legend className="sr-only">{label}</legend>
-      {options.map((o) => (
-        <button
-          key={o.v}
-          type="button"
-          aria-pressed={value === o.v}
-          onClick={() => onChange(o.v)}
-          className={cx(
-            'h-7 cursor-pointer rounded-[3px] px-3 text-[13px] font-medium',
-            value === o.v ? 'bg-bg text-blue shadow-sm' : 'text-sub hover:text-ink',
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
-    </fieldset>
   );
 }
 
@@ -817,6 +786,7 @@ export function DashboardView() {
                 <Waiting d={d} />
               </div>
               <Todo d={d} day={day} onClearDay={() => setDay(null)} />
+              <ActivityHeatmap title="Aktywność w projektach" />
               <Changes d={d} />
             </div>
             <aside aria-label="Decyzje i kontekst" className="flex min-w-0 flex-[1_1_300px] flex-col gap-6">
