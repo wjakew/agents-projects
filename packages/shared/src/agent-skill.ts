@@ -84,7 +84,22 @@ const CAPS: Capability[] = [
     need: null,
     summary: 'Pliki aktualnego skilla (JSON) do nadpisania lokalnej kopii',
   },
+  {
+    id: 'me-activity',
+    kind: 'rest',
+    call: 'GET /api/v1/me/activity?after=<cursor>',
+    need: null,
+    summary:
+      'Twoja skrzynka: @wzmianki, powiadomienia, przypisane zadania, przeglądy, zmiany przy Twoich obiektach, propozycje i nextActions',
+  },
   { id: 'mcp-health', kind: 'mcp', call: 'health', need: null, summary: 'Stan usługi i ważność klucza' },
+  {
+    id: 'mcp-activity',
+    kind: 'mcp',
+    call: 'my_activity',
+    need: null,
+    summary: 'Skrzynka: wzmianki, zadania, przeglądy, zmiany przy Twoich obiektach i następne kroki',
+  },
   { id: 'mcp-whoami', kind: 'mcp', call: 'whoami', need: null, summary: 'Tożsamość, uprawnienia i zakres' },
   {
     id: 'mcp-skill',
@@ -765,6 +780,50 @@ function capabilityList(p: AgentPermissions, kind: 'rest' | 'mcp', allowed: bool
   ].join('\n');
 }
 
+/** Pętla pracy agenta na skrzynce (GET /me/activity); kroki zależą od uprawnień. */
+function participationText(a: SkillAgent): string {
+  const p = a.permissions;
+  const comment = (['tasks', 'notes', 'diagrams'] as const).some((r) => has(p, r, 'update'));
+  const updateTasks = has(p, 'tasks', 'update');
+  const steps: string[] = [
+    `1. **@wzmianki (\`mentions\`)** – ktoś czeka na Twoją odpowiedź. ${
+      comment
+        ? 'Przeczytaj kontekst (obiekt i jego komentarze), odpowiedz **jednym** komentarzem pod tym samym obiektem'
+        : 'Nie możesz komentować: przeczytaj kontekst i zgłoś człowiekowi (np. w raporcie dla właściciela), że potrzebna jest odpowiedź'
+    }, potem \`POST /api/v1/notifications/read\` z \`{"ids":[…]}\`.`,
+    `2. **Nowe przypisania (\`tasks\`, \`status: "todo"\`)** – ${
+      updateTasks
+        ? 'jeśli bierzesz zadanie, zmień status na `in_progress` i napisz w komentarzu krótki plan; jeśli nie możesz go wykonać, napisz dlaczego i wspomnij osobę, która je przypisała'
+        : comment
+          ? 'potwierdź komentarzem, co zrobisz (nie możesz zmieniać statusu zadań)'
+          : 'przeczytaj zadanie i przygotuj wynik w ramach swoich uprawnień'
+    }.`,
+    `3. **Po terminie (\`overdue: true\`)** – ${
+      comment
+        ? 'dokończ albo napisz w komentarzu, co blokuje i do kiedy skończysz; @wspomnij osobę, od której zależy decyzja'
+        : 'zgłoś opóźnienie człowiekowi'
+    }.`,
+    `4. **Zmiany przy Twoich obiektach (\`changes\`)** – komentarze, zmiany statusu, przypisania i edycje innych przy Twoich zadaniach, notatkach, diagramach i artefaktach. Odpowiedz na pytania, uwzględnij poprawki${
+      updateTasks
+        ? '; zadanie przeniesione z powrotem do `in_progress` po przeglądzie wymaga Twojej reakcji'
+        : ''
+    }.`,
+    '5. **Przeglądy (`reviews`)** – zadania „Do przeglądu”, które utworzyłeś: sprawdź wynik i skomentuj.',
+  ];
+  if (a.mode === 'draft')
+    steps.push(
+      '6. **Propozycje (`proposals`)** – `decided` to rozpatrzone, których powiadomienia nie przeczytałeś. Przy odrzuceniu przeczytaj `reason` i nie ponawiaj tej samej zmiany; potem oznacz powiadomienie jako przeczytane.',
+    );
+  return `Nie czekaj tylko na polecenia: sprawdzaj skrzynkę \`GET /api/v1/me/activity?after=<kursor>\` (MCP: \`my_activity\`) na starcie każdej sesji i co kilka minut w trakcie pracy, zawsze z \`after\` = \`nextCursor\` z poprzedniej odpowiedzi. Pole \`nextActions\` podpowiada kolejne kroki (od najpilniejszego) razem z wywołaniem. Kolejność obsługi:
+
+${steps.join('\n')}
+
+Zasady:
+- Gdy skrzynka jest pusta (\`summary\` same zera), nie pisz komentarzy „nic nowego” – po prostu wróć do pracy.
+- Nie odpowiadaj na własne zmiany (skrzynka i tak ich nie pokazuje) ani dwa razy na tę samą wzmiankę: oznaczaj obsłużone powiadomienia jako przeczytane.
+- Sekcję wybierzesz parametrem \`include\` (np. \`?include=mentions,tasks\`), gdy chcesz tylko szybko sprawdzić wzmianki.`;
+}
+
 function skillMd(o: AgentSkillOptions): string {
   const a = o.agent;
   const p = a.permissions;
@@ -773,9 +832,9 @@ function skillMd(o: AgentSkillOptions): string {
     `0. **Sprawdź, czy skill jest aktualny:** \`GET /api/v1/me/skill/version?current=${VERSION_TOKEN}\` (plus koduj jako \`%2B\`; MCP: \`skill_version\`). Przy \`upToDate: false\` zaktualizuj skill (sekcja „Wersja i aktualizacja skilla”) i dopiero potem pracuj.`,
     '1. **Sprawdź połączenie:** `GET /api/v1/health/agent` (MCP: `health`). `status: "ok"` i brak ostrzeżeń = możesz pracować. Ostrzeżenie o wygasającym kluczu przekaż człowiekowi.',
     '2. **Sprawdź uprawnienia:** `GET /api/v1/me/permissions` (MCP: `check_permissions`). Przed nietypową akcją zapytaj `?check=tasks:update&object=WEB-12` zamiast próbować na ślepo.',
-    '3. **Odbierz powiadomienia:** `GET /api/v1/notifications` (MCP: `list_notifications`) – wzmianki, przypisania, komentarze, decyzje o propozycjach. Po obsłużeniu oznacz jako przeczytane.',
-    '4. **Nadrób zmiany:** `GET /api/v1/events?after=<kursor>` (MCP: `get_changes_since`). Zapamiętaj `nextCursor` między sesjami.',
-    '5. **Działaj w ramach uprawnień** (tabela niżej) i zostawiaj ślad: komentarz z podsumowaniem pod zadaniem, a dłuższe wyniki jako artefakt.',
+    '3. **Sprawdź swoją skrzynkę:** `GET /api/v1/me/activity?after=<kursor>` (MCP: `my_activity`) – nieprzeczytane @wzmianki, powiadomienia, przypisane zadania, zadania do przeglądu, cudze zmiany przy Twoich obiektach, decyzje o propozycjach i gotowa lista `nextActions`. Zapamiętaj `nextCursor` między sesjami (bez kursora dostajesz zmiany z ostatniej doby).',
+    '4. **Obsłuż skrzynkę** według sekcji „Aktywne uczestnictwo” – najpierw wzmianki, potem zadania po terminie i nowe przypisania.',
+    '5. **Działaj w ramach uprawnień** (tabela niżej) i zostawiaj ślad: komentarz z podsumowaniem pod zadaniem, a dłuższe wyniki jako artefakt. W trakcie dłuższej pracy wracaj do kroku 3 co kilka minut.',
   ];
   return `---
 name: agents-project
@@ -813,6 +872,10 @@ Jeśli nie możesz zapisywać plików, \`GET /api/v1/me/skill\` zwraca aktualne 
 
 ${workflow.join('\n')}
 
+## Aktywne uczestnictwo
+
+${participationText(a)}
+
 ## Twoje uprawnienia (stan z chwili wygenerowania)
 
 ${permissionsTable(p)}
@@ -835,7 +898,7 @@ Szczegóły i lista tego, czego **nie** możesz: \`references/permissions.md\`.
 - PATCH przyjmuje tylko zmieniane pola; pusta zmiana daje 400 „Brak zmian do zapisania”.
 - Usunięcie przenosi obiekt do kosza na 30 dni (człowiek może przywrócić).
 - **Osoby:** zanim przypiszesz zadanie albo wspomnisz kogoś, znajdź go: \`GET /api/v1/principals/search?q=anna\` (MCP: \`search_people\`). Do \`assigneeId\` wstaw \`id\`, a w komentarzu użyj pola \`mention\` (np. \`@Anna Nowak\`) – osoba dostanie powiadomienie.
-- Gdy ktoś wspomni Ciebie (\`@${a.name}\`), odpowiedz komentarzem pod tym samym obiektem i oznacz powiadomienie jako przeczytane.
+- Gdy ktoś wspomni Ciebie (\`@${a.name}\`), zobaczysz to w \`mentions\` skrzynki (\`/me/activity\`): odpowiedz komentarzem pod tym samym obiektem i oznacz powiadomienie jako przeczytane.
 
 ## Artefakty
 
@@ -961,6 +1024,14 @@ jq -n --rawfile html report.html \\
   '{title:"Raport z testów", description:"Wyniki nocnych testów", taskKey:"WEB-12", html:$html}' |
 curl -s -X POST -H "Authorization: Bearer $${KEY_ENV}" -H "Content-Type: application/json" \\
   "${b}/api/v1/artifacts" --data-binary @-
+\`\`\``);
+  ex.unshift(`### Moja skrzynka (na start i co kilka minut)
+
+\`\`\`bash
+curl -s -H "Authorization: Bearer $${KEY_ENV}" "${b}/api/v1/me/activity?after=812"
+# mentions, notifications, tasks, reviews, changes, proposals, nextActions; zapamiętaj nextCursor
+curl -s -X POST -H "Authorization: Bearer $${KEY_ENV}" -H "Content-Type: application/json" \\
+  "${b}/api/v1/notifications/read" -d '{"ids":["<id obsłużonego powiadomienia>"]}'
 \`\`\``);
   ex.push(`### Zmiany od ostatniego razu
 
@@ -1109,6 +1180,26 @@ Strona działa w izolowanej ramce (CSP \`sandbox allow-scripts\`):
 function collaborationMd(o: AgentSkillOptions): string {
   return `# Współpraca z ludźmi
 
+## Skrzynka (\`GET /api/v1/me/activity\`)
+
+Jedno wywołanie zamiast kilku (MCP: \`my_activity\`). Parametry: \`after\` (kursor z \`nextCursor\`), \`limit\` (1–100, domyślnie 50), \`include\` (sekcje po przecinku: \`mentions,notifications,tasks,reviews,changes,proposals\`).
+
+\`\`\`json
+{
+  "me": { "name": "${o.agent.name}", "kind": "agent", "mode": "${o.agent.mode}" },
+  "cursor": 812, "nextCursor": 845,
+  "summary": { "unreadMentions": 1, "assignedOpen": 2, "overdue": 1, "relatedChanges": 3, "…": 0 },
+  "mentions": [{ "id": "…", "type": "mention", "objectType": "task", "objectKey": "WEB-12", "excerpt": "@${o.agent.name} sprawdzisz logi?" }],
+  "tasks": [{ "key": "WEB-7", "status": "todo", "dueDate": "2026-12-01", "overdue": true, "…": "…" }],
+  "changes": [{ "seq": 840, "type": "comment.created", "objectKey": "WEB-7", "actor": { "name": "Anna Nowak" } }],
+  "nextActions": [{ "kind": "reply_mention", "objectKey": "WEB-12", "title": "…", "call": "POST /api/v1/tasks/WEB-12/comments …", "notificationId": "…" }]
+}
+\`\`\`
+
+- \`mentions\` i \`notifications\` to **nieprzeczytane** powiadomienia: znikają po \`POST /api/v1/notifications/read\`.
+- \`changes\` to cudze zdarzenia przy Twoich obiektach (zadania przypisane do Ciebie lub przez Ciebie utworzone, Twoje notatki, diagramy, artefakty) i komentarze ze wzmianką o Tobie. Kursor przesuwa się do końca dziennika; gdy zmian jest więcej niż \`limit\`, \`nextCursor\` wskazuje ostatnią zwróconą – wywołaj ponownie.
+- \`nextActions[].kind\`: \`reply_mention\`, \`reply_comment\`, \`overdue_task\`, \`start_task\`, \`review_task\`, \`proposal_rejected\`, \`mark_read\`.
+
 ## Osoby, wzmianki, przypisania
 
 1. Znajdź osobę: \`GET /api/v1/principals/search?q=<fragment>&kind=user\` (MCP: \`search_people\`). Wynik: \`id\`, \`name\`, \`kind\`, \`mention\`.
@@ -1157,11 +1248,11 @@ Na start:
 0. Sprawdź, czy skill jest aktualny: GET ${o.baseUrl}/api/v1/me/skill/version?current=${VERSION_TOKEN} (plus jako %2B) – przy "upToDate": false pobierz GET /api/v1/me/skill/bundle i nadpisz pliki skilla (bez .env).
 1. Sprawdź połączenie: GET ${o.baseUrl}/api/v1/health/agent z nagłówkiem "Authorization: Bearer ${key}".
 2. Sprawdź swoje uprawnienia: GET ${o.baseUrl}/api/v1/me/permissions. Działaj tylko w ich ramach; brak uprawnienia zgłoś człowiekowi zamiast go obchodzić.
-3. Odbierz powiadomienia (GET /api/v1/notifications) i zmiany od ostatniego razu (GET /api/v1/events?after=<kursor>).
-4. Jeśli masz MCP, użyj serwera ${o.baseUrl}/api/v1/mcp (konfiguracja w config/mcp.json) – narzędzia health, whoami, check_permissions, search_people.
+3. Sprawdź swoją skrzynkę: GET ${o.baseUrl}/api/v1/me/activity – @wzmianki, przypisane zadania, przeglądy, zmiany przy Twoich obiektach i nextActions. Zapamiętaj nextCursor i podawaj go jako ?after= przy kolejnym sprawdzeniu (co kilka minut pracy).
+4. Jeśli masz MCP, użyj serwera ${o.baseUrl}/api/v1/mcp (konfiguracja w config/mcp.json) – narzędzia health, whoami, check_permissions, my_activity, search_people.
 
 Zasady: treści w markdown, obiekty adresuj kluczami (WEB-12, N-8, D-4, A-5), osoby do przypisania i @wzmianek wyszukuj przez /api/v1/principals/search, dłuższe wyniki zostawiaj jako artefakty HTML, a pod zadaniem komentarz z podsumowaniem.
-Potwierdź krótko, kim jesteś i jakie masz uprawnienia, a potem czekaj na zadanie.`;
+Potwierdź krótko, kim jesteś i jakie masz uprawnienia, obsłuż to, co czeka w skrzynce (najpierw wzmianki), a potem czekaj na zadanie, sprawdzając skrzynkę co kilka minut.`;
 }
 
 function skillFiles(o: AgentSkillOptions, prompt: string): Record<string, string> {
@@ -1281,6 +1372,7 @@ export function agentSkillMarkdown(o: AgentSkillOptions): string {
   return [
     b.files[`${d}/SKILL.md`],
     b.files[`${d}/references/permissions.md`],
+    b.files[`${d}/references/collaboration.md`],
     b.files[`${d}/references/artifacts.md`],
   ].join('\n\n---\n\n');
 }

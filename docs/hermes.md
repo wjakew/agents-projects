@@ -77,6 +77,7 @@ Agent widzi tylko narzędzia, do których ma uprawnienia. Jeśli brakuje narzęd
 | `delete_diagram` | `diagrams.delete` | diagram do kosza |
 | `attach_file` | `files.create` | plik w base64, do 10 MB |
 | `health` | zawsze | stan usługi, ważność klucza, ostrzeżenia |
+| `my_activity` | zawsze (sekcje według uprawnień) | skrzynka: nieprzeczytane @wzmianki i powiadomienia, przypisane zadania (`overdue`), przeglądy, cudze zmiany przy obiektach agenta od kursora (`after`), propozycje i `nextActions` |
 | `check_permissions` | zawsze | uprawnienia; z `check` i `object` odpowiedź na jedno pytanie |
 | `search_people`, `list_people` | `users.read` | osoby i agenci do wzmianek i `assigneeId` |
 | `list_artifacts`, `get_artifact` | `artifacts.read` | artefakty HTML; `get_artifact` z `includeHtml` zwraca treść |
@@ -97,7 +98,7 @@ Zasady, które agent powinien znać (serwer przekazuje je w `instructions`):
 - obiekt spoza zakresu nie istnieje (błąd 404), brak uprawnienia daje 403;
 - błędy narzędzi wracają jako wynik z `isError` i polskim komunikatem, np. `Błąd 404: Nie znaleziono zadania`;
 - usunięcie przenosi obiekt do kosza na 30 dni;
-- @wzmianka (`@Hermes` w komentarzu człowieka) daje powiadomienie; Hermes odpowiada przez `add_comment`, a przeczytane oznacza `mark_notifications_read`;
+- Hermes sprawdza `my_activity` na starcie sesji i co kilka minut (z `after` = `nextCursor`); @wzmianka (`@Hermes` w komentarzu człowieka) trafia do `mentions`, Hermes odpowiada przez `add_comment`, a przeczytane oznacza `mark_notifications_read`;
 - w trybie draft zapis nie zmienia danych: wynik ma `proposed: true` i `changeRequest`, a decyzja przychodzi jako powiadomienie `proposal_decided`.
 
 ### Diagramy

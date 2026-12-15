@@ -27,6 +27,31 @@ const agent = (over: Partial<SkillAgent> = {}): SkillAgent => ({
 const KEY = 'ap_live_abcdef_0123456789';
 
 describe('buildAgentSkill', () => {
+  it('uczy aktywnej pracy na skrzynce /me/activity', () => {
+    const b = buildAgentSkill({ agent: agent(), baseUrl: 'https://pm.example.com', appVersion: '1.2.0' });
+    const md = b.files['agents-project/SKILL.md']!;
+    expect(md).toContain('## Aktywne uczestnictwo');
+    expect(md).toContain('GET /api/v1/me/activity');
+    expect(md).toContain('my_activity');
+    expect(b.files['agents-project/references/collaboration.md']).toContain('nextActions');
+    expect(b.files['agents-project/references/rest-api.md']).toContain('/api/v1/me/activity?after=');
+    expect(b.startPrompt).toContain('/api/v1/me/activity');
+    expect(
+      agentCapabilities({})
+        .filter((c) => c.id.endsWith('activity'))
+        .every((c) => c.allowed),
+    ).toBe(true);
+
+    const ro = buildAgentSkill({
+      agent: agent({ permissions: { tasks: ['read'], notes: ['read'] } }),
+      baseUrl: 'https://pm.example.com',
+      appVersion: '1.2.0',
+    }).files['agents-project/SKILL.md']!;
+    const section = ro.slice(ro.indexOf('## Aktywne uczestnictwo'), ro.indexOf('## Twoje uprawnienia'));
+    expect(section).not.toContain('`in_progress`');
+    expect(section).toContain('Nie możesz komentować');
+  });
+
   it('builds the package with the expected files', () => {
     const b = buildAgentSkill({ agent: agent(), baseUrl: 'https://pm.example.com/', appVersion: '1.2.0' });
     expect(b.fileName).toBe('agents-project-hermes-bot.zip');

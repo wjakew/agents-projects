@@ -114,6 +114,7 @@ describe('Hermes przez MCP', () => {
         'list_notifications',
         'list_projects',
         'mark_notifications_read',
+        'my_activity',
         'search',
         'search_tasks',
         'update_task',
@@ -487,5 +488,36 @@ describe('endpoint MCP', () => {
       .set('Accept', accept)
       .send(body)
       .expect(401);
+  });
+});
+
+describe('Hermes aktywnie uczestniczy (my_activity)', () => {
+  it('widzi wzmiankę i przypisanie, odpowiada i czyści skrzynkę', async () => {
+    await seed();
+    const h = await agent();
+    const c = await connect(h.secret);
+    expect(c.getInstructions()).toContain('my_activity');
+    await http(admin).patch('/tasks/WEB-1', { assigneeId: h.agent.id }).expect(200);
+    await http(admin).post('/tasks/WEB-1/comments', { body: '@Hermes jak idzie?' }).expect(201);
+
+    const a = await call<{
+      mentions: { id: string; objectKey: string }[];
+      tasks: { key: string }[];
+      nextActions: { kind: string }[];
+      nextCursor: number;
+    }>(c, 'my_activity');
+    expect(a.mentions.map((m) => m.objectKey)).toEqual(['WEB-1']);
+    expect(a.tasks.map((x) => x.key)).toEqual(['WEB-1']);
+    expect(a.nextActions[0]!.kind).toBe('reply_mention');
+
+    await call(c, 'add_comment', { key: 'WEB-1', body: 'Dobrze, kończę.' });
+    await call(c, 'mark_notifications_read', { all: true });
+    const b = await call<{ mentions: unknown[]; changes: unknown[] }>(c, 'my_activity', {
+      after: a.nextCursor,
+      include: ['mentions', 'changes'],
+    });
+    expect(b.mentions).toEqual([]);
+    expect(b.changes).toEqual([]);
+    expect(await callError(c, 'my_activity', { include: ['foo'] })).toMatch(/Błąd|Invalid/);
   });
 });
