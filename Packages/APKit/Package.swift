@@ -32,7 +32,8 @@ let package = Package(
     ),
     .target(name: "APSession", dependencies: ["APCore", "APSecurity", "APNetworking"]),
     .target(name: "APSync", dependencies: ["APSession"]),
-    .target(name: "APFeatures", dependencies: ["APCore", "APDesign", "APNetworking", "APSession", "APSync"]),
+    .target(
+      name: "APFeatures", dependencies: ["APCore", "APDesign", "APSecurity", "APNetworking", "APSession", "APSync"]),
     .testTarget(name: "APCoreTests", dependencies: ["APCore"]),
     .testTarget(
       name: "APDesignTests",
@@ -43,5 +44,7 @@ let package = Package(
       exclude: ["__Snapshots__"]
     ),
     .testTarget(name: "APNetworkingTests", dependencies: ["APNetworking"]),
+    .testTarget(name: "APSecurityTests", dependencies: ["APSecurity"]),
+    .testTarget(name: "APSessionTests", dependencies: ["APSession", "APNetworking", "APSecurity", "APCore"]),
   ]
 )

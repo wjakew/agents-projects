@@ -7,7 +7,7 @@ import Testing
 
 /// Zrzuty komponentów w jasnym i ciemnym motywie. Nowe wzorce: `SNAPSHOT_RECORD=1 scripts/test.sh`.
 @MainActor
-@Suite("Zrzuty komponentów", .snapshots(record: ProcessInfo.processInfo.environment["SNAPSHOT_RECORD"] == nil ? .missing : .all))
+@Suite("Zrzuty komponentów", .snapshots(record: ProcessInfo.processInfo.environment["SNAPSHOT_RECORD"] == "1" ? .all : .missing))
 struct DesignSnapshotTests {
   func sample() -> some View {
     VStack(alignment: .leading, spacing: 12) {

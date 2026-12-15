@@ -5,3 +5,4 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT="$ROOT/Packages/APKit/Sources/APNetworking/openapi.json"
 cd "$ROOT/../apps/api"
 pnpm openapi:export -- --out "$OUT"
+node "$ROOT/scripts/openapi-nullable.mjs" "$OUT"

@@ -12,16 +12,18 @@ public struct APIClient: Sendable {
   ///   - connection: adres serwera i klucz aplikacji z kodu QR.
   ///   - version: wersja aplikacji do nagłówka `X-App-Version`.
   ///   - session: sesja URL (w testach własna, z podstawionym protokołem).
-  ///   - extraMiddlewares: kolejne pośredniki, np. sesja i DPoP z APSession; działają po nagłówkach aplikacji.
+  ///   - authorizer: token i dowody DPoP (aktor sesji z APSession); nil przed zalogowaniem.
+  ///   - extraMiddlewares: kolejne pośredniki (testy); działają po nagłówkach aplikacji.
   public init(
     connection: Connection,
     version: AppVersion = .current(),
     session: URLSession = .shared,
+    authorizer: (any RequestAuthorizer)? = nil,
     extraMiddlewares: [any ClientMiddleware] = []
   ) {
     self.init(
       apiURL: connection.apiURL, appKey: connection.appKey, version: version, session: session,
-      extraMiddlewares: extraMiddlewares)
+      extraMiddlewares: (authorizer.map { [SessionMiddleware(authorizer: $0)] } ?? []) + extraMiddlewares)
   }
 
   /// Klient bez klucza aplikacji: tylko do publicznego `GET /mobile/server` przed zeskanowaniem kodu QR.
@@ -59,7 +61,9 @@ public struct APIClient: Sendable {
       throw ServerCheckError.notAgentsProject
     }
     guard info.mobile.enabled else { throw ServerCheckError.mobileDisabled }
-    return ServerInfo(instanceId: info.instanceId, name: info.name, minAppVersion: info.mobile.minAppVersion)
+    return ServerInfo(
+      instanceId: info.instanceId, name: info.name, minAppVersion: info.mobile.minAppVersion,
+      serverTime: info.time)
   }
 
   /// Pierwsze połączenie z serwerem (`POST /mobile/handshake`): sprawdza klucz aplikacji i zwraca nazwę
@@ -67,7 +71,9 @@ public struct APIClient: Sendable {
   public func handshake() async throws -> ServerHandshake {
     let output = try await client.handshake()
     let body = try output.ok.body.json
-    return ServerHandshake(instanceId: body.instanceId, name: body.name)
+    return ServerHandshake(
+      instanceId: body.instanceId, name: body.name, policy: Policy(body.policy),
+      pushAvailable: body.push.available, attestAvailable: body.attest.available, serverTime: body.time)
   }
 }
 
@@ -75,6 +81,23 @@ public struct APIClient: Sendable {
 public struct ServerHandshake: Sendable, Equatable {
   public let instanceId: String
   public let name: String
+  public var policy: Policy
+  public var pushAvailable: Bool
+  public var attestAvailable: Bool
+  /// Czas serwera w chwili odpowiedzi (do wykrycia różnicy zegarów).
+  public var serverTime: Date
+
+  public init(
+    instanceId: String, name: String, policy: Policy = Policy(), pushAvailable: Bool = false,
+    attestAvailable: Bool = false, serverTime: Date = Date()
+  ) {
+    self.instanceId = instanceId
+    self.name = name
+    self.policy = policy
+    self.pushAvailable = pushAvailable
+    self.attestAvailable = attestAvailable
+    self.serverTime = serverTime
+  }
 }
 
 /// Publiczne informacje o serwerze przed podaniem klucza aplikacji.
@@ -82,6 +105,13 @@ public struct ServerInfo: Sendable, Equatable {
   public let instanceId: String
   public let name: String
   public let minAppVersion: String
+  /// Czas serwera w chwili odpowiedzi.
+  public var serverTime: Date = Date()
+
+  /// Różnica zegarów (serwer − telefon) w sekundach, zmierzona w chwili `receivedAt`.
+  public func clockOffset(receivedAt: Date = Date()) -> TimeInterval {
+    serverTime.timeIntervalSince(receivedAt)
+  }
 }
 
 /// Adres działa, ale nie nadaje się do połączenia.

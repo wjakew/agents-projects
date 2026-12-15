@@ -12,7 +12,10 @@ private let log = Logger(subsystem: "pl.pakumi.agents-project", category: "conne
 /// 2. kod QR ze strony Administracja → Aplikacja mobilna: z niego (i tylko z niego) pochodzi klucz aplikacji.
 /// Link `agentsproject://connect?…` otwarty aparatem systemowym przechodzi oba kroki od razu.
 struct ConnectView: View {
-  @Binding var connection: Connection?
+  /// Serwer zapamiętany wcześniej (nowy kod po odwołaniu klucza aplikacji): adres jest już wpisany.
+  var server: URL?
+  /// Wywoływane po udanym powitaniu z serwerem.
+  let onConnected: (Connection, ServerHandshake) -> Void
   @State private var address = ""
   @State private var step: Step = .address
   @State private var status: Status = .idle
@@ -58,6 +61,11 @@ struct ConnectView: View {
     }
     .onOpenURL { url in
       Task { await use(code: url.absoluteString) }
+    }
+    .task {
+      guard let server, address.isEmpty else { return }
+      address = server.absoluteString
+      await checkServer()
     }
   }
 
@@ -186,7 +194,7 @@ struct ConnectView: View {
       let hello = try await APIClient(connection: link).handshake()
       address = link.server.absoluteString
       status = .connected(hello.name)
-      connection = link
+      onConnected(link, hello)
     } catch {
       status = .failed(Self.message(for: error))
     }
@@ -212,47 +220,5 @@ struct ConnectView: View {
     if let check = error as? ServerCheckError { return check.message }
     if let problem = APIProblem.from(error) { return problem.message }
     return "Nie udało się połączyć z serwerem. Sprawdź adres i połączenie z internetem."
-  }
-}
-
-/// Główny przycisk ekranu: Liquid Glass w kolorze `blue`, tekst `onAccent`, wysokość 44.
-private struct PrimaryButton: View {
-  let title: String
-  let systemImage: String?
-  let working: Bool
-  let action: () -> Void
-
-  init(_ title: String, systemImage: String? = nil, working: Bool, action: @escaping () -> Void) {
-    self.title = title
-    self.systemImage = systemImage
-    self.working = working
-    self.action = action
-  }
-
-  var body: some View {
-    Button(action: action) {
-      HStack(spacing: 8) {
-        if working {
-          ProgressView().tint(APColor.onAccent)
-        } else if let systemImage {
-          Image(systemName: systemImage)
-        }
-        SwiftUI.Text(title)
-      }
-      .frame(maxWidth: .infinity, minHeight: 44)
-      .foregroundStyle(APColor.onAccent)
-    }
-    .buttonStyle(.glassProminent)
-    .tint(APColor.blue)
-  }
-}
-
-extension View {
-  /// Pole formularza jak w webie: obramowanie `line`, zaokrąglenie 6, wysokość dotykowa 44.
-  fileprivate func fieldStyle() -> some View {
-    padding(.horizontal, 12)
-      .frame(minHeight: 44)
-      .background(APColor.bg, in: .rect(cornerRadius: 6))
-      .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(APColor.line))
   }
 }

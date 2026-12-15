@@ -1,10 +1,31 @@
-import Foundation
+public import Foundation
 import Security
+import Synchronization
+
+/// Magazyn sekretów: Keychain w aplikacji, pamięć w testach.
+public protocol SecureStorage: Sendable {
+  func data(for account: String) throws -> Data?
+  func set(_ data: Data, for account: String) throws
+  func remove(_ account: String) throws
+}
+
+/// Sekrety w pamięci procesu (testy, podglądy).
+public final class MemoryStorage: SecureStorage {
+  private let items = Mutex<[String: Data]>([:])
+
+  public init() {}
+
+  public func data(for account: String) throws -> Data? { items.withLock { $0[account] } }
+
+  public func set(_ data: Data, for account: String) throws { items.withLock { $0[account] = data } }
+
+  public func remove(_ account: String) throws { _ = items.withLock { $0.removeValue(forKey: account) } }
+}
 
 /// Sekrety aplikacji w Keychain (klucz aplikacji, tokeny sesji). Dostępne po pierwszym odblokowaniu
 /// urządzenia i tylko na nim (`AfterFirstUnlockThisDeviceOnly`), więc nie trafiają do kopii iCloud.
 /// Wspólna grupa dostępu pozwala rozszerzeniom (powiadomienia, widżety) czytać tę samą sesję.
-public struct Keychain: Sendable {
+public struct Keychain: SecureStorage {
   /// Grupa współdzielona z rozszerzeniami; `nil` w testach (domyślna grupa procesu).
   public let accessGroup: String?
   public let service: String
