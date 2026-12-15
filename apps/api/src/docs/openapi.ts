@@ -37,25 +37,25 @@ import { z } from 'zod';
  * żądania (jedno źródło prawdy), schematy odpowiedzi opisują DTO z @ap/shared.
  */
 
-type Json = Record<string, unknown>;
-const input = (s: z.ZodType): Json => {
+export type Json = Record<string, unknown>;
+export const input = (s: z.ZodType): Json => {
   const { $schema: _, ...rest } = z.toJSONSchema(s, { io: 'input', unrepresentable: 'any' }) as Json;
   return rest;
 };
-const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
-const str = (description?: string, extra: Json = {}) => ({
+export const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+export const str = (description?: string, extra: Json = {}) => ({
   type: 'string',
   ...(description ? { description } : {}),
   ...extra,
 });
-const nullable = (s: Json) => ({ anyOf: [s, { type: 'null' }] });
-const dateTime = str(undefined, { format: 'date-time' });
-const obj = (properties: Json, required = Object.keys(properties)) => ({
+export const nullable = (s: Json) => ({ anyOf: [s, { type: 'null' }] });
+export const dateTime = str(undefined, { format: 'date-time' });
+export const obj = (properties: Json, required = Object.keys(properties)) => ({
   type: 'object',
   properties,
   required,
 });
-const arr = (items: Json) => ({ type: 'array', items });
+export const arr = (items: Json) => ({ type: 'array', items });
 
 const schemas: Record<string, Json> = {
   Problem: obj(
@@ -513,7 +513,7 @@ const schemas: Record<string, Json> = {
   }),
 };
 
-const problem = (description: string) => ({
+export const problem = (description: string) => ({
   description,
   content: { 'application/problem+json': { schema: ref('Problem') } },
 });
@@ -524,7 +524,7 @@ const errors = {
   '404': problem('Nie istnieje albo jest poza zakresem agenta'),
   '429': problem('Przekroczony limit żądań klucza'),
 };
-const ok = (schema: Json, description = 'OK', status = '200') => ({
+export const ok = (schema: Json, description = 'OK', status = '200') => ({
   [status]: { description, content: { 'application/json': { schema } } },
 });
 /** Agent w trybie draft: zapis staje się propozycją do akceptacji (202). */
@@ -534,7 +534,10 @@ const proposed = {
     content: { 'application/json': { schema: ref('Proposed') } },
   },
 };
-const body = (name: string) => ({ required: true, content: { 'application/json': { schema: ref(name) } } });
+export const body = (name: string) => ({
+  required: true,
+  content: { 'application/json': { schema: ref(name) } },
+});
 const keyParam = (name: string, example: string) => ({
   name,
   in: 'path',
@@ -542,16 +545,16 @@ const keyParam = (name: string, example: string) => ({
   schema: { type: 'string' },
   example,
 });
-const q = (name: string, description: string, schema: Json = { type: 'string' }) => ({
+export const q = (name: string, description: string, schema: Json = { type: 'string' }) => ({
   name,
   in: 'query',
   required: false,
   description,
   schema,
 });
-const idem = { $ref: '#/components/parameters/IdempotencyKey' };
+export const idem = { $ref: '#/components/parameters/IdempotencyKey' };
 const scope = (s: string) => `Uprawnienie: \`${s}\``;
-const op = (summary: string, extra: Json) => ({ summary, ...extra });
+export const op = (summary: string, extra: Json) => ({ summary, ...extra });
 
 export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/api/v1') {
   return {
