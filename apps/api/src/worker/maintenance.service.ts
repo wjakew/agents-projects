@@ -27,11 +27,11 @@ import { AuditService } from '../audit/audit.service';
 import { type AppConfig, CONFIG } from '../config';
 import { InjectDb } from '../db/db.module';
 import { MailService } from '../mail/mail.service';
+import { channelsOf, emailAllowed, NotificationPolicyService } from '../mail/notification-policy.service';
+import { inQuietHours } from '../mobile/push.service';
 import { StorageService } from '../work/storage.service';
 
 const DAY = 24 * 3600_000;
-/** Powiadomienie trafia do e-maila, jeśli nie przeczytano go w aplikacji przez tyle czasu. */
-export const DIGEST_DELAY_MS = 5 * 60_000;
 const actorP = alias(principals, 'actor_p');
 
 /** Zadania okresowe workera: kosz, sprzątanie tabel technicznych, przypomnienia o kluczach. */
@@ -45,6 +45,7 @@ export class MaintenanceService {
     private readonly audit: AuditService,
     private readonly storage: StorageService,
     private readonly mail: MailService,
+    private readonly policy: NotificationPolicyService,
   ) {}
 
   /**
@@ -149,6 +150,8 @@ export class MaintenanceService {
     const ago = (days: number) => new Date(now.getTime() - days * DAY);
     await this.db.delete(idempotencyKeys).where(lt(idempotencyKeys.createdAt, ago(1)));
     await this.db.delete(sessions).where(lt(sessions.expiresAt, now));
+    // Dziennik e-maili: zagubione ponowienia, treść nieudanych po kilku dniach, wpisy po 90 dniach.
+    await this.mail.sweep(now);
     await this.db
       .delete(webhookDeliveries)
       .where(and(ne(webhookDeliveries.status, 'pending'), lt(webhookDeliveries.createdAt, ago(30))));
@@ -162,9 +165,19 @@ export class MaintenanceService {
 
   /**
    * E-mail zbiorczy: nieprzeczytane powiadomienia starsze niż kilka minut, jeden e-mail na osobę.
-   * Osoby z wyłączonymi e-mailami są pomijane; agenci czytają powiadomienia przez API.
+   * Opóźnienie, godziny ciszy i typy według zasad organizacji i wyboru osoby (ADR-023). Powiadomienia, których
+   * osoba nie chce dostawać e-mailem, oznaczamy jako obsłużone. Agenci czytają powiadomienia przez API.
    */
-  async notificationDigest(now = new Date(), delayMs = DIGEST_DELAY_MS): Promise<number> {
+  async notificationDigest(now = new Date(), delayMs?: number): Promise<number> {
+    const p = await this.policy.row();
+    if (
+      p.quietStart &&
+      p.quietEnd &&
+      inQuietHours({ start: p.quietStart, end: p.quietEnd, timeZone: p.timeZone }, now)
+    )
+      return 0;
+    const ch = channelsOf(p);
+    const delay = delayMs ?? p.digestDelayMin * 60_000;
     const rows = await this.db
       .select({
         id: notifications.id,
@@ -175,6 +188,8 @@ export class MaintenanceService {
         title: notifications.title,
         excerpt: notifications.excerpt,
         email: users.email,
+        notifyEmail: users.notifyEmail,
+        emailTypes: users.emailTypes,
         actorName: actorP.displayName,
       })
       .from(notifications)
@@ -184,15 +199,19 @@ export class MaintenanceService {
         and(
           isNull(notifications.readAt),
           isNull(notifications.emailedAt),
-          lt(notifications.createdAt, new Date(now.getTime() - delayMs)),
+          lt(notifications.createdAt, new Date(now.getTime() - delay)),
           eq(users.status, 'active'),
-          eq(users.notifyEmail, true),
         ),
       )
       .orderBy(asc(notifications.createdAt))
       .limit(500);
     const byUser = new Map<string, typeof rows>();
-    for (const r of rows) byUser.set(r.recipientId, [...(byUser.get(r.recipientId) ?? []), r]);
+    const skipped: string[] = [];
+    for (const r of rows)
+      if (emailAllowed(ch, r, r.type)) byUser.set(r.recipientId, [...(byUser.get(r.recipientId) ?? []), r]);
+      else skipped.push(r.id);
+    if (skipped.length)
+      await this.db.update(notifications).set({ emailedAt: now }).where(inArray(notifications.id, skipped));
     let sent = 0;
     for (const list of byUser.values()) {
       const items = list.slice(0, 20).map((n) => ({
@@ -200,12 +219,9 @@ export class MaintenanceService {
         excerpt: n.excerpt,
         href: `${this.cfg.WEB_ORIGIN}${objectHref(n.objectType, n.objectKey)}`,
       }));
-      try {
-        await this.mail.sendNotificationDigest(list[0]!.email, items, this.cfg.WEB_ORIGIN);
-      } catch (e) {
-        this.log.warn(`Nie wysłano e-maila z powiadomieniami: ${(e as Error).message}`);
-        continue;
-      }
+      // Limit dzienny dostawcy: powiadomienia czekają do następnego przebiegu (po północy).
+      if ((await this.mail.sendNotificationDigest(list[0]!.email, items, this.cfg.WEB_ORIGIN)) === 'deferred')
+        break;
       await this.db
         .update(notifications)
         .set({ emailedAt: now })
@@ -277,13 +293,17 @@ export class MaintenanceService {
       const owner = list[0]!.ownerId ? owners.get(list[0]!.ownerId) : undefined;
       const to = owner ? [owner] : admins;
       const link = `${this.cfg.WEB_ORIGIN}/admin/agents/${agentId}`;
+      let deferred = false;
       for (const email of to)
-        await this.mail.sendKeyExpiry(
-          email,
-          list[0]!.agentName,
-          list.map((k) => ({ prefix: k.prefix, expiresAt: k.expiresAt! })),
-          link,
-        );
+        deferred =
+          (await this.mail.sendKeyExpiry(
+            email,
+            list[0]!.agentName,
+            list.map((k) => ({ prefix: k.prefix, expiresAt: k.expiresAt! })),
+            link,
+          )) === 'deferred' || deferred;
+      // Limit dzienny: przypomnienie pójdzie przy kolejnym przebiegu.
+      if (deferred) continue;
       await this.db
         .update(apiKeys)
         .set({ expiryNotifiedAt: now })

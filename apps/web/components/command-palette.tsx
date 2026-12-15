@@ -209,6 +209,7 @@ function Palette({ open, onClose, onHelp }: { open: boolean; onClose: () => void
       c.push({ id: 'users', label: 'Administracja: użytkownicy', run: () => go('/admin/users') });
       c.push({ id: 'agents', label: 'Administracja: agenci i klucze API', run: () => go('/admin/agents') });
       c.push({ id: 'mobile-app', label: 'Administracja: aplikacja mobilna', run: () => go('/admin/app') });
+      c.push({ id: 'mail', label: 'Administracja: poczta i powiadomienia', run: () => go('/admin/mail') });
     }
     return c;
   }, [canWrite, go, me.role, onClose, onHelp, openCreate, router, toggle]);

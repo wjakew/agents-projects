@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { emailSchema, recoveryCodeSchema, totpCodeSchema } from './credentials';
+import type { EmailPreferenceDto } from './mail';
 
 export const ROLES = ['admin', 'member', 'viewer'] as const;
 export type Role = (typeof ROLES)[number];
@@ -131,13 +132,15 @@ export interface MeDto {
   role: Role;
   avatarColor: string;
   notifyEmail: boolean;
+  /** Typy powiadomień w e-mailu zbiorczym (zasady organizacji + wybór osoby). */
+  emailTypes: EmailPreferenceDto[];
   /** Kolejny wymagany krok konfiguracji; null, gdy konto jest gotowe. */
   setup: AccountSetup | null;
   totpEnabled: boolean;
   /** Niewykorzystane kody zapasowe. */
   recoveryCodesLeft: number;
 }
-export interface UserDto extends Omit<MeDto, 'notifyEmail' | 'setup' | 'recoveryCodesLeft'> {
+export interface UserDto extends Omit<MeDto, 'notifyEmail' | 'emailTypes' | 'setup' | 'recoveryCodesLeft'> {
   status: UserStatus;
   lastLoginAt: string | null;
   createdAt: string;
@@ -213,5 +216,6 @@ export * from './credentials';
 export * from './dashboard';
 export * from './diagrams';
 export * from './domain';
+export * from './mail';
 export * from './mobile';
 export * from './realtime';

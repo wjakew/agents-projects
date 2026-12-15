@@ -41,6 +41,18 @@ Dla administratorów aplikacji (rola Admin) i osoby, która ją utrzymuje. Proce
 - **Z telefonu** administrator może zarządzać tym samym co w przeglądarce, ale każda zmiana w administracji wymaga świeżego kodu TOTP (do 10 minut).
 - **Audyt**: zdarzenia `mobile.*` (klucze, zasady, urządzenia, push) oraz `via: mobile`, `deviceId` i `appVersion` przy każdej zmianie danych z aplikacji.
 
+## Poczta i powiadomienia
+
+Administracja → Poczta i powiadomienia (ADR-023). Ustawienia w panelu mają pierwszeństwo przed `SMTP_URL` i `MAIL_FROM`; bez nich poczta idzie przez serwer z `.env`.
+
+- **Dostawca**: gotowe ustawienia Brevo, Resend, Amazon SES, własny SMTP i Mailpit (tylko lokalnie). Hasło SMTP jest szyfrowane i nie wraca do przeglądarki. Po zapisie wyślij test na swój adres; wynik widać od razu.
+- **Brevo Free (zalecany, 0 zł)**: załóż konto na brevo.com, w Senders, Domains & Dedicated IPs dodaj i zweryfikuj domenę nadawcy (rekordy DKIM i SPF `include:spf.brevo.com` w DNS), w SMTP & API skopiuj login (`…@smtp-brevo.com`) i wygeneruj klucz SMTP. W panelu wybierz Brevo, wklej login i klucz, ustaw adres nadawcy w zweryfikowanej domenie. Darmowy plan: 300 wiadomości dziennie.
+- **Zwroty**: adres webhooka z zakładki Dostawca wklej w Brevo → Transactional → Settings → Webhook (zdarzenia Hard bounce, Invalid email, Blocked, Spam, Unsubscribed). Takie adresy trafiają do **Blokad**; reset hasła idzie mimo skargi na spam, ale nie na adres po twardym zwrocie.
+- **Limit dzienny**: przy 90% limitu e-maile zbiorcze i przypomnienia o kluczach czekają do północy (Europe/Warsaw); zaproszenia i resety haseł wychodzą zawsze.
+- **Dziennik wysyłek**: każda wiadomość z 90 dni. Nieudaną próbę system ponawia (1 min, 5 min, 30 min, 2 h); po ostatniej możesz wysłać ponownie ręcznie przez 3 dni. Treść wysłanych wiadomości (linki z tokenami) nie zostaje w bazie.
+- **Zasady powiadomień**: domyślne kanały (e-mail, push) dla typów, typy obowiązkowe, opóźnienie e-maila zbiorczego (5 min – raz dziennie) i godziny ciszy. Każdy wybiera własne typy w menu powiadomień (dzwonek), poza obowiązkowymi.
+- **Szablony**: temat i tekst nad przyciskiem dla zaproszenia, resetu hasła, e-maila zbiorczego i przypomnienia o kluczach oraz wspólna stopka. Tytuł, przycisk i link ustawia system.
+
 ## Konfiguracja
 
 Pełna lista zmiennych z opisami: [`.env.prod.example`](../.env.prod.example). Najważniejsze:
@@ -54,7 +66,7 @@ Pełna lista zmiennych z opisami: [`.env.prod.example`](../.env.prod.example). N
 | `AUTH_RATE_LIMIT` | 10 | Próby logowania, resetu i zaproszeń na minutę z jednego IP |
 | `AGENT_RATE_LIMIT` / `AGENT_WRITE_RATE_LIMIT` / `AGENT_IP_RATE_LIMIT` | 120 / 30 / 3000 | Limity agentów na minutę |
 | `STORAGE_DRIVER` | `fs` | Pliki na wolumenie (`fs`) albo w S3/R2 (`s3` + `S3_*`) |
-| `SMTP_URL`, `MAIL_FROM` | brak | Poczta: zaproszenia, reset hasła, podsumowania, przypomnienia |
+| `SMTP_URL`, `MAIL_FROM` | brak | Poczta, gdy dostawca nie jest ustawiony w panelu Administracja → Poczta i powiadomienia |
 | `BACKUP_*` | brak | Kopie zapasowe (runbook, sekcja Backup) |
 | `METRICS_PORT`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `SENTRY_DSN` | puste | Monitoring; puste = wyłączone |
 

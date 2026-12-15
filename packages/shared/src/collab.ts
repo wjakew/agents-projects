@@ -95,8 +95,19 @@ export const markNotificationsSchema = z
   .refine((v) => v.all || v.ids?.length, { error: 'Wskaż powiadomienia albo all: true' });
 
 export const updatePreferencesSchema = z
-  .object({ notifyEmail: z.boolean().optional() })
-  .refine((v) => v.notifyEmail !== undefined, { error: 'Brak zmian do zapisania' });
+  .object({
+    notifyEmail: z.boolean().optional(),
+    /** Typy powiadomień w e-mailu zbiorczym; null = domyślne organizacji. Obowiązkowych nie da się wyłączyć. */
+    emailTypes: z
+      .array(z.enum(NOTIFICATION_TYPES, { error: 'Nieznany typ powiadomienia' }))
+      .max(NOTIFICATION_TYPES.length)
+      .nullable()
+      .optional(),
+  })
+  .refine((v) => v.notifyEmail !== undefined || v.emailTypes !== undefined, {
+    error: 'Brak zmian do zapisania',
+  });
+export type UpdatePreferencesInput = z.infer<typeof updatePreferencesSchema>;
 
 // ---------- Etykiety ----------
 

@@ -50,6 +50,8 @@ export const users = pgTable(
     lastLoginAt: ts('last_login_at'),
     /** Powiadomienia e-mail (zbiorcze, o nieprzeczytanych w aplikacji). */
     notifyEmail: boolean('notify_email').notNull().default(true),
+    /** Typy powiadomień w e-mailu zbiorczym wybrane przez osobę; null = domyślne z notification_policy. */
+    emailTypes: text('email_types').array(),
     /** Hasło tymczasowe od administratora: przed pracą w aplikacji trzeba ustawić własne. */
     mustChangePassword: boolean('must_change_password').notNull().default(false),
     /** Sekret TOTP zaszyfrowany AES-256-GCM (klucz z API_KEY_PEPPER); null = weryfikacja dwuetapowa niewłączona. */
@@ -869,3 +871,113 @@ export const pushDeliveries = pgTable(
     index('push_deliveries_device_idx').on(t.deviceId),
   ],
 );
+
+// ---------------------------------------------------------------------------------------------------------
+// Poczta i powiadomienia (ADR-023)
+
+/**
+ * Dostawca e-mail (jeden wiersz). preset „env” albo brak hosta = SMTP_URL i MAIL_FROM ze środowiska.
+ * Hasło SMTP szyfrowane AES-256-GCM kluczem z API_KEY_PEPPER; nigdy nie wraca w API.
+ */
+export const mailSettings = pgTable('mail_settings', {
+  id: integer('id').primaryKey().default(1),
+  preset: text('preset').notNull().default('env'),
+  host: text('host'),
+  port: integer('port'),
+  /** starttls | tls | none */
+  security: text('security').notNull().default('starttls'),
+  username: text('username'),
+  passwordEnc: text('password_enc'),
+  fromName: text('from_name'),
+  fromAddress: text('from_address'),
+  replyTo: text('reply_to'),
+  /** 0 = bez limitu. */
+  dailyLimit: integer('daily_limit').notNull().default(0),
+  /** Stopka wszystkich wiadomości (zwykły tekst). */
+  footer: text('footer'),
+  /** Losowy sekret w adresie webhooka zwrotów. */
+  webhookSecret: text('webhook_secret').notNull(),
+  lastTestAt: ts('last_test_at'),
+  lastTestOk: boolean('last_test_ok'),
+  lastError: text('last_error'),
+  updatedBy: uuid('updated_by').references(() => principals.id, { onDelete: 'set null' }),
+  updatedAt: ts('updated_at'),
+});
+
+export const emailDeliveryStatus = pgEnum('email_delivery_status', [
+  'queued',
+  'sent',
+  'failed',
+  'suppressed',
+  'bounced',
+  'complained',
+]);
+
+/**
+ * Dziennik wysyłek e-mail. Treść (text, html) przechowujemy tylko do wysłania albo kilka dni po błędzie
+ * (ponowienie): linki z tokenami nie zostają w bazie dłużej, niż to potrzebne.
+ */
+export const emailDeliveries = pgTable(
+  'email_deliveries',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    /** invite | password_reset | digest | key_expiry | test */
+    kind: text('kind').notNull(),
+    to: text('to').notNull(),
+    subject: text('subject').notNull(),
+    text: text('text'),
+    html: text('html'),
+    status: emailDeliveryStatus('status').notNull().default('queued'),
+    attempts: integer('attempts').notNull().default(0),
+    /** Message-ID nadany przy wysyłce (bez nawiasów): po nim webhook dostawcy znajduje wiadomość. */
+    providerId: text('provider_id'),
+    error: text('error'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    sentAt: ts('sent_at'),
+    /** Kiedy przyszło zdarzenie od dostawcy (zwrot, skarga). */
+    eventAt: ts('event_at'),
+  },
+  (t) => [
+    index('email_deliveries_created_idx').on(t.createdAt),
+    index('email_deliveries_provider_idx').on(t.providerId),
+    index('email_deliveries_queued_idx').on(t.createdAt).where(sql`${t.status} = 'queued'`),
+  ],
+);
+
+export const emailSuppressionReason = pgEnum('email_suppression_reason', [
+  'hard_bounce',
+  'complaint',
+  'manual',
+]);
+
+/** Adresy, na które nie wysyłamy (po twardym zwrocie, skardze albo ręcznie). Adres małymi literami. */
+export const emailSuppressions = pgTable('email_suppressions', {
+  email: text('email').primaryKey(),
+  reason: emailSuppressionReason('reason').notNull(),
+  detail: text('detail'),
+  createdBy: uuid('created_by').references(() => principals.id, { onDelete: 'set null' }),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+/** Własny temat i treść wiadomości; brak wiersza = treść domyślna z @ap/shared (MAIL_TEMPLATES). */
+export const emailTemplates = pgTable('email_templates', {
+  kind: text('kind').primaryKey(),
+  subject: text('subject').notNull(),
+  body: text('body').notNull(),
+  updatedBy: uuid('updated_by').references(() => principals.id, { onDelete: 'set null' }),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export type NotificationChannelsJson = Record<string, { email: boolean; push: boolean; locked: boolean }>;
+
+/** Zasady powiadomień organizacji (jeden wiersz): kanały dla typów, opóźnienie e-maila zbiorczego, cisza. */
+export const notificationPolicy = pgTable('notification_policy', {
+  id: integer('id').primaryKey().default(1),
+  channels: jsonb('channels').$type<NotificationChannelsJson>().notNull().default({}),
+  digestDelayMin: integer('digest_delay_min').notNull().default(5),
+  quietStart: text('quiet_start'),
+  quietEnd: text('quiet_end'),
+  timeZone: text('time_zone').notNull().default('Europe/Warsaw'),
+  updatedBy: uuid('updated_by').references(() => principals.id, { onDelete: 'set null' }),
+  updatedAt: ts('updated_at'),
+});

@@ -13,6 +13,7 @@ import {
   setupPasswordSchema,
   type TotpSetupDto,
   totpEnableSchema,
+  type UpdatePreferencesInput,
   updatePreferencesSchema,
 } from '@ap/shared';
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Req, Res } from '@nestjs/common';
@@ -107,7 +108,7 @@ export class AuthController {
   @Patch('me/preferences')
   preferences(
     @CurrentUser() user: AuthUser,
-    @Body(new ZodPipe(updatePreferencesSchema)) body: { notifyEmail?: boolean },
+    @Body(new ZodPipe(updatePreferencesSchema)) body: UpdatePreferencesInput,
   ): Promise<MeDto> {
     return this.auth.updatePreferences(user, body);
   }

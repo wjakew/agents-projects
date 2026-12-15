@@ -26,8 +26,12 @@ export const totpNow = (secret = TEST_TOTP_SECRET, offset = 0) => totpAt(secret,
 
 export class FakeMail {
   sent: MailMessage[] = [];
+  /** Ustaw, żeby kolejne wysyłki kończyły się błędem dostawcy. */
+  fail: string | null = null;
   async send(m: MailMessage) {
+    if (this.fail) throw new Error(this.fail);
     this.sent.push(m);
+    return { messageId: `<fake-${this.sent.length}-${Date.now()}@test>` };
   }
   /** Ostatni token z linku /invite/… lub /reset-password/… */
   lastToken(kind: 'invite' | 'reset-password'): string {
@@ -72,6 +76,7 @@ export async function startApp(env: Record<string, string> = {}) {
     http: () => request(app.getHttpServer()),
     async reset() {
       mail.sent = [];
+      mail.fail = null;
       // Worker w tle czyta dziennik zdarzeń: zatrzymujemy go na czas TRUNCATE (inaczej deadlock).
       const worker = moduleRef.get(WorkerService);
       await worker.stop();
@@ -84,7 +89,7 @@ export async function startApp(env: Record<string, string> = {}) {
       ];
       if (keys.length) await redis.client.del(...keys);
       await db.execute(
-        sql`TRUNCATE principals, users, recovery_codes, sessions, invitations, password_resets, events, counters, projects, project_members, tasks, notes, diagrams, artifacts, artifact_versions, attachments, agents, agent_projects, api_keys, idempotency_keys, dispatch_state, webhooks, webhook_deliveries, api_usage, api_errors, labels, task_labels, comments, notifications, saved_filters, revisions, change_requests, app_keys, mobile_settings, mobile_devices, mobile_tokens, push_deliveries RESTART IDENTITY CASCADE`,
+        sql`TRUNCATE principals, users, recovery_codes, sessions, invitations, password_resets, events, counters, projects, project_members, tasks, notes, diagrams, artifacts, artifact_versions, attachments, agents, agent_projects, api_keys, idempotency_keys, dispatch_state, webhooks, webhook_deliveries, api_usage, api_errors, labels, task_labels, comments, notifications, saved_filters, revisions, change_requests, app_keys, mobile_settings, mobile_devices, mobile_tokens, push_deliveries, mail_settings, email_deliveries, email_suppressions, email_templates, notification_policy RESTART IDENTITY CASCADE`,
       );
       if (workerOn) await worker.start();
     },

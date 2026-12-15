@@ -26,6 +26,7 @@ const TITLES: [string, string][] = [
   ['/admin/users', 'Użytkownicy'],
   ['/admin/agents', 'Agenci'],
   ['/admin/app', 'Aplikacja mobilna'],
+  ['/admin/mail', 'Poczta'],
   ['/more', 'Więcej'],
 ];
 export function sectionTitle(pathname: string): string {
@@ -198,6 +199,7 @@ export function MoreView() {
             <Row href="/admin/users" icon={Icons.users} label="Użytkownicy" />
             <Row href="/admin/agents" icon={Icons.bot} label="Agenci i klucze API" />
             <Row href="/admin/app" icon={Icons.phone} label="Aplikacja mobilna" />
+            <Row href="/admin/mail" icon={Icons.mail} label="Poczta i powiadomienia" />
           </>
         ) : null}
       </nav>
