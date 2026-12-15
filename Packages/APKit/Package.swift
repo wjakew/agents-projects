@@ -1,0 +1,47 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+/// Logika aplikacji Agents Project w modułach. Zależności tylko w dół listy:
+/// APCore ← APDesign, APSecurity ← APNetworking ← APSession ← APSync ← APFeatures.
+let package = Package(
+  name: "APKit",
+  defaultLocalization: "pl",
+  platforms: [.iOS("27.0")],
+  products: [
+    .library(name: "APFeatures", targets: ["APFeatures"])
+  ],
+  dependencies: [
+    .package(url: "https://github.com/apple/swift-openapi-generator", from: "1.10.0"),
+    .package(url: "https://github.com/apple/swift-openapi-runtime", from: "1.8.0"),
+    .package(url: "https://github.com/apple/swift-openapi-urlsession", from: "1.1.0"),
+    .package(url: "https://github.com/pointfreeco/swift-snapshot-testing", from: "1.18.0"),
+  ],
+  targets: [
+    .target(name: "APCore"),
+    .target(name: "APDesign", dependencies: ["APCore"], resources: [.process("Resources")]),
+    .target(name: "APSecurity", dependencies: ["APCore"]),
+    .target(
+      name: "APNetworking",
+      dependencies: [
+        "APCore",
+        "APSecurity",
+        .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),
+        .product(name: "OpenAPIURLSession", package: "swift-openapi-urlsession"),
+      ],
+      plugins: [.plugin(name: "OpenAPIGenerator", package: "swift-openapi-generator")]
+    ),
+    .target(name: "APSession", dependencies: ["APCore", "APSecurity", "APNetworking"]),
+    .target(name: "APSync", dependencies: ["APSession"]),
+    .target(name: "APFeatures", dependencies: ["APCore", "APDesign", "APNetworking", "APSession", "APSync"]),
+    .testTarget(name: "APCoreTests", dependencies: ["APCore"]),
+    .testTarget(
+      name: "APDesignTests",
+      dependencies: [
+        "APDesign",
+        .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
+      ],
+      exclude: ["__Snapshots__"]
+    ),
+    .testTarget(name: "APNetworkingTests", dependencies: ["APNetworking"]),
+  ]
+)

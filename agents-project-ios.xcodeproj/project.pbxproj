@@ -6,6 +6,10 @@
 	objectVersion = 110;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		E6E8DC7330D19A8C00D8FD86 /* APFeatures in Frameworks */ = {isa = PBXBuildFile; productRef = E6E8DC7230D19A8C00D8FD86 /* APFeatures */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		E6E8DC5830D19A8B00D8FD86 /* agents-project-ios.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "agents-project-ios.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -35,6 +39,7 @@
 		E6E8DC5530D19A8B00D8FD86 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				E6E8DC7330D19A8C00D8FD86 /* APFeatures in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -73,6 +78,9 @@
 				E6E8DC5A30D19A8B00D8FD86 /* agents-project-ios */,
 			);
 			name = "agents-project-ios";
+			packageProductDependencies = (
+				E6E8DC7230D19A8C00D8FD86 /* APFeatures */,
+			);
 			productName = "agents-project-ios";
 			productReference = E6E8DC5830D19A8B00D8FD86 /* agents-project-ios.app */;
 			productType = "com.apple.product-type.application";
@@ -93,14 +101,18 @@
 				};
 			};
 			buildConfigurationList = E6E8DC5330D19A8B00D8FD86 /* Build configuration list for PBXProject "agents-project-ios" */;
-			developmentRegion = en;
+			developmentRegion = pl;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				pl,
 				Base,
 			);
 			mainGroup = E6E8DC4F30D19A8B00D8FD86;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				E6E8DC7130D19A8C00D8FD86 /* XCLocalSwiftPackageReference "Packages/APKit" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = E6E8DC5930D19A8B00D8FD86 /* Products */;
 			projectDirPath = "";
@@ -140,6 +152,10 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "agents-project-ios/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Agents Project";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Aparat skanuje kod QR połączenia z serwerem i robi zdjęcia do załączników.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Face ID odblokowuje aplikację i chroni Twoje projekty.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -157,7 +173,7 @@
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -174,6 +190,10 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "agents-project-ios/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Agents Project";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Aparat skanuje kod QR połączenia z serwerem i robi zdjęcia do załączników.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Face ID odblokowuje aplikację i chroni Twoje projekty.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -190,8 +210,9 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
@@ -337,6 +358,20 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		E6E8DC7130D19A8C00D8FD86 /* XCLocalSwiftPackageReference "Packages/APKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/APKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		E6E8DC7230D19A8C00D8FD86 /* APFeatures */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = APFeatures;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = E6E8DC5030D19A8B00D8FD86 /* Project object */;
 	validationLevel = 1;
