@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { MOBILE_PREFIXES } from '@ap/shared';
 import type { ExecutionContext } from '@nestjs/common';
 import type { ThrottlerModuleOptions } from '@nestjs/throttler';
 import type { Request } from 'express';
@@ -9,7 +10,11 @@ import { RedisThrottlerStorage } from '../redis/throttler-storage';
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const req = (ctx: ExecutionContext) => ctx.switchToHttp().getRequest<Request>();
-const hasKey = (ctx: ExecutionContext) => !!bearer(req(ctx));
+/** Klucz API agenta; token sesji aplikacji mobilnej (ap_mat_) liczy się jak przeglądarka: per IP. */
+const hasKey = (ctx: ExecutionContext) => {
+  const b = bearer(req(ctx));
+  return !!b && !b.startsWith(MOBILE_PREFIXES.access);
+};
 /** Licznik per klucz (skrót tokenu, nie sam token), także dla nieprawidłowych kluczy. */
 export const keyTracker = (r: Record<string, unknown>) =>
   `key:${createHash('sha256')

@@ -29,6 +29,18 @@ Dla administratorów aplikacji (rola Admin) i osoby, która ją utrzymuje. Proce
 - **Statystyki**: liczba wywołań, błędy z treścią odpowiedzi, odmowy (403, 429).
 - **Webhooki**: adres `https://` w sieci publicznej, wybrane typy zdarzeń i projekty. Podpis `X-AP-Signature` (HMAC). Webhook wyłącza się sam po serii nieudanych dostarczeń; dostarczenia można przejrzeć i ponowić.
 
+## Aplikacja mobilna (iOS)
+
+**Administracja → Aplikacja mobilna.** Integracja dla zespołu aplikacji: [docs/aplikacja-ios.md](aplikacja-ios.md).
+
+- **Klucze**: klucz aplikacji `ap_app_…` (i kod QR z adresem serwera) wpuszcza aplikację na serwer; nie zastępuje hasła ani TOTP. Widoczny tylko raz. **Rotacja** z okresem przejściowym (domyślnie 7 dni), **odwołanie** natychmiast; opcja „wyloguj urządzenia” kończy też sesje zalogowane tym kluczem.
+- **Urządzenia**: każde logowanie z aplikacji to osobne urządzenie (nazwa, model, wersja, ostatnia aktywność, push, App Attest). **Wyloguj** kończy sesję od razu. Zablokowanie konta i zmiana hasła wylogowują wszystkie telefony tej osoby.
+- **Powiadomienia**: klucz APNs (.p8) z konta Apple Developer, na którym opublikowano aplikację, z Key ID, Team ID i Bundle ID. Klucz jest zaszyfrowany i nie wraca do przeglądarki. **Wyślij test na mój telefon** sprawdza połączenie z Apple; błąd Apple (np. `InvalidProviderToken`) widać przy kluczu.
+- **Zasady**: nazwa instancji w aplikacji, minimalna wersja aplikacji (starsze dostają ekran aktualizacji), wylogowanie po bezczynności i bezwzględny limit sesji, Face ID przy otwarciu, treść powiadomień na ekranie blokady (domyślnie prywatna: Apple widzi tylko „Nowe powiadomienie”), przypinanie certyfikatu.
+- **App Attest**: po podaniu identyfikatora aplikacji (Team ID.Bundle ID) serwer sprawdza u Apple, że logowanie pochodzi z oryginalnej aplikacji. Opcja **Wymagaj App Attest** blokuje skrypty i zmodyfikowane aplikacje, ale też symulatory i urządzenia bez App Attest.
+- **Z telefonu** administrator może zarządzać tym samym co w przeglądarce, ale każda zmiana w administracji wymaga świeżego kodu TOTP (do 10 minut).
+- **Audyt**: zdarzenia `mobile.*` (klucze, zasady, urządzenia, push) oraz `via: mobile`, `deviceId` i `appVersion` przy każdej zmianie danych z aplikacji.
+
 ## Konfiguracja
 
 Pełna lista zmiennych z opisami: [`.env.prod.example`](../.env.prod.example). Najważniejsze:

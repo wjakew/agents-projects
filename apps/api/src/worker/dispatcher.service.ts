@@ -9,6 +9,7 @@ import type { AgentActor } from '../common/decorators';
 import { type AppConfig, CONFIG } from '../config';
 import { InjectDb, POOL } from '../db/db.module';
 import { canSeeEvent, type LoadedEvent, loadEvents, toEventDto } from '../events/event-query';
+import { PushService } from '../mobile/push.service';
 import { EventBusService } from '../realtime/event-bus.service';
 import { QueuesService } from '../redis/queues.service';
 
@@ -42,6 +43,7 @@ export class DispatcherService {
     private readonly bus: EventBusService,
     private readonly queues: QueuesService,
     private readonly agentsAuth: AgentAuthService,
+    private readonly push: PushService,
   ) {}
 
   async start() {
@@ -89,6 +91,10 @@ export class DispatcherService {
         do {
           this.again = false;
           while (!this.stopped && (await this.processBatch()) === BATCH) {
+            /* kolejna paczka */
+          }
+          // Push na telefony: wysyłki powstają w transakcji powiadomienia, tej samej co zdarzenie.
+          while (!this.stopped && (await this.push.dispatchPending()) === 200) {
             /* kolejna paczka */
           }
         } while (this.again && !this.stopped);
@@ -195,6 +201,7 @@ export class DispatcherService {
       )
       .limit(500);
     for (const d of rows) await this.queues.enqueueDelivery(d.id, d.round);
+    await this.push.sweep();
     return rows.length;
   }
 

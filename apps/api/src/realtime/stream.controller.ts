@@ -7,9 +7,16 @@ import type { Response } from 'express';
 import { AgentAuthService } from '../agents/agent-auth.service';
 import { bearer } from '../auth/guards';
 import { SESSION_COOKIE, SessionService } from '../auth/session.service';
-import { type Actor, AgentAllowed, type AuthedRequest, CurrentActor } from '../common/decorators';
+import {
+  type Actor,
+  AgentAllowed,
+  type AuthedRequest,
+  CurrentActor,
+  RequireDpop,
+} from '../common/decorators';
 import { InjectDb } from '../db/db.module';
 import { canSeeEvent, type LoadedEvent, loadEvents, toEventDto } from '../events/event-query';
+import { MobileAuthService } from '../mobile/mobile-auth.service';
 import { EventBusService } from './event-bus.service';
 
 const HEARTBEAT_MS = 20_000;
@@ -32,9 +39,12 @@ export class StreamController {
     private readonly bus: EventBusService,
     private readonly sessions: SessionService,
     private readonly agents: AgentAuthService,
+    private readonly mobile: MobileAuthService,
   ) {}
 
+  /** Z aplikacji mobilnej tylko z dowodem DPoP: połączenie trwa dłużej niż 15-minutowy token. */
   @Get()
+  @RequireDpop()
   @SkipThrottle({ default: true })
   async stream(@CurrentActor() actor: Actor, @Req() req: AuthedRequest, @Res() res: Response) {
     res.writeHead(200, {
@@ -98,6 +108,9 @@ export class StreamController {
   /** Aktualny aktor połączenia; null = klucz lub sesja już nieważne, 'unknown' = błąd sprawdzenia. */
   private async stillValid(req: AuthedRequest): Promise<Actor | null | 'unknown'> {
     try {
+      // Aplikacja mobilna: liczy się urządzenie (sesja), nie access token, który wygasa po 15 minutach.
+      const device = req.user?.mobile?.deviceId;
+      if (device) return (await this.mobile.deviceActive(device)) ? req.user! : null;
       const key = bearer(req);
       if (key) {
         const r = await this.agents.validate(key, req.ip);

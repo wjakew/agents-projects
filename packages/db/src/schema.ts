@@ -703,3 +703,169 @@ export const changeRequests = pgTable(
     index('change_requests_object_idx').on(t.objectId),
   ],
 );
+
+// ---------------------------------------------------------------------------------------------------------
+// Aplikacja mobilna (ADR-022)
+
+export const pushContentMode = pgEnum('push_content_mode', ['private', 'title', 'full']);
+
+/** Klucz aplikacji mobilnej: bramka do instancji, w bazie tylko HMAC-SHA256 sekretu z pieprzem. */
+export const appKeys = pgTable(
+  'app_keys',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    name: text('name').notNull(),
+    prefix: text('prefix').notNull(),
+    secretHash: text('secret_hash').notNull(),
+    expiresAt: ts('expires_at'),
+    revokedAt: ts('revoked_at'),
+    /** Po rotacji: do kiedy stary klucz jeszcze działa. */
+    graceUntil: ts('grace_until'),
+    /** Klucz, który ten zastąpił przy rotacji. */
+    rotatedFromId: uuid('rotated_from_id').references((): AnyPgColumn => appKeys.id, {
+      onDelete: 'set null',
+    }),
+    lastUsedAt: ts('last_used_at'),
+    createdBy: uuid('created_by').references(() => principals.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('app_keys_secret_hash_uq').on(t.secretHash)],
+);
+
+/** Zasady aplikacji mobilnej: jeden wiersz (id = 1), tworzony przy pierwszym odczycie. */
+export const mobileSettings = pgTable('mobile_settings', {
+  id: integer('id').primaryKey().default(1),
+  /** Stały identyfikator instancji: aplikacja ostrzega, gdy pod zapisanym adresem odpowiada inny serwer. */
+  instanceId: uuid('instance_id').notNull().$defaultFn(uuidv7),
+  name: text('name').notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  minAppVersion: text('min_app_version').notNull().default('1.0.0'),
+  idleDays: integer('idle_days').notNull().default(30),
+  /** 0 = bez bezwzględnego limitu sesji. */
+  maxDays: integer('max_days').notNull().default(180),
+  requireBiometric: boolean('require_biometric').notNull().default(true),
+  requireAttest: boolean('require_attest').notNull().default(false),
+  /** Identyfikator aplikacji Apple (Team ID.Bundle ID): App Attest sprawdza, że to ta aplikacja. */
+  appId: text('app_id'),
+  pushContentMode: pushContentMode('push_content_mode').notNull().default('private'),
+  pinnedSpki: text('pinned_spki').array().notNull().default(sql`'{}'::text[]`),
+  /** Klucz APNs (.p8) zaszyfrowany AES-256-GCM kluczem z API_KEY_PEPPER; nigdy nie wraca w API. */
+  apnsKeyEnc: text('apns_key_enc'),
+  apnsKeyId: text('apns_key_id'),
+  apnsTeamId: text('apns_team_id'),
+  apnsBundleId: text('apns_bundle_id'),
+  apnsUpdatedAt: ts('apns_updated_at'),
+  apnsLastTestAt: ts('apns_last_test_at'),
+  apnsLastTestOk: boolean('apns_last_test_ok'),
+  apnsLastError: text('apns_last_error'),
+  updatedBy: uuid('updated_by').references(() => principals.id, { onDelete: 'set null' }),
+  updatedAt: ts('updated_at'),
+});
+
+export const mobileTokenKind = pgEnum('mobile_token_kind', ['access', 'refresh']);
+
+/** Ustawienia push urządzenia (typy powiadomień i godziny ciszy). */
+export type MobilePushPrefsJson = {
+  pushTypes?: string[];
+  quietHours?: { start: string; end: string; timeZone: string } | null;
+};
+
+/**
+ * Zalogowana instalacja aplikacji: jedno logowanie = jedno urządzenie (sesja). Wylogowanie albo odwołanie
+ * ustawia revoked_at; ponowne logowanie tworzy nowy wiersz. Klucz DPoP (odcisk jkt) wiąże tokeny z telefonem.
+ * Limity sesji (bezczynność, bezwzględny) liczone z bieżących zasad od last_seen_at i created_at.
+ */
+export const mobileDevices = pgTable(
+  'mobile_devices',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    appKeyId: uuid('app_key_id').references(() => appKeys.id, { onDelete: 'set null' }),
+    name: text('name').notNull(),
+    model: text('model').notNull(),
+    osVersion: text('os_version').notNull(),
+    appVersion: text('app_version').notNull(),
+    /** Odcisk klucza publicznego DPoP (RFC 7638, base64url SHA-256). */
+    dpopJkt: text('dpop_jkt').notNull(),
+    apnsToken: text('apns_token'),
+    apnsEnv: text('apns_env'),
+    /** App Attest: identyfikator klucza z poświadczenia (base64) i środowisko (production / development). */
+    attestKeyId: text('attest_key_id'),
+    attestEnv: text('attest_env'),
+    pushPrefs: jsonb('push_prefs').$type<MobilePushPrefsJson>().notNull().default({}),
+    /** Ostatnie potwierdzenie tożsamości (logowanie z TOTP albo step-up). */
+    authTime: ts('auth_time').notNull(),
+    lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
+    lastIp: text('last_ip'),
+    revokedAt: ts('revoked_at'),
+    /** logout | user | admin | app_key | reuse | password | logout_all | disabled */
+    revokedReason: text('revoked_reason'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('mobile_devices_user_idx').on(t.userId),
+    index('mobile_devices_app_key_idx').on(t.appKeyId),
+    uniqueIndex('mobile_devices_apns_uq').on(t.apnsToken),
+  ],
+);
+
+/**
+ * Tokeny sesji mobilnej (w bazie tylko skrót). Refresh jest jednorazowy: użycie ustawia used_at i wydaje nową
+ * parę; ponowne użycie zużytego tokenu odwołuje urządzenie (wykrycie kradzieży).
+ */
+export const mobileTokens = pgTable(
+  'mobile_tokens',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    deviceId: uuid('device_id')
+      .notNull()
+      .references(() => mobileDevices.id, { onDelete: 'cascade' }),
+    kind: mobileTokenKind('kind').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    usedAt: ts('used_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('mobile_tokens_hash_uq').on(t.tokenHash),
+    index('mobile_tokens_device_idx').on(t.deviceId, t.kind),
+  ],
+);
+
+export const pushDeliveryStatus = pgEnum('push_delivery_status', ['pending', 'sent', 'failed', 'skipped']);
+
+/**
+ * Powiadomienie push do jednego urządzenia. Tworzone w transakcji powiadomienia (outbox), wysyłane przez
+ * worker po commicie. push_id (ap_psh_) trafia do APNs zamiast treści w trybie prywatnym: telefon pobiera
+ * treść z GET /mobile/push/:pushId z kontrolą uprawnień w chwili odczytu.
+ */
+export const pushDeliveries = pgTable(
+  'push_deliveries',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    pushId: text('push_id').notNull(),
+    notificationId: uuid('notification_id')
+      .notNull()
+      .references(() => notifications.id, { onDelete: 'cascade' }),
+    deviceId: uuid('device_id')
+      .notNull()
+      .references(() => mobileDevices.id, { onDelete: 'cascade' }),
+    status: pushDeliveryStatus('status').notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    /** Kiedy dodano zadanie do kolejki (null = czeka na dispatcher). */
+    queuedAt: ts('queued_at'),
+    sentAt: ts('sent_at'),
+    apnsId: text('apns_id'),
+    /** Powód błędu albo pominięcia (np. Unregistered, no-credentials). */
+    error: text('error'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('push_deliveries_push_id_uq').on(t.pushId),
+    uniqueIndex('push_deliveries_notification_device_uq').on(t.notificationId, t.deviceId),
+    index('push_deliveries_pending_idx').on(t.createdAt).where(sql`${t.status} = 'pending'`),
+    index('push_deliveries_device_idx').on(t.deviceId),
+  ],
+);

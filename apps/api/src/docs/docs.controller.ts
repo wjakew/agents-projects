@@ -3,6 +3,7 @@ import type { Response } from 'express';
 import { Public } from '../common/decorators';
 import { type AppConfig, CONFIG } from '../config';
 import { buildOpenApi } from './openapi';
+import { buildMobileOpenApi } from './openapi-mobile';
 
 /**
  * Przypięta wersja Scalara z sumą SRI (hash z data.jsdelivr.com): podmieniony plik na CDN
@@ -41,6 +42,7 @@ const PAGE = `<!doctype html>
 @Controller()
 export class DocsController {
   private readonly doc: ReturnType<typeof buildOpenApi>;
+  private readonly mobileDoc = buildMobileOpenApi();
 
   constructor(@Inject(CONFIG) cfg: AppConfig) {
     this.doc = buildOpenApi({ read: cfg.AGENT_RATE_LIMIT, write: cfg.AGENT_WRITE_RATE_LIMIT });
@@ -49,6 +51,12 @@ export class DocsController {
   @Get('openapi.json')
   openapi() {
     return this.doc;
+  }
+
+  /** Kontrakt aplikacji mobilnej (ADR-022): tylko endpointy modułu mobile. */
+  @Get('mobile/openapi.json')
+  mobileOpenapi() {
+    return this.mobileDoc;
   }
 
   /** Dokumentacja (Scalar). Jedyna strona z zewnętrznym skryptem, więc ma własne, wąskie CSP. */

@@ -8,9 +8,13 @@ import {
 import { type Job, Worker } from 'bullmq';
 import { type AppConfig, CONFIG } from '../config';
 import { jobFailures, observeOutboxLag } from '../metrics';
+import { PushService } from '../mobile/push.service';
 import {
   type DeliveryJob,
   MAINTENANCE_QUEUE,
+  PUSH_QUEUE,
+  type PushJob,
+  pushRetryDelay,
   QueuesService,
   WEBHOOK_QUEUE,
   webhookRetryDelay,
@@ -24,7 +28,7 @@ import { MaintenanceService } from './maintenance.service';
 const HOUR = 3600_000;
 
 /**
- * Worker: dispatcher outboxu, dostarczanie webhooków i zadania okresowe.
+ * Worker: dispatcher outboxu, dostarczanie webhooków, powiadomienia push i zadania okresowe.
  * Działa w procesie API, gdy RUN_WORKER=true (dev), albo osobno: node dist/worker.js (produkcja).
  */
 @Injectable()
@@ -40,6 +44,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     private readonly dispatcher: DispatcherService,
     private readonly deliveries: DeliveryProcessor,
     private readonly maintenance: MaintenanceService,
+    private readonly push: PushService,
   ) {}
 
   async onApplicationBootstrap() {
@@ -57,6 +62,12 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
         prefix,
         concurrency: 10,
         settings: { backoffStrategy: (attemptsMade: number) => webhookRetryDelay(base, attemptsMade) },
+      }),
+      new Worker<PushJob>(PUSH_QUEUE, (job) => this.push.process(job), {
+        connection: this.redis.connect('worker-push'),
+        prefix,
+        concurrency: 20,
+        settings: { backoffStrategy: (attemptsMade: number) => pushRetryDelay(attemptsMade) },
       }),
       new Worker(MAINTENANCE_QUEUE, (job) => this.runMaintenance(job), {
         connection: this.redis.connect('worker-maintenance'),

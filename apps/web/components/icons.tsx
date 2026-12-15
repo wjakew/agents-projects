@@ -119,6 +119,12 @@ export const Icons = {
       <path d="M4 4l8 8M12 4l-8 8" {...s} />
     </Svg>
   ),
+  phone: (
+    <Svg>
+      <rect x="4.5" y="1.5" width="7" height="13" rx="1.5" {...s} />
+      <path d="M7 12.5h2" {...s} />
+    </Svg>
+  ),
   key: (
     <Svg>
       <circle cx="5" cy="10.5" r="3" {...s} />

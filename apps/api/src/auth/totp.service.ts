@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { and, count, eq, isNull, lt, or } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service';
-import type { AuthUser } from '../common/decorators';
+import { type AuthUser, sessionRef } from '../common/decorators';
 import { type AppConfig, CONFIG } from '../config';
 import { InjectDb } from '../db/db.module';
 import { RedisService } from '../redis/redis.service';
@@ -83,7 +83,7 @@ export class TotpService {
       if (!done.length) throw new ConflictException('Weryfikacja dwuetapowa jest już włączona');
       await this.replaceCodes(tx, u.id, codes);
       // Ktoś, kto znał samo hasło, traci dostęp z innych urządzeń.
-      await this.sessions.revokeOthers(u.id, u.sessionId, tx);
+      await this.sessions.revokeOthers(u.id, sessionRef(u), tx);
       await this.audit.record(tx, {
         type: 'auth.totp_enabled',
         actorId: u.id,

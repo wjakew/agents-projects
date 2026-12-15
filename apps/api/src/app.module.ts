@@ -20,6 +20,7 @@ import { IdempotencyInterceptor } from './common/idempotency.interceptor';
 import { OriginMiddleware } from './common/origin.middleware';
 import { ProblemFilter } from './common/problem.filter';
 import { ProposedInterceptor } from './common/proposed.interceptor';
+import { RequestContextMiddleware } from './common/request-context';
 import { throttlerOptions } from './common/throttle';
 import { type AppConfig, CONFIG } from './config';
 import { DashboardModule } from './dashboard/dashboard.module';
@@ -28,6 +29,7 @@ import { DocsController } from './docs/docs.controller';
 import { InvitationsModule } from './invitations/invitations.module';
 import { MailService } from './mail/mail.service';
 import { McpModule } from './mcp/mcp.module';
+import { MobileModule } from './mobile/mobile.module';
 import { OnboardingModule } from './onboarding/onboarding';
 import { RealtimeModule } from './realtime/realtime.module';
 import { RedisModule } from './redis/redis.module';
@@ -87,6 +89,7 @@ class CommonModule {}
     CollabModule,
     DashboardModule,
     SelfModule,
+    MobileModule,
     WorkerModule,
   ],
   controllers: [HealthController, DocsController],
@@ -102,6 +105,6 @@ class CommonModule {}
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(OriginMiddleware, UsageMiddleware).forRoutes('*path');
+    consumer.apply(RequestContextMiddleware, OriginMiddleware, UsageMiddleware).forRoutes('*path');
   }
 }

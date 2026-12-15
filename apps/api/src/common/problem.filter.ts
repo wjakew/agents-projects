@@ -12,6 +12,7 @@ const TITLES: Record<number, string> = {
   409: 'Konflikt',
   413: 'Plik jest za duży (limit 25 MB)',
   422: 'Nie można przetworzyć żądania',
+  426: 'Wymagana aktualizacja aplikacji',
   429: 'Zbyt wiele żądań, spróbuj za chwilę',
   500: 'Błąd serwera',
 };

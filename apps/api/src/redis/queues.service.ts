@@ -5,6 +5,17 @@ import { RedisService } from './redis.service';
 
 export const WEBHOOK_QUEUE = 'webhooks';
 export const MAINTENANCE_QUEUE = 'maintenance';
+export const PUSH_QUEUE = 'push';
+
+/** Próby wysłania powiadomienia push i odstępy (s): APNs sam przechowuje powiadomienie dla wyłączonego telefonu. */
+export const PUSH_ATTEMPTS = 5;
+const PUSH_STEPS = [5, 30, 120, 600];
+export const pushRetryDelay = (attemptsMade: number) =>
+  PUSH_STEPS[Math.min(attemptsMade, PUSH_STEPS.length) - 1]! * 1000;
+
+export interface PushJob {
+  deliveryId: string;
+}
 
 /** Maksymalna liczba prób dostarczenia webhooka i odstępy między nimi (mnożniki WEBHOOK_RETRY_BASE_MS). */
 export const WEBHOOK_ATTEMPTS = 8;
@@ -23,11 +34,28 @@ export interface DeliveryJob {
 export class QueuesService implements OnApplicationShutdown {
   readonly webhooks: Queue<DeliveryJob>;
   readonly maintenance: Queue;
+  readonly push: Queue<PushJob>;
 
   constructor(redis: RedisService, @Inject(CONFIG) cfg: AppConfig) {
     const connection = redis.connect('queues');
     this.webhooks = new Queue(WEBHOOK_QUEUE, { connection, prefix: cfg.REDIS_PREFIX });
     this.maintenance = new Queue(MAINTENANCE_QUEUE, { connection, prefix: cfg.REDIS_PREFIX });
+    this.push = new Queue(PUSH_QUEUE, { connection, prefix: cfg.REDIS_PREFIX });
+  }
+
+  /** Zadanie wysłania push; jobId = id wysyłki, więc ponowne dodanie przez sweeper nie dubluje. */
+  async enqueuePush(deliveryId: string) {
+    await this.push.add(
+      'send',
+      { deliveryId },
+      {
+        jobId: deliveryId,
+        attempts: PUSH_ATTEMPTS,
+        backoff: { type: 'custom' },
+        removeOnComplete: { age: 3600 },
+        removeOnFail: { age: 24 * 3600 },
+      },
+    );
   }
 
   /**
@@ -46,6 +74,6 @@ export class QueuesService implements OnApplicationShutdown {
   }
 
   async onApplicationShutdown() {
-    await Promise.allSettled([this.webhooks.close(), this.maintenance.close()]);
+    await Promise.allSettled([this.webhooks.close(), this.maintenance.close(), this.push.close()]);
   }
 }
