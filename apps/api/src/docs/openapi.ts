@@ -490,6 +490,20 @@ const schemas: Record<string, Json> = {
     items: arr(ref('Event')),
     nextCursor: { type: 'integer', description: 'Podaj jako ?after= w następnym wywołaniu' },
   }),
+  EventHeatmap: obj({
+    from: str('Pierwszy dzień (poniedziałek), YYYY-MM-DD', { format: 'date' }),
+    to: str('Ostatni dzień (dziś w strefie tz), YYYY-MM-DD', { format: 'date' }),
+    tz: str(undefined, { examples: ['Europe/Warsaw'] }),
+    days: arr(
+      obj({
+        date: str(undefined, { format: 'date' }),
+        count: { type: 'integer', description: 'Wszystkie zmiany tego dnia' },
+        agents: { type: 'integer', description: 'W tym zmiany agentów' },
+      }),
+    ),
+    total: { type: 'integer' },
+    max: { type: 'integer', description: 'Największa liczba zmian jednego dnia' },
+  }),
   Permissions: obj(
     Object.fromEntries(AGENT_RESOURCES.map((r) => [r, arr(str(undefined, { enum: [...AGENT_ACTIONS] }))])),
   ),
@@ -1098,6 +1112,28 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
             q('types', 'Lista typów po przecinku, np. task.status_changed,task.assigned'),
           ],
           responses: { ...ok(ref('EventPage')), ...errors },
+        }),
+      },
+      '/events/heatmap': {
+        get: op('Mapa aktywności: zmiany dzień po dniu', {
+          tags: ['Zdarzenia'],
+          description:
+            'Liczba zmian w każdym dniu ostatnich tygodni (jak w GET /events: tylko obiekty z uprawnieniem odczytu i z zakresu agenta). Dni bez zmian też są w odpowiedzi.',
+          parameters: [
+            q('weeks', '1–53, domyślnie 53; pełne tygodnie od poniedziałku', {
+              type: 'integer',
+              minimum: 1,
+              maximum: 53,
+            }),
+            q('tz', 'Strefa czasowa IANA, w której liczymy dni, domyślnie UTC', {
+              type: 'string',
+              examples: ['Europe/Warsaw'],
+            }),
+            q('actor', 'agents | humans'),
+            q('actorId', 'Id autora'),
+            q('project', 'Klucz projektu'),
+          ],
+          responses: { ...ok(ref('EventHeatmap')), ...errors },
         }),
       },
       '/stream': {

@@ -382,6 +382,54 @@ export interface EventPageDto {
   nextCursor: number;
 }
 
+// ---------- Mapa aktywności (heatmapa zmian) ----------
+
+/** Czy strefa czasowa IANA jest znana (np. Europe/Warsaw). */
+export function isTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const eventHeatmapQuerySchema = z.object({
+  /** Liczba tygodni wstecz (pełne tygodnie od poniedziałku, ostatni kończy się dziś). */
+  weeks: z.coerce.number().int().min(1, 'Co najmniej 1 tydzień').max(53, 'Najwyżej 53 tygodnie').default(53),
+  /** Strefa czasowa, w której liczymy dni (domyślnie UTC). */
+  tz: z
+    .string()
+    .max(64)
+    .refine((v) => /^[A-Za-z0-9_+\-/]+$/.test(v) && isTimeZone(v), 'Nieznana strefa czasowa')
+    .default('UTC'),
+  actor: z.enum(['agents', 'humans']).optional(),
+  actorId: z.uuid('Nieprawidłowy autor').optional(),
+  project: projectKeySchema.optional(),
+});
+export type EventHeatmapQuery = z.infer<typeof eventHeatmapQuerySchema>;
+
+export interface EventHeatmapDayDto {
+  /** Dzień w strefie z zapytania, YYYY-MM-DD. */
+  date: string;
+  /** Wszystkie zmiany tego dnia. */
+  count: number;
+  /** W tym zmiany agentów (reszta: ludzie). */
+  agents: number;
+}
+
+export interface EventHeatmapDto {
+  /** Pierwszy dzień (poniedziałek) i ostatni (dziś), YYYY-MM-DD. */
+  from: string;
+  to: string;
+  tz: string;
+  /** Każdy dzień zakresu po kolei, także bez zmian. */
+  days: EventHeatmapDayDto[];
+  total: number;
+  /** Największa liczba zmian jednego dnia (skala kolorów). */
+  max: number;
+}
+
 // ---------- Samosprawdzenie agenta (GET /me/permissions, GET /health/agent) ----------
 
 /** ?check=tasks:update&object=WEB-12 */

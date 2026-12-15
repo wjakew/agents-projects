@@ -589,4 +589,37 @@ export function EmptyState({ title, children }: { title: string; children: React
   );
 }
 
+/** Przełącznik kilku wariantów (np. zakładki listy, filtr autora). */
+export function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { v: T; label: string }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <fieldset className="inline-flex rounded-[3px] bg-soft p-0.5">
+      <legend className="sr-only">{label}</legend>
+      {options.map((o) => (
+        <button
+          key={o.v}
+          type="button"
+          aria-pressed={value === o.v}
+          onClick={() => onChange(o.v)}
+          className={cx(
+            'h-7 cursor-pointer rounded-[3px] px-3 text-[13px] font-medium',
+            value === o.v ? 'bg-bg text-blue shadow-sm' : 'text-sub hover:text-ink',
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
 export { cx };

@@ -554,6 +554,7 @@ describe('dokumentacja OpenAPI', () => {
         'GET /attachments/{id}/content',
         'DELETE /attachments/{id}',
         'GET /events',
+        'GET /events/heatmap',
         'GET /principals',
         'GET /stream',
         'GET /webhooks',
