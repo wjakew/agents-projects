@@ -53,6 +53,11 @@ public struct Connection: Sendable, Equatable, Codable {
     return Connection(server: server, appKey: key)
   }
 
+  /// Czy kod QR wskazuje ten sam serwer co adres wpisany wcześniej (schemat, host i port po normalizacji).
+  public func isSameServer(as server: URL) -> Bool {
+    Self.normalizeServer(server.absoluteString) == Self.normalizeServer(self.server.absoluteString)
+  }
+
   /// Link połączenia (jak `buildConnectUri`), np. do udostępnienia innej osobie.
   public var uri: URL {
     var parts = URLComponents()

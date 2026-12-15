@@ -32,6 +32,14 @@ struct ConnectionTests {
     #expect(parsed?.appKey == "ap_app_abc")
   }
 
+  @Test func kodZTegoSamegoSerweraCoWpisanyAdres() throws {
+    let link = try #require(Connection.parse("agentsproject://connect?server=https%3A%2F%2Fprojekty.firma.pl&key=ap_app_abc"))
+    #expect(link.isSameServer(as: try #require(Connection.normalizeServer("Projekty.Firma.pl"))))
+    #expect(link.isSameServer(as: try #require(URL(string: "https://projekty.firma.pl/"))))
+    #expect(!link.isSameServer(as: try #require(URL(string: "https://projekty.firma.pl:8443"))))
+    #expect(!link.isSameServer(as: try #require(URL(string: "https://inny.firma.pl"))))
+  }
+
   @Test func odrzucaObceKodyQr() {
     #expect(Connection.parse("https://projekty.firma.pl") == nil)
     #expect(Connection.parse("agentsproject://connect?server=http%3A%2F%2Fevil.pl&key=ap_app_x") == nil)

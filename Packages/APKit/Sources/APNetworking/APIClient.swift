@@ -19,9 +19,22 @@ public struct APIClient: Sendable {
     session: URLSession = .shared,
     extraMiddlewares: [any ClientMiddleware] = []
   ) {
-    let key = connection.appKey
+    self.init(
+      apiURL: connection.apiURL, appKey: connection.appKey, version: version, session: session,
+      extraMiddlewares: extraMiddlewares)
+  }
+
+  /// Klient bez klucza aplikacji: tylko do publicznego `GET /mobile/server` przed zeskanowaniem kodu QR.
+  public init(server: URL, version: AppVersion = .current(), session: URLSession = .shared) {
+    self.init(apiURL: server.appending(path: "api/v1"), appKey: nil, version: version, session: session)
+  }
+
+  init(
+    apiURL: URL, appKey key: String?, version: AppVersion, session: URLSession,
+    extraMiddlewares: [any ClientMiddleware] = []
+  ) {
     client = Client(
-      serverURL: connection.apiURL,
+      serverURL: apiURL,
       configuration: Configuration(dateTranscoder: .iso8601WithFractionalSeconds),
       transport: URLSessionTransport(configuration: .init(session: session)),
       middlewares: [
@@ -32,6 +45,21 @@ public struct APIClient: Sendable {
         RetryMiddleware(),
       ]
     )
+  }
+
+  /// Publiczne informacje o serwerze (`GET /mobile/server`, bez klucza). Rzuca `ServerCheckError`, gdy pod
+  /// adresem nie ma serwera Agents Project albo aplikacja mobilna jest na nim wyłączona.
+  public func serverInfo() async throws -> ServerInfo {
+    let info: Components.Schemas.MobileServerInfo
+    do {
+      info = try await client.getServerInfo().ok.body.json
+    } catch let error where APIProblem.from(error) != nil {
+      throw error
+    } catch let error as ClientError where error.underlyingError is DecodingError || error.response != nil {
+      throw ServerCheckError.notAgentsProject
+    }
+    guard info.mobile.enabled else { throw ServerCheckError.mobileDisabled }
+    return ServerInfo(instanceId: info.instanceId, name: info.name, minAppVersion: info.mobile.minAppVersion)
   }
 
   /// Pierwsze połączenie z serwerem (`POST /mobile/handshake`): sprawdza klucz aplikacji i zwraca nazwę
@@ -47,4 +75,26 @@ public struct APIClient: Sendable {
 public struct ServerHandshake: Sendable, Equatable {
   public let instanceId: String
   public let name: String
+}
+
+/// Publiczne informacje o serwerze przed podaniem klucza aplikacji.
+public struct ServerInfo: Sendable, Equatable {
+  public let instanceId: String
+  public let name: String
+  public let minAppVersion: String
+}
+
+/// Adres działa, ale nie nadaje się do połączenia.
+public enum ServerCheckError: Error, Equatable {
+  /// Odpowiedź nie jest odpowiedzią serwera Agents Project (inna strona pod tym adresem).
+  case notAgentsProject
+  /// Administrator wyłączył aplikację mobilną na serwerze.
+  case mobileDisabled
+
+  public var message: String {
+    switch self {
+    case .notAgentsProject: "Pod tym adresem nie działa serwer Agents Project. Sprawdź adres."
+    case .mobileDisabled: "Aplikacja mobilna jest wyłączona na tym serwerze. Poproś administratora o jej włączenie."
+    }
+  }
 }

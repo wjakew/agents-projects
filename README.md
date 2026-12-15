@@ -24,7 +24,8 @@ Pliki `*.generated.swift` i `Colors.xcassets` nie są edytowane ręcznie: zmień
 ## Uruchomienie z lokalnym serwerem
 
 1. W monorepo: `pnpm dev` i `pnpm seed:dev`.
-2. W webie jako administrator: Administracja → Aplikacja mobilna → nowy klucz aplikacji.
-3. W symulatorze: adres `http://localhost:3000` (web przekazuje `/api` do serwera) i klucz `ap_app_…` (albo link `agentsproject://connect?…` z kodu QR).
+2. W webie jako administrator: Administracja → Aplikacja mobilna → nowy klucz aplikacji; okno pokazuje kod QR.
+3. W aplikacji: adres `http://localhost:3000` (web przekazuje `/api` do serwera), potem kod QR. Klucza nie wpisuje się ręcznie: pochodzi tylko z kodu (aparat, zdjęcie albo zrzut ekranu z kodem, albo link `agentsproject://connect?…` otwarty aparatem systemowym).
+   Symulator nie ma aparatu: zrób zrzut ekranu z kodem i dodaj go do Zdjęć (`xcrun simctl addmedia booted kod.png`).
 
 W wersji Debug przycisk „Katalog” pokazuje kolory, ikony i komponenty do porównania z webem.
