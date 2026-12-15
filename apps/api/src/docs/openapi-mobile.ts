@@ -51,9 +51,9 @@ const pathId = (name: string, schema: Json = { type: 'string', format: 'uuid' })
 const errors = {
   '400': problem('Błąd walidacji (errors: lista pól)'),
   '401': problem(
-    'Brak lub nieważny klucz aplikacji, token albo dowód DPoP; `/problems/step-up-required`: potrzebny kod TOTP',
+    'Po typie aplikacja wie, co zrobić: `/problems/app-key-invalid` (poproś o nowy klucz), `/problems/session-expired` (odśwież albo zaloguj ponownie), `/problems/dpop-invalid` (zły dowód DPoP), `/problems/step-up-required` (potwierdź kodem TOTP)',
   ),
-  '403': problem('Brak uprawnienia albo aplikacja mobilna wyłączona'),
+  '403': problem('Brak uprawnienia albo `/problems/mobile-disabled` (aplikacja mobilna wyłączona)'),
   '404': problem('Nie istnieje albo brak dostępu'),
   '426': problem('Wersja aplikacji poniżej minimalnej (`/problems/app-outdated`)'),
   '429': problem('Przekroczony limit żądań'),
@@ -345,8 +345,8 @@ export function buildMobileOpenApi(serverUrl = '/api/v1') {
       '/mobile/auth/login': {
         post: op('Zaloguj: e-mail i hasło', {
           tags: [auth],
-          security: SEC.key,
-          description: `Rejestruje klucz publiczny DPoP urządzenia. Konto z TOTP (wymagane dla wszystkich): \`totp_required\` z biletem. Hasło tymczasowe albo brak TOTP: \`setup_required\` z tokenami działającymi tylko na \`/auth/setup/password\` i \`/auth/totp/*\`. Te same limity prób i blokada konta co w przeglądarce.${tagAccess('klucz aplikacji')}`,
+          security: SEC.keyDpop,
+          description: `Rejestruje klucz publiczny DPoP urządzenia; dowód DPoP musi być podpisany tym kluczem. Konto z TOTP (wymagane dla wszystkich): \`totp_required\` z biletem. Hasło tymczasowe albo brak TOTP: \`setup_required\` z tokenami działającymi tylko na \`/auth/setup/password\` i \`/auth/totp/*\`. Te same limity prób i blokada konta co w przeglądarce.${tagAccess('klucz aplikacji i DPoP')}`,
           requestBody: body('MobileLogin'),
           responses: { ...ok(ref('MobileLoginResult')), ...errors },
         }),
@@ -355,16 +355,16 @@ export function buildMobileOpenApi(serverUrl = '/api/v1') {
         post: op('Zaloguj: kod TOTP albo kod zapasowy', {
           tags: [auth],
           security: SEC.keyDpop,
-          description: `Dowód DPoP musi być podpisany kluczem z pierwszego kroku.${tagAccess('klucz aplikacji i DPoP')}`,
+          description: `Dowód DPoP musi być podpisany kluczem z pierwszego kroku. Hasło tymczasowe: \`setup_required\` (\`password\`).${tagAccess('klucz aplikacji i DPoP')}`,
           requestBody: body('MobileLoginTotp'),
-          responses: { ...ok(ref('MobileTokens')), ...errors },
+          responses: { ...ok(ref('MobileLoginResult')), ...errors },
         }),
       },
       '/mobile/auth/refresh': {
         post: op('Odśwież tokeny', {
           tags: [auth],
           security: SEC.keyDpop,
-          description: `Zwraca nową parę; poprzedni refresh token przestaje działać. Jego ponowne użycie kończy wszystkie sesje tego urządzenia i zapisuje zdarzenie \`mobile.session.reuse_detected\`.${tagAccess('klucz aplikacji i DPoP')}`,
+          description: `Zwraca nową parę; poprzedni refresh token przestaje działać. Jego ponowne użycie po ponad 30 sekundach kończy sesję urządzenia i zapisuje zdarzenie \`mobile.session.reuse_detected\` (wcześniej: odmowa bez wylogowania, typowe ponowienie po zerwanym połączeniu). Tokeny działają tylko z kluczem DPoP urządzenia.${tagAccess('klucz aplikacji i DPoP')}`,
           requestBody: body('MobileRefresh'),
           responses: { ...ok(ref('MobileTokens')), ...errors },
         }),
@@ -431,7 +431,7 @@ export function buildMobileOpenApi(serverUrl = '/api/v1') {
         delete: op('Wyloguj urządzenie', {
           tags: [dev],
           security: SEC.sessionDpop,
-          description: `Inne niż bieżące wymaga step-up.${tagAccess('sesja i DPoP')}`,
+          description: `Inne niż bieżące wymaga step-up. Także z przeglądarki (sesja ciasteczkowa), bez DPoP.${tagAccess('sesja i DPoP')}`,
           responses: { ...noContent, ...errors },
         }),
       },

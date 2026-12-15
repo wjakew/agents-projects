@@ -79,6 +79,7 @@ export const MOBILE_EVENT_TYPES = [
   'mobile.device.revoked',
   'mobile.device.push_enabled',
   'mobile.device.push_disabled',
+  'mobile.session.step_up',
   'mobile.session.reuse_detected',
 ] as const;
 export type MobileEventType = (typeof MOBILE_EVENT_TYPES)[number];

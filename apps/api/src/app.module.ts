@@ -20,6 +20,7 @@ import { IdempotencyInterceptor } from './common/idempotency.interceptor';
 import { OriginMiddleware } from './common/origin.middleware';
 import { ProblemFilter } from './common/problem.filter';
 import { ProposedInterceptor } from './common/proposed.interceptor';
+import { RequestContextMiddleware } from './common/request-context';
 import { throttlerOptions } from './common/throttle';
 import { type AppConfig, CONFIG } from './config';
 import { DashboardModule } from './dashboard/dashboard.module';
@@ -104,6 +105,6 @@ class CommonModule {}
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(OriginMiddleware, UsageMiddleware).forRoutes('*path');
+    consumer.apply(RequestContextMiddleware, OriginMiddleware, UsageMiddleware).forRoutes('*path');
   }
 }

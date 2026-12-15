@@ -15,6 +15,7 @@ import {
   Input,
   Lozenge,
   Modal,
+  plural,
   RadioCards,
   Spinner,
 } from '@/components/ui';
@@ -54,8 +55,8 @@ export function AppKeys() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <p className="min-w-0 flex-[1_1_320px] text-[13px] text-sub">
           Użytkownik podaje klucz w aplikacji po adresie serwera (albo skanuje kod QR). Klucz nie zastępuje
-          logowania: dalej potrzebne są hasło i kod TOTP. Odwołanie klucza odcina wszystkie urządzenia, które
-          go używają.
+          logowania: dalej potrzebne są hasło i kod TOTP. Po odwołaniu klucza urządzenia, które go używają,
+          poproszą o nowy klucz.
         </p>
         {keys.length ? (
           <Button variant="primary" onClick={() => setCreating(true)}>
@@ -96,6 +97,7 @@ export function AppKeys() {
                   <th className={th}>Nazwa</th>
                   <th className={th}>Prefiks</th>
                   <th className={th}>Status</th>
+                  <th className={th}>Urządzenia</th>
                   <th className={th}>Ostatnie użycie</th>
                   <th className={th}>Utworzył</th>
                   <th className={th}>
@@ -116,6 +118,9 @@ export function AppKeys() {
                       <td data-label="Status" className={td}>
                         <Lozenge tone={s.tone}>{s.label}</Lozenge>
                         {note ? <span className="ml-2 text-xs text-sub">{note}</span> : null}
+                      </td>
+                      <td data-label="Urządzenia" className={`${td} text-sub tabular-nums`}>
+                        {k.devices}
                       </td>
                       <td data-label="Ostatnie użycie" className={`${td} text-sub`}>
                         {k.lastUsedAt ? ago(k.lastUsedAt) : 'nigdy'}
@@ -354,28 +359,55 @@ function RotateAppKeyDialog({ appKey, onClose }: { appKey: AppKeyDto | null; onC
 
 function RevokeAppKeyDialog({ appKey, onClose }: { appKey: AppKeyDto | null; onClose: () => void }) {
   const qc = useQueryClient();
+  const [revokeDevices, setRevokeDevices] = useState(false);
   const m = useMutation({
-    mutationFn: (k: AppKeyDto) => api<AppKeyDto>(`/mobile/admin/keys/${k.id}/revoke`, { body: {} }),
+    mutationFn: (k: AppKeyDto) =>
+      api<AppKeyDto>(`/mobile/admin/keys/${k.id}/revoke`, { body: { revokeDevices } }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEYS });
+      qc.invalidateQueries({ queryKey: ['mobile-app-devices'] });
       close();
     },
   });
   const close = () => {
     onClose();
-    window.setTimeout(() => m.reset(), 200);
+    window.setTimeout(() => {
+      m.reset();
+      setRevokeDevices(false);
+    }, 200);
   };
+  const n = appKey?.devices ?? 0;
   return (
     <ConfirmDialog
       open={!!appKey}
       onOpenChange={(o) => !o && close()}
       title={`Odwołać klucz „${appKey?.name ?? ''}”?`}
-      description="Aplikacje używające tego klucza od razu przestaną łączyć się z serwerem. Ludzie zobaczą prośbę o nowy klucz."
+      description="Nowe połączenia tym kluczem przestaną działać od razu. Zalogowane aplikacje poproszą o nowy klucz i po jego podaniu działają dalej bez ponownego logowania."
       confirmLabel="Odwołaj klucz"
       busy={m.isPending}
       error={m.error?.message}
       irreversible
       onConfirm={() => appKey && m.mutate(appKey)}
-    />
+    >
+      {n > 0 ? (
+        <label htmlFor="revoke-devices" className="flex cursor-pointer items-start gap-2.5">
+          <input
+            id="revoke-devices"
+            type="checkbox"
+            className="mt-0.5 size-4 shrink-0 cursor-pointer accent-[var(--blue)]"
+            checked={revokeDevices}
+            onChange={(e) => setRevokeDevices(e.target.checked)}
+          />
+          <span>
+            <span className="block text-sm font-medium">
+              Wyloguj też {plural(n, ['urządzenie', 'urządzenia', 'urządzeń'])}
+            </span>
+            <span className="block text-xs leading-relaxed text-sub">
+              Gdy klucz wyciekł albo osoby z tym kluczem nie powinny już mieć dostępu.
+            </span>
+          </span>
+        </label>
+      ) : null}
+    </ConfirmDialog>
   );
 }

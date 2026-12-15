@@ -10,10 +10,30 @@ export interface AuthUser {
   name: string;
   role: Role;
   avatarColor: string;
+  /** Sesja przeglądarki (sessions.id) albo urządzenie aplikacji mobilnej (mobile_devices.id). */
   sessionId: string;
   /** Wymagany krok konfiguracji konta (hasło tymczasowe, TOTP); do tego czasu działa tylko część endpointów. */
   setup: AccountSetup | null;
+  /** Ustawione dla żądań z aplikacji mobilnej (token ap_mat_, ADR-022). */
+  mobile?: MobileContext;
 }
+
+/** Urządzenie, z którego przyszło żądanie aplikacji mobilnej. */
+export interface MobileContext {
+  deviceId: string;
+  appVersion: string;
+  /** Ostatnie potwierdzenie tożsamości kodem TOTP (logowanie albo step-up). */
+  authTime: Date;
+  /** Odcisk klucza DPoP urządzenia. */
+  jkt: string;
+}
+
+/** Która sesja należy do żądania: do wylogowania „pozostałych urządzeń” bez bieżącego. */
+export type SessionRef = { channel: 'web' | 'mobile'; id: string };
+export const sessionRef = (u: AuthUser): SessionRef => ({
+  channel: u.mobile ? 'mobile' : 'web',
+  id: u.sessionId,
+});
 
 /** Zakres obiektów agenta, rozwinięty do sprawdzania uprawnień. */
 export interface AgentScope {
@@ -61,6 +81,17 @@ export const AGENT_ALLOWED = 'agentAllowed';
  * kontrolerami, a szczegóły (typ obiektu, akcja, zakres) sprawdzają serwisy.
  */
 export const AgentAllowed = () => SetMetadata(AGENT_ALLOWED, true);
+
+export const REQUIRE_DPOP = 'requireDpop';
+/** Żądania z aplikacji mobilnej muszą mieć dowód DPoP (przeglądarki i agentów nie dotyczy). */
+export const RequireDpop = () => SetMetadata(REQUIRE_DPOP, true);
+
+export const SENSITIVE = 'sensitive';
+/**
+ * Operacja wrażliwa: z aplikacji mobilnej wymaga DPoP i potwierdzenia kodem TOTP z ostatnich 10 minut
+ * (POST /mobile/auth/step-up). Sesji przeglądarki nie dotyczy.
+ */
+export const Sensitive = () => SetMetadata(SENSITIVE, true);
 
 /** Zalogowany człowiek. Na endpointach agentów użyj CurrentActor. */
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthUser => {

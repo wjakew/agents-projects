@@ -750,3 +750,72 @@ export const mobileSettings = pgTable('mobile_settings', {
   updatedBy: uuid('updated_by').references(() => principals.id, { onDelete: 'set null' }),
   updatedAt: ts('updated_at'),
 });
+
+export const mobileTokenKind = pgEnum('mobile_token_kind', ['access', 'refresh']);
+
+/** Ustawienia push urządzenia (typy powiadomień i godziny ciszy). */
+export type MobilePushPrefsJson = {
+  pushTypes?: string[];
+  quietHours?: { start: string; end: string; timeZone: string } | null;
+};
+
+/**
+ * Zalogowana instalacja aplikacji: jedno logowanie = jedno urządzenie (sesja). Wylogowanie albo odwołanie
+ * ustawia revoked_at; ponowne logowanie tworzy nowy wiersz. Klucz DPoP (odcisk jkt) wiąże tokeny z telefonem.
+ * Limity sesji (bezczynność, bezwzględny) liczone z bieżących zasad od last_seen_at i created_at.
+ */
+export const mobileDevices = pgTable(
+  'mobile_devices',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    appKeyId: uuid('app_key_id').references(() => appKeys.id, { onDelete: 'set null' }),
+    name: text('name').notNull(),
+    model: text('model').notNull(),
+    osVersion: text('os_version').notNull(),
+    appVersion: text('app_version').notNull(),
+    /** Odcisk klucza publicznego DPoP (RFC 7638, base64url SHA-256). */
+    dpopJkt: text('dpop_jkt').notNull(),
+    apnsToken: text('apns_token'),
+    apnsEnv: text('apns_env'),
+    pushPrefs: jsonb('push_prefs').$type<MobilePushPrefsJson>().notNull().default({}),
+    /** Ostatnie potwierdzenie tożsamości (logowanie z TOTP albo step-up). */
+    authTime: ts('auth_time').notNull(),
+    lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
+    lastIp: text('last_ip'),
+    revokedAt: ts('revoked_at'),
+    /** logout | user | admin | app_key | reuse | password | logout_all | disabled */
+    revokedReason: text('revoked_reason'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('mobile_devices_user_idx').on(t.userId),
+    index('mobile_devices_app_key_idx').on(t.appKeyId),
+    uniqueIndex('mobile_devices_apns_uq').on(t.apnsToken),
+  ],
+);
+
+/**
+ * Tokeny sesji mobilnej (w bazie tylko skrót). Refresh jest jednorazowy: użycie ustawia used_at i wydaje nową
+ * parę; ponowne użycie zużytego tokenu odwołuje urządzenie (wykrycie kradzieży).
+ */
+export const mobileTokens = pgTable(
+  'mobile_tokens',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    deviceId: uuid('device_id')
+      .notNull()
+      .references(() => mobileDevices.id, { onDelete: 'cascade' }),
+    kind: mobileTokenKind('kind').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    usedAt: ts('used_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('mobile_tokens_hash_uq').on(t.tokenHash),
+    index('mobile_tokens_device_idx').on(t.deviceId, t.kind),
+  ],
+);

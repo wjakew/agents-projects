@@ -14,7 +14,7 @@ import {
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service';
 import { hashToken, newToken } from '../common/crypto';
-import type { AuthUser } from '../common/decorators';
+import { type AuthUser, sessionRef } from '../common/decorators';
 import { type AppConfig, CONFIG } from '../config';
 import { InjectDb } from '../db/db.module';
 import { MailService } from '../mail/mail.service';
@@ -85,7 +85,11 @@ export class AuthService {
     return this.redis.client.multi().incr(key).expire(key, LOCKOUT_WINDOW_S).exec();
   }
 
-  async login(email: string, password: string, meta: Meta): Promise<LoginResult> {
+  /**
+   * Pierwszy krok logowania wspólny dla przeglądarki i aplikacji mobilnej: blokada konta, hasło, status.
+   * Licznik nieudanych prób zostaje do poprawnego drugiego kroku.
+   */
+  async checkPassword(email: string, password: string, meta: Meta) {
     const key = this.failKey(email);
     await this.assertNotLocked(key, meta);
     const user = await this.findByEmail(email);
@@ -97,28 +101,60 @@ export class AuthService {
     }
     if (user.status !== 'active')
       throw new ForbiddenException('Konto jest zablokowane. Skontaktuj się z administratorem.');
-    if (user.totpEnabledAt) {
-      // Licznik nieudanych prób zostaje: kasujemy go dopiero po poprawnym kodzie.
-      const ticket = newToken();
-      await this.redis.client.set(
-        this.mfaKey(ticket),
-        JSON.stringify({ userId: user.id, email: email.toLowerCase(), attempts: 0 }),
-        'EX',
-        MFA_TTL_S,
-      );
-      return { kind: 'totp', ticket };
-    }
+    return { id: user.id, totpEnabled: !!user.totpEnabledAt, clearFails: () => this.redis.client.del(key) };
+  }
+
+  /**
+   * Bilet drugiego kroku (5 minut, 5 prób). `extra` wiąże bilet z kanałem: bilet aplikacji mobilnej
+   * (prefiks ap_mfa_) nie zadziała w przeglądarce i odwrotnie.
+   */
+  async issueMfaTicket(
+    userId: string,
+    email: string,
+    extra?: Record<string, unknown>,
+    prefix = '',
+  ): Promise<{ ticket: string; expiresIn: number }> {
+    const ticket = `${prefix}${newToken()}`;
+    await this.redis.client.set(
+      this.mfaKey(ticket),
+      JSON.stringify({ userId, email: email.toLowerCase(), attempts: 0, extra: extra ?? null }),
+      'EX',
+      MFA_TTL_S,
+    );
+    return { ticket, expiresIn: MFA_TTL_S };
+  }
+
+  async login(email: string, password: string, meta: Meta): Promise<LoginResult> {
+    const user = await this.checkPassword(email, password, meta);
+    if (user.totpEnabled) return { kind: 'totp', ticket: (await this.issueMfaTicket(user.id, email)).ticket };
     // Bez TOTP sesja działa tylko na konfigurację konta (AuthGuard + AllowDuringSetup).
-    await this.redis.client.del(key);
+    await user.clearFails();
     return { kind: 'session', ...(await this.startSession(user.id, meta, 'password')) };
   }
 
-  /** Drugi krok logowania: kod z aplikacji albo jednorazowy kod zapasowy. */
-  async loginTotp(ticket: string, input: LoginTotpInput, meta: Meta): Promise<NewSession> {
+  /**
+   * Drugi krok: kod z aplikacji albo jednorazowy kod zapasowy. `check` sprawdza dane biletu (np. klucz
+   * urządzenia) zanim zostanie zużyta próba kodu. Zwraca osobę i metodę; bilet jest kasowany.
+   */
+  async verifyMfa(
+    ticket: string,
+    input: LoginTotpInput,
+    meta: Meta,
+    check: (extra: Record<string, unknown> | null) => void = (extra) => {
+      if (extra) throw new UnauthorizedException('Logowanie wygasło. Podaj e-mail i hasło ponownie.');
+    },
+  ): Promise<{ userId: string; method: 'totp' | 'recovery'; extra: Record<string, unknown> | null }> {
     const mfaKey = this.mfaKey(ticket);
     const raw = ticket ? await this.redis.client.get(mfaKey) : null;
     if (!raw) throw new UnauthorizedException('Logowanie wygasło. Podaj e-mail i hasło ponownie.');
-    const ch = JSON.parse(raw) as { userId: string; email: string; attempts: number };
+    const ch = JSON.parse(raw) as {
+      userId: string;
+      email: string;
+      attempts: number;
+      extra?: Record<string, unknown> | null;
+    };
+    const extra = ch.extra ?? null;
+    check(extra);
     const key = this.failKey(ch.email);
     await this.assertNotLocked(key, meta);
     const [user] = await this.db.select({ status: users.status }).from(users).where(eq(users.id, ch.userId));
@@ -146,7 +182,32 @@ export class AuthService {
       );
     }
     await this.redis.client.del(mfaKey, key);
-    return this.startSession(ch.userId, meta, method);
+    return { userId: ch.userId, method, extra };
+  }
+
+  /** Drugi krok logowania w przeglądarce. */
+  async loginTotp(ticket: string, input: LoginTotpInput, meta: Meta): Promise<NewSession> {
+    const r = await this.verifyMfa(ticket, input, meta);
+    return this.startSession(r.userId, meta, r.method);
+  }
+
+  /**
+   * Ponowne potwierdzenie kodem TOTP zalogowanej osoby (step-up w aplikacji mobilnej). Błędne kody liczą się
+   * do tej samej blokady konta co logowanie.
+   */
+  async confirmTotp(u: AuthUser, code: string, meta: Meta): Promise<void> {
+    const key = this.failKey(u.email);
+    await this.assertNotLocked(key, meta);
+    if (await this.totp.checkCode(u.id, code)) {
+      await this.redis.client.del(key);
+      return;
+    }
+    await this.recordFail(key);
+    this.log.warn(`auth.step_up_failed user=${u.id} ip=${meta.ip ?? '-'}`);
+    throw new BadRequestException({
+      detail: 'Nieprawidłowy kod. Sprawdź, czy zegar telefonu jest ustawiony automatycznie.',
+      errors: [{ path: 'code', message: 'Nieprawidłowy kod' }],
+    });
   }
 
   private startSession(userId: string, meta: Meta, method: 'password' | 'totp' | 'recovery') {
@@ -243,8 +304,9 @@ export class AuthService {
   }
 
   async logout(u: AuthUser) {
-    await this.sessions.revoke(u.sessionId);
-    this.log.log(`auth.logout user=${u.id}`);
+    if (u.mobile) await this.sessions.revokeDevice(u.sessionId, 'logout');
+    else await this.sessions.revoke(u.sessionId);
+    this.log.log(`auth.logout user=${u.id}${u.mobile ? ` device=${u.sessionId}` : ''}`);
   }
 
   async logoutAll(u: AuthUser) {
@@ -278,7 +340,7 @@ export class AuthService {
         .update(users)
         .set({ passwordHash, mustChangePassword: false, updatedAt: new Date() })
         .where(eq(users.id, u.id));
-      await this.sessions.revokeOthers(u.id, u.sessionId, tx);
+      await this.sessions.revokeOthers(u.id, sessionRef(u), tx);
       await this.audit.record(tx, {
         type: 'auth.password_changed',
         actorId: u.id,
@@ -309,7 +371,7 @@ export class AuthService {
         .update(users)
         .set({ passwordHash, mustChangePassword: false, updatedAt: new Date() })
         .where(eq(users.id, u.id));
-      await this.sessions.revokeOthers(u.id, u.sessionId, tx);
+      await this.sessions.revokeOthers(u.id, sessionRef(u), tx);
       await this.audit.record(tx, {
         type: 'auth.password_changed',
         actorId: u.id,

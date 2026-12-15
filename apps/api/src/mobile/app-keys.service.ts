@@ -1,4 +1,4 @@
-import { appKeys, type Db, type DbOrTx, principals } from '@ap/db';
+import { appKeys, type Db, type DbOrTx, mobileDevices, mobileTokens, principals } from '@ap/db';
 import {
   type AppKeyDto,
   buildConnectUri,
@@ -8,7 +8,7 @@ import {
   type RotateAppKeyInput,
 } from '@ap/shared';
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../common/decorators';
 import { type AppConfig, CONFIG } from '../config';
@@ -29,7 +29,7 @@ export class AppKeysService {
     private readonly audit: AuditService,
   ) {}
 
-  private dto(k: AppKeyRow, createdBy: string | null, now = new Date()): AppKeyDto {
+  private dto(k: AppKeyRow, createdBy: string | null, devices = 0, now = new Date()): AppKeyDto {
     return {
       id: k.id,
       name: k.name,
@@ -39,8 +39,7 @@ export class AppKeysService {
       graceUntil: isoOrNull(k.graceUntil),
       revokedAt: isoOrNull(k.revokedAt),
       lastUsedAt: isoOrNull(k.lastUsedAt),
-      // Urządzenia rejestrują się od fazy M2.
-      devices: 0,
+      devices,
       rotatedFromId: k.rotatedFromId,
       createdBy,
       createdAt: iso(k.createdAt),
@@ -53,8 +52,15 @@ export class AppKeysService {
       .from(appKeys)
       .leftJoin(principals, eq(principals.id, appKeys.createdBy))
       .orderBy(desc(appKeys.createdAt));
+    // Aktywne urządzenia, które ostatnio łączyły się danym kluczem.
+    const counts = await this.db
+      .select({ id: mobileDevices.appKeyId, n: count() })
+      .from(mobileDevices)
+      .where(isNull(mobileDevices.revokedAt))
+      .groupBy(mobileDevices.appKeyId);
+    const byKey = new Map(counts.map((c) => [c.id, c.n]));
     const now = new Date();
-    return rows.map((r) => this.dto(r.k, r.by, now));
+    return rows.map((r) => this.dto(r.k, r.by, byKey.get(r.k.id) ?? 0, now));
   }
 
   private async insert(
@@ -149,14 +155,37 @@ export class AppKeysService {
         .where(and(eq(appKeys.id, id), isNull(appKeys.revokedAt)))
         .returning();
       if (!k) throw new NotFoundException('Nie znaleziono aktywnego klucza aplikacji');
+      // Bez revokeDevices urządzenia zostają zalogowane, ale do czasu podania nowego klucza każde żądanie
+      // kończy się 401 /problems/app-key-invalid. Z revokeDevices sesje kończą się od razu.
+      const revoked = input.revokeDevices
+        ? await tx
+            .update(mobileDevices)
+            .set({ revokedAt: new Date(), revokedReason: 'app_key', apnsToken: null })
+            .where(and(eq(mobileDevices.appKeyId, k.id), isNull(mobileDevices.revokedAt)))
+            .returning({ id: mobileDevices.id, name: mobileDevices.name, userId: mobileDevices.userId })
+        : [];
+      if (revoked.length)
+        await tx.delete(mobileTokens).where(
+          inArray(
+            mobileTokens.deviceId,
+            revoked.map((d) => d.id),
+          ),
+        );
       await this.audit.record(tx, {
         type: 'mobile.app_key.revoked',
         actorId: admin.id,
         objectType: 'app_key',
         objectId: k.id,
-        // Urządzenia (M2) będą wylogowywane razem z kluczem, gdy revokeDevices = true.
-        data: { name: k.name, prefix: k.prefix, revokeDevices: input.revokeDevices },
+        data: { name: k.name, prefix: k.prefix, revokeDevices: input.revokeDevices, devices: revoked.length },
       });
+      for (const d of revoked)
+        await this.audit.record(tx, {
+          type: 'mobile.device.revoked',
+          actorId: admin.id,
+          objectType: 'mobile_device',
+          objectId: d.id,
+          data: { name: d.name, userId: d.userId, reason: 'app_key', appKeyId: k.id },
+        });
       const [by] = k.createdBy
         ? await tx
             .select({ n: principals.displayName })

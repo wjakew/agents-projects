@@ -1,6 +1,7 @@
 import { type DbOrTx, events } from '@ap/db';
 import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
+import { requestContext } from '../common/request-context';
 
 export interface AuditEvent {
   type: string;
@@ -28,9 +29,15 @@ export class AuditService {
   /** Zwraca numer zdarzenia (seq), np. do powiązania z wersją treści. */
   async record(tx: DbOrTx, e: AuditEvent): Promise<number> {
     await tx.execute(sql`select pg_advisory_xact_lock(${EVENTS_LOCK})`);
+    // Zmiana z aplikacji mobilnej: zdarzenie wie, z którego urządzenia przyszła (ADR-022).
+    const m = requestContext.getStore()?.mobile;
+    const data =
+      m && e.actorId === m.userId
+        ? { ...e.data, via: 'mobile', deviceId: m.deviceId, appVersion: m.appVersion }
+        : (e.data ?? {});
     const [r] = await tx
       .insert(events)
-      .values({ ...e, projectId: e.projectId ?? null, data: e.data ?? {} })
+      .values({ ...e, projectId: e.projectId ?? null, data })
       .returning({ seq: events.seq });
     await tx.execute(sql`select pg_notify(${EVENTS_CHANNEL}, '')`);
     return r!.seq;

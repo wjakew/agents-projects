@@ -18,7 +18,14 @@ import {
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
-import { AllowDuringSetup, type AuthUser, CurrentUser, clientMeta, Public } from '../common/decorators';
+import {
+  AllowDuringSetup,
+  type AuthUser,
+  CurrentUser,
+  clientMeta,
+  Public,
+  Sensitive,
+} from '../common/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { AuthService } from './auth.service';
 import { SESSION_COOKIE, SessionService } from './session.service';
@@ -105,6 +112,8 @@ export class AuthController {
     return this.auth.updatePreferences(user, body);
   }
 
+  /** Z aplikacji mobilnej wymaga step-up. */
+  @Sensitive()
   @authLimit()
   @Post('password')
   @HttpCode(204)
