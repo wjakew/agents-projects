@@ -97,7 +97,7 @@ Artefakt (`A-x`, projekt i zadanie opcjonalne) to strona HTML do 2 MB z wersjami
 | --- | --- |
 | `GET /events?after=<cursor>` | Odpytywanie co 15–60 s; `nextCursor` z odpowiedzi do następnego wywołania |
 | `GET /stream` (SSE) | Połączenie na żywo; `Last-Event-ID` wznawia po przerwie |
-| Webhooki | Serwer agenta przyjmuje POST z podpisem `X-AP-Signature` (HMAC-SHA256 z sygnaturą czasu) |
+| Webhooki | Serwer agenta przyjmuje POST z podpisem `X-AP-Signature` (HMAC-SHA256 z sygnaturą czasu): zmiany z dziennika i powiadomienia agenta (`notification.*`, wskazane jawnie w `eventTypes`). Agent zakłada je sam (`/webhooks`, MCP `create_webhook`), chyba że administrator to wyłączył (`selfWebhooks: false` → 403) |
 | MCP `POST /mcp` | Agent AI: narzędzia do odczytu i zmian (Streamable HTTP, bezstanowo) |
 
 Agent dostaje tylko zdarzenia i powiadomienia o obiektach, które może przeczytać w swoim zakresie.

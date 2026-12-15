@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { EventDto } from './agents';
+import { NOTIFICATION_TYPES, type NotificationDto, type NotificationType } from './collab';
 import { type ProjectRef, projectKeySchema } from './domain';
 
 // ---------- Typy zdarzeń (feed, SSE, webhooki) ----------
@@ -73,6 +74,38 @@ export const EVENT_TYPE_LABELS: Record<FeedEventType, string> = {
   'proposal.failed': 'Propozycja nieudana',
 };
 
+/**
+ * Powiadomienia agenta w webhookach (ADR-024): @wzmianka, przypisanie, komentarz, propozycja, decyzja.
+ * Trzeba je wskazać jawnie w eventTypes (pusta lista to tylko zdarzenia z dziennika).
+ */
+export const WEBHOOK_NOTIFICATION_TYPES = NOTIFICATION_TYPES.map(
+  (t) => `notification.${t}` as const,
+) as readonly `notification.${NotificationType}`[];
+export type WebhookNotificationType = `notification.${NotificationType}`;
+
+export const WEBHOOK_EVENT_TYPES = [...FEED_EVENT_TYPES, ...WEBHOOK_NOTIFICATION_TYPES] as readonly [
+  FeedEventType | WebhookNotificationType,
+  ...(FeedEventType | WebhookNotificationType)[],
+];
+export type WebhookEventType = FeedEventType | WebhookNotificationType;
+
+export const WEBHOOK_NOTIFICATION_LABELS: Record<WebhookNotificationType, string> = {
+  'notification.mention': 'Wzmianka o agencie',
+  'notification.assigned': 'Przypisanie zadania agentowi',
+  'notification.comment': 'Komentarz pod zadaniem agenta',
+  'notification.proposal': 'Propozycja do przeglądu',
+  'notification.proposal_decided': 'Decyzja o propozycji agenta',
+};
+
+/** Etykiety wszystkich typów webhooka (zmiany i powiadomienia). */
+export const WEBHOOK_EVENT_LABELS: Record<WebhookEventType, string> = {
+  ...EVENT_TYPE_LABELS,
+  ...WEBHOOK_NOTIFICATION_LABELS,
+};
+
+export const isNotificationEventType = (t: string): t is WebhookNotificationType =>
+  t.startsWith('notification.') && (NOTIFICATION_TYPES as readonly string[]).includes(t.slice(13));
+
 /** Zdarzenie na żywo (SSE): to samo co w GET /events. */
 export type LiveEventDto = EventDto;
 
@@ -85,8 +118,8 @@ const urlSchema = z
   .pipe(z.url({ protocol: /^https?$/, error: 'Podaj adres http(s)://…' }));
 
 const eventTypesSchema = z
-  .array(z.enum(FEED_EVENT_TYPES, { error: 'Nieznany typ zdarzenia' }))
-  .max(FEED_EVENT_TYPES.length)
+  .array(z.enum(WEBHOOK_EVENT_TYPES, { error: 'Nieznany typ zdarzenia' }))
+  .max(WEBHOOK_EVENT_TYPES.length)
   .transform((v) => [...new Set(v)]);
 
 export const createWebhookSchema = z.object({
@@ -94,7 +127,7 @@ export const createWebhookSchema = z.object({
   agentId: z.uuid('Nieprawidłowy agent').optional(),
   url: urlSchema,
   description: z.string().trim().max(200, 'Opis może mieć najwyżej 200 znaków').default(''),
-  /** Pusta lista: wszystkie typy. */
+  /** Pusta lista: wszystkie zdarzenia z dziennika (bez powiadomień notification.*, te trzeba wskazać). */
   eventTypes: eventTypesSchema.default([]),
   /** Pusta lista: cały zakres agenta. */
   projectKeys: z.array(projectKeySchema).max(100).default([]),
@@ -121,7 +154,7 @@ export interface WebhookDto {
   agentId: string;
   url: string;
   description: string;
-  eventTypes: FeedEventType[];
+  eventTypes: WebhookEventType[];
   projects: ProjectRef[];
   includeOwn: boolean;
   active: boolean;
@@ -157,8 +190,10 @@ export interface WebhookPayload {
   type: string;
   createdAt: string;
   webhookId: string;
-  /** null dla pingu testowego. */
+  /** Zdarzenie z dziennika; null dla pingu testowego i powiadomień. */
   event: EventDto | null;
+  /** Powiadomienie agenta (type = notification.*); null w pozostałych przypadkach. */
+  notification: NotificationDto | null;
 }
 
 // ---------- Użycie API (dashboard agenta) ----------

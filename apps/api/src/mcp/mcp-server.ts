@@ -12,6 +12,7 @@ import {
   createNoteSchema,
   createProjectSchema,
   createTaskSchema,
+  createWebhookSchema,
   DIAGRAM_COLORS,
   DIAGRAM_DIRECTIONS,
   DIAGRAM_LAYOUTS,
@@ -43,6 +44,9 @@ import {
   updateNoteSchema,
   updateProjectSchema,
   updateTaskSchema,
+  updateWebhookSchema,
+  WEBHOOK_LIMIT,
+  WEBHOOK_NOTIFICATION_TYPES,
 } from '@ap/shared';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
@@ -57,6 +61,7 @@ import type { AgentActor } from '../common/decorators';
 import type { EventsService } from '../events/events.service';
 import type { ActivityService } from '../self/activity.service';
 import type { SelfService } from '../self/self.service';
+import type { WebhooksService } from '../webhooks/webhooks.service';
 import type { ArtifactsService } from '../work/artifacts.service';
 import type { AttachmentsService } from '../work/attachments.service';
 import type { DiagramsService } from '../work/diagrams.service';
@@ -86,6 +91,7 @@ export interface McpDeps {
   notifications: NotificationsService;
   labels: LabelsService;
   proposals: ProposalsService;
+  webhooks: WebhooksService;
   /** Licznik zapisów klucza (ten sam co dla REST). true = limit przekroczony. */
   consumeWrite: () => Promise<boolean>;
 }
@@ -100,6 +106,7 @@ Statusy zadań: todo (Do zrobienia), in_progress (W toku), in_review (Do przegl�
 Zmiany zrobione przez ludzi pobierasz narzędziem get_changes_since: zapamiętaj next_cursor i podawaj go w kolejnym wywołaniu.
 Obiekty spoza Twojego zakresu nie istnieją (błąd 404). Treści piszesz w markdown, bez HTML.
 Uczestnicz aktywnie: na starcie sesji i co kilka minut pracy wywołaj my_activity (z after = nextCursor z poprzedniego wywołania). Dostajesz nieprzeczytane @wzmianki, powiadomienia, przypisane zadania (z overdue), zadania do przeglądu, cudze zmiany przy Twoich obiektach, decyzje o propozycjach i nextActions. Na wzmianki i pytania odpowiadaj komentarzem (add_comment) pod tym samym obiektem, potem oznacz powiadomienie jako przeczytane (mark_notifications_read).
+Powiadomienia na żywo: zamiast często wywoływać my_activity możesz założyć webhook (create_webhook) na swój adres HTTPS z eventTypes np. ["notification.mention","notification.assigned","notification.comment"]; Agents Project wyśle POST z podpisem HMAC (X-AP-Signature). Sekret dostajesz tylko raz. Najpierw sprawdź list_webhooks, żeby nie tworzyć duplikatu.
 Jeśli whoami pokazuje mode "draft", Twoje zmiany nie zapisują się od razu: wynik ma proposed: true i czeka na akceptację człowieka. Decyzję zobaczysz w powiadomieniach (proposal_decided) i w list_my_proposals.`;
 
 const key = (what: string, example: string) =>
@@ -910,6 +917,108 @@ Podaj baseVersion z get_diagram, żeby nie nadpisać zmian ludzi: przy nieaktual
       },
       run('list_labels', false, () => d.labels.list(actor)),
     );
+  // ---------- Webhooki ----------
+
+  const hookId = z.uuid('Nieprawidłowy webhook').describe('id webhooka z list_webhooks');
+  server.registerTool(
+    'list_webhooks',
+    {
+      title: 'Moje webhooki',
+      description:
+        'Twoje webhooki: adres, typy zdarzeń, projekty, active, disabledReason (powód automatycznego wyłączenia) i ostatnie dostarczenie.',
+      annotations: readOnly,
+    },
+    run('list_webhooks', false, () => d.webhooks.list(actor)),
+  );
+  server.registerTool(
+    'get_webhook_deliveries',
+    {
+      title: 'Log dostarczeń webhooka',
+      description:
+        'Ostatnie dostarczenia webhooka (od najnowszego): typ, klucz obiektu, status (pending, succeeded, failed), liczba prób, kod odpowiedzi i błąd.',
+      inputSchema: { id: hookId, limit: z.number().int().min(1).max(200).default(50) },
+      annotations: readOnly,
+    },
+    run('get_webhook_deliveries', false, (a: { id: string; limit?: number }) =>
+      d.webhooks.deliveries(actor, parse(hookId, a.id), a.limit ?? 50),
+    ),
+  );
+  if (actor.selfWebhooks) {
+    const createWebhook = createWebhookSchema.omit({ agentId: true });
+    server.registerTool(
+      'create_webhook',
+      {
+        title: 'Załóż webhook',
+        description: `POST z JSON na Twój adres HTTPS przy zdarzeniach z eventTypes. Powiadomienia o Tobie: ${WEBHOOK_NOTIFICATION_TYPES.join(', ')} (trzeba je wskazać jawnie). Zmiany z dziennika: np. task.status_changed, comment.created; pusta lista = wszystkie zmiany z dziennika bez powiadomień. Podpis: X-AP-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, t + "." + body)>. Wynik zawiera secret (whsec_…) – pokazywany tylko raz, zapisz go w sekretach. Najwyżej ${WEBHOOK_LIMIT} webhooków; sprawdź najpierw list_webhooks.`,
+        inputSchema: createWebhook.shape,
+        annotations: writes,
+      },
+      run('create_webhook', true, (a: unknown) => d.webhooks.create(actor, parse(createWebhook, a))),
+    );
+    server.registerTool(
+      'update_webhook',
+      {
+        title: 'Zmień webhook',
+        description:
+          'Zmień adres, opis, eventTypes, projectKeys, includeOwn albo active (false wyłącza, true włącza ponownie i zeruje licznik porażek). Podaj tylko zmieniane pola.',
+        inputSchema: { id: hookId, ...updateWebhookSchema.shape },
+        annotations: writes,
+      },
+      run('update_webhook', true, ({ id, ...rest }: { id: string } & Record<string, unknown>) =>
+        d.webhooks.update(actor, parse(hookId, id), parse(updateWebhookSchema, rest)),
+      ),
+    );
+    server.registerTool(
+      'delete_webhook',
+      {
+        title: 'Usuń webhook',
+        description: 'Usuwa webhook razem z logiem dostarczeń. Nie da się tego cofnąć.',
+        inputSchema: { id: hookId },
+        annotations: deletes,
+      },
+      run('delete_webhook', true, async ({ id }: { id: string }) => {
+        await d.webhooks.remove(actor, parse(hookId, id));
+        return { deleted: true, id };
+      }),
+    );
+    server.registerTool(
+      'test_webhook',
+      {
+        title: 'Wyślij ping',
+        description:
+          'Wysyła testowe dostarczenie (type: "ping", event i notification null), żeby sprawdzić adres i weryfikację podpisu. Wynik sprawdzisz w get_webhook_deliveries.',
+        inputSchema: { id: hookId },
+        annotations: writes,
+      },
+      run('test_webhook', true, ({ id }: { id: string }) => d.webhooks.test(actor, parse(hookId, id))),
+    );
+    server.registerTool(
+      'rotate_webhook_secret',
+      {
+        title: 'Nowy sekret webhooka',
+        description:
+          'Generuje nowy sekret podpisu (stary przestaje działać od razu). Wynik zawiera secret – pokazywany tylko raz.',
+        inputSchema: { id: hookId },
+        annotations: writes,
+      },
+      run('rotate_webhook_secret', true, ({ id }: { id: string }) =>
+        d.webhooks.rotateSecret(actor, parse(hookId, id)),
+      ),
+    );
+    server.registerTool(
+      'retry_webhook_delivery',
+      {
+        title: 'Ponów dostarczenie',
+        description: 'Ponawia zakończone dostarczenie (failed albo succeeded) z pełną liczbą prób.',
+        inputSchema: { id: hookId, delivery_id: z.uuid('Nieprawidłowe dostarczenie') },
+        annotations: writes,
+      },
+      run('retry_webhook_delivery', true, (a: { id: string; delivery_id: string }) =>
+        d.webhooks.retry(actor, parse(hookId, a.id), a.delivery_id),
+      ),
+    );
+  }
+
   server.registerTool(
     'list_my_proposals',
     {

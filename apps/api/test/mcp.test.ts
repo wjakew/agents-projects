@@ -119,6 +119,14 @@ describe('Hermes przez MCP', () => {
         'search_tasks',
         'update_task',
         'whoami',
+        'list_webhooks',
+        'get_webhook_deliveries',
+        'create_webhook',
+        'update_webhook',
+        'delete_webhook',
+        'test_webhook',
+        'rotate_webhook_secret',
+        'retry_webhook_delivery',
       ].sort(),
     );
     const upd = (await c.listTools()).tools.find((x) => x.name === 'update_task')!;
@@ -519,5 +527,57 @@ describe('Hermes aktywnie uczestniczy (my_activity)', () => {
     expect(b.mentions).toEqual([]);
     expect(b.changes).toEqual([]);
     expect(await callError(c, 'my_activity', { include: ['foo'] })).toMatch(/Błąd|Invalid/);
+  });
+});
+
+describe('webhooki przez MCP', () => {
+  it('agent zakłada webhook na powiadomienia, testuje go i zmienia', async () => {
+    const { secret } = await agent();
+    const c = await connect(secret);
+    expect(c.getInstructions()).toContain('create_webhook');
+    const created = await call<{ webhook: { id: string; eventTypes: string[] }; secret: string }>(
+      c,
+      'create_webhook',
+      { url: 'http://127.0.0.1:9/hook', eventTypes: ['notification.mention', 'task.status_changed'] },
+    );
+    expect(created.secret).toMatch(/^whsec_/);
+    expect(created.webhook.eventTypes).toEqual(['notification.mention', 'task.status_changed']);
+    const list = await call<{ items: { id: string }[] }>(c, 'list_webhooks');
+    expect(list.items.map((h) => h.id)).toEqual([created.webhook.id]);
+    const ping = await call<{ eventType: string }>(c, 'test_webhook', { id: created.webhook.id });
+    expect(ping.eventType).toBe('ping');
+    const upd = await call<{ active: boolean; description: string }>(c, 'update_webhook', {
+      id: created.webhook.id,
+      active: false,
+      description: 'Hermes',
+    });
+    expect(upd).toMatchObject({ active: false, description: 'Hermes' });
+    expect(await callError(c, 'update_webhook', { id: created.webhook.id })).toMatch(/Brak zmian/);
+    expect(await callError(c, 'create_webhook', { url: 'ftp://x' })).toMatch(/Podaj adres http/);
+    expect(await callError(c, 'create_webhook', { url: 'https://x.pl', eventTypes: ['foo'] })).toMatch(
+      /Nieznany typ/,
+    );
+    const del = await call<{ deleted: boolean }>(c, 'delete_webhook', { id: created.webhook.id });
+    expect(del.deleted).toBe(true);
+    expect((await call<{ items: unknown[] }>(c, 'list_webhooks')).items).toEqual([]);
+  });
+
+  it('bez zgody administratora agent widzi tylko narzędzia odczytu webhooków', async () => {
+    const { secret, agent: a } = await agent({ selfWebhooks: false });
+    const c = await connect(secret);
+    const names = (await c.listTools()).tools.map((x) => x.name);
+    expect(names).toEqual(expect.arrayContaining(['list_webhooks', 'get_webhook_deliveries']));
+    expect(names).not.toContain('create_webhook');
+    expect(names).not.toContain('delete_webhook');
+    // Administrator zakłada webhook za agenta; agent go widzi.
+    await http(admin).post('/webhooks', { agentId: a.id, url: 'http://127.0.0.1:9/hook' }).expect(201);
+    expect((await call<{ items: unknown[] }>(c, 'list_webhooks')).items).toHaveLength(1);
+    const perms = await call<{ webhooks: unknown; capabilities: { id: string; allowed: boolean }[] }>(
+      c,
+      'check_permissions',
+    );
+    expect(perms.webhooks).toEqual({ selfManaged: false, max: 10, used: 1, inactive: 0 });
+    expect(perms.capabilities.find((x) => x.id === 'mcp-webhooks')?.allowed).toBe(false);
+    expect(perms.capabilities.find((x) => x.id === 'mcp-webhooks-read')?.allowed).toBe(true);
   });
 });

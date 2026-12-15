@@ -58,6 +58,8 @@ export interface AgentActor {
   scope: AgentScope;
   /** draft: zapisy stają się propozycjami do akceptacji. */
   mode: AgentMode;
+  /** Agent sam zarządza swoimi webhookami (API i MCP). */
+  selfWebhooks: boolean;
 }
 
 export type Actor = AuthUser | AgentActor;

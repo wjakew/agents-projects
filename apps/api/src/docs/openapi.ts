@@ -14,7 +14,6 @@ import {
   diagramDocSchema,
   diagramLayoutSchema,
   diagramOpsSchema,
-  FEED_EVENT_TYPES,
   LABEL_COLORS,
   MAX_ATTACHMENT_BYTES,
   markNotificationsSchema,
@@ -29,6 +28,7 @@ import {
   updateProjectSchema,
   updateTaskSchema,
   updateWebhookSchema,
+  WEBHOOK_EVENT_TYPES,
 } from '@ap/shared';
 import { z } from 'zod';
 
@@ -326,6 +326,7 @@ const schemas: Record<string, Json> = {
       mode: nullable(str(undefined, { enum: ['full', 'draft'] })),
       limits: nullable(obj({ requestsPerMinute: { type: 'integer' }, writesPerMinute: { type: 'integer' } })),
       key: nullable(obj({ prefix: str(), expiresAt: nullable(dateTime) })),
+      webhooks: nullable(ref('AgentWebhooksInfo')),
       summary: str(),
       capabilities: arr(
         obj({
@@ -526,9 +527,20 @@ const schemas: Record<string, Json> = {
         enum: ['full', 'draft'],
       }),
       key: obj({ prefix: str(), expiresAt: nullable(dateTime) }),
+      webhooks: ref('AgentWebhooksInfo'),
     },
     ['kind', 'id', 'name'],
   ),
+  AgentWebhooksInfo: obj({
+    selfManaged: {
+      type: 'boolean',
+      description:
+        'Agent sam zakłada i zmienia webhooki; false: robi to tylko administrator (403 przy zmianach)',
+    },
+    max: { type: 'integer' },
+    used: { type: 'integer' },
+    inactive: { type: 'integer', description: 'Webhooki wyłączone ręcznie albo po serii porażek' },
+  }),
   CreateProject: input(createProjectSchema),
   UpdateProject: input(updateProjectSchema),
   CreateTask: input(createTaskSchema),
@@ -542,7 +554,12 @@ const schemas: Record<string, Json> = {
     agentId: str(undefined, { format: 'uuid' }),
     url: str(undefined, { format: 'uri' }),
     description: str(),
-    eventTypes: arr(str(undefined, { enum: [...FEED_EVENT_TYPES] })),
+    eventTypes: arr(
+      str(
+        'Pusta lista: wszystkie zdarzenia z dziennika. Powiadomienia agenta (notification.*) trzeba wskazać jawnie.',
+        { enum: [...WEBHOOK_EVENT_TYPES] },
+      ),
+    ),
     projects: arr(ref('ProjectRef')),
     includeOwn: { type: 'boolean', description: 'Czy wysyłać też zmiany zrobione przez tego agenta' },
     active: { type: 'boolean' },
@@ -559,6 +576,16 @@ const schemas: Record<string, Json> = {
   CreatedWebhook: obj({
     webhook: ref('Webhook'),
     secret: str('Sekret podpisu whsec_…, pokazywany tylko teraz'),
+  }),
+  WebhookPayload: obj({
+    id: str('Identyfikator dostarczenia (także nagłówek X-AP-Delivery): deduplikuj po nim', {
+      format: 'uuid',
+    }),
+    type: str('Typ zdarzenia (np. task.status_changed), notification.<typ> albo ping'),
+    createdAt: dateTime,
+    webhookId: str(undefined, { format: 'uuid' }),
+    event: nullable(ref('Event')),
+    notification: nullable(ref('Notification')),
   }),
   WebhookDelivery: obj({
     id: str('Także nagłówek X-AP-Delivery', { format: 'uuid' }),
@@ -1158,7 +1185,7 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
         post: op('Dodaj webhook', {
           tags: ['Webhooki'],
           description:
-            'POST z JSON na podany adres przy każdej zmianie w zakresie agenta (domyślnie bez jego własnych). Podpis: `X-AP-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, t + "." + body)>`. Odpowiedź 2xx w 10 s = dostarczono; inaczej do 8 prób przez ok. 24 h. Najwyżej 10 webhooków na agenta.',
+            'POST z JSON (schemat WebhookPayload) na podany adres przy każdej zmianie w zakresie agenta (domyślnie bez jego własnych) i, gdy w eventTypes są typy `notification.*`, przy każdym powiadomieniu agenta (@wzmianka, przypisanie, komentarz, propozycja, decyzja o propozycji; wtedy `event: null`, a `notification` ma treść). Podpis: `X-AP-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, t + "." + body)>`. Odpowiedź 2xx w 10 s = dostarczono; inaczej do 8 prób przez ok. 24 h. Najwyżej 10 webhooków na agenta. 403, gdy administrator wyłączył agentowi samodzielne zarządzanie webhookami (odczyt nadal działa).',
           requestBody: body('CreateWebhook'),
           responses: {
             ...ok(ref('CreatedWebhook'), 'Utworzono', '201'),

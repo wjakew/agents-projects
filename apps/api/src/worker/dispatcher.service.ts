@@ -1,7 +1,7 @@
 import { type Db, dispatchState, events, uuidv7, webhookDeliveries, webhooks } from '@ap/db';
 import type { FeedEventType, WebhookPayload } from '@ap/shared';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, asc, eq, gt, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { Pool, PoolClient } from 'pg';
 import { AgentAuthService } from '../agents/agent-auth.service';
 import { EVENTS_CHANNEL } from '../audit/audit.service';
@@ -93,6 +93,10 @@ export class DispatcherService {
           while (!this.stopped && (await this.processBatch()) === BATCH) {
             /* kolejna paczka */
           }
+          // Webhooki z powiadomień agentów: dostarczenia powstają w transakcji powiadomienia (ADR-024).
+          while (!this.stopped && (await this.dispatchPendingWebhooks()) === BATCH) {
+            /* kolejna paczka */
+          }
           // Push na telefony: wysyłki powstają w transakcji powiadomienia, tej samej co zdarzenie.
           while (!this.stopped && (await this.push.dispatchPending()) === 200) {
             /* kolejna paczka */
@@ -160,8 +164,16 @@ export class DispatcherService {
               createdAt: new Date().toISOString(),
               webhookId: h.id,
               event: toEventDto(e),
+              notification: null,
             };
-            rows.push({ id, webhookId: h.id, eventSeq: e.seq, eventType: e.type, payload: { ...payload } });
+            rows.push({
+              id,
+              webhookId: h.id,
+              eventSeq: e.seq,
+              eventType: e.type,
+              payload: { ...payload },
+              queuedAt: new Date(),
+            });
           }
         if (rows.length) {
           const ins = await tx
@@ -184,6 +196,32 @@ export class DispatcherService {
       await this.bus.publish(published).catch((e: Error) => this.log.warn(`SSE: ${e.message}`));
     for (const d of created) await this.queues.enqueueDelivery(d.id, d.round);
     return scanned;
+  }
+
+  /** Dostarczenia z outboxu (powiadomienia), które nie trafiły jeszcze do kolejki. */
+  async dispatchPendingWebhooks(): Promise<number> {
+    const list = await this.db.transaction(async (tx) => {
+      const rows = await tx
+        .select({ id: webhookDeliveries.id, round: webhookDeliveries.round })
+        .from(webhookDeliveries)
+        .where(and(eq(webhookDeliveries.status, 'pending'), isNull(webhookDeliveries.queuedAt)))
+        .orderBy(webhookDeliveries.createdAt)
+        .limit(BATCH)
+        .for('update', { skipLocked: true });
+      if (rows.length)
+        await tx
+          .update(webhookDeliveries)
+          .set({ queuedAt: new Date() })
+          .where(
+            inArray(
+              webhookDeliveries.id,
+              rows.map((r) => r.id),
+            ),
+          );
+      return rows;
+    });
+    for (const d of list) await this.queues.enqueueDelivery(d.id, d.round);
+    return list.length;
   }
 
   /** Dostarczenia czekające dłużej niż powinny (brak zadania w kolejce): dodaj zadanie ponownie. */
