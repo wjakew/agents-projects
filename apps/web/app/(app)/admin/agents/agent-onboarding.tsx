@@ -26,6 +26,7 @@ const toSkillAgent = (a: AgentDto) => ({
   permissions: a.permissions,
   scope: a.scope,
   mode: a.mode,
+  selfWebhooks: a.selfWebhooks,
 });
 
 /** Wersja aplikacji z GET /health: skill jest do niej przypięty (VERSION, frontmatter). */

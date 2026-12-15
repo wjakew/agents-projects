@@ -43,6 +43,7 @@ import { AuditService } from '../audit/audit.service';
 import type { Actor, AuthUser } from '../common/decorators';
 import { type AppConfig, CONFIG } from '../config';
 import { InjectDb } from '../db/db.module';
+import { webhookInfo } from '../webhooks/webhook-info';
 import { asRef, iso, isoOrNull, pref } from '../work/common';
 import { expiryDate, hashApiKey, keyStatus, newApiKey } from './keys';
 
@@ -71,6 +72,7 @@ export class AgentsService {
         scopeMode: agents.scopeMode,
         standalone: agents.includeStandalone,
         mode: agents.mode,
+        selfWebhooks: agents.selfWebhooks,
         lastSeenAt: agents.lastSeenAt,
         createdAt: agents.createdAt,
         owner: pref(owner),
@@ -165,6 +167,7 @@ export class AgentsService {
         standalone: r.standalone,
       },
       mode: r.mode,
+      selfWebhooks: r.selfWebhooks,
       pendingProposals: proposals.find((p) => p.agentId === r.id)?.n ?? 0,
       keys: keys.filter((k) => k.agentId === r.id).map((k) => this.keyDto(k)),
       lastSeenAt: isoOrNull(r.lastSeenAt),
@@ -296,6 +299,7 @@ export class AgentsService {
         ownerId,
         permissions: input.permissions,
         mode: input.mode,
+        selfWebhooks: input.selfWebhooks,
         createdBy: admin.id,
       });
       const scope = await this.applyScope(tx, agentId, input.scope);
@@ -330,6 +334,7 @@ export class AgentsService {
           status: input.status,
           permissions: input.permissions,
           mode: input.mode,
+          selfWebhooks: input.selfWebhooks,
           ...scope,
           updatedAt: new Date(),
         })
@@ -587,6 +592,7 @@ export class AgentsService {
       scope,
       mode: a.mode,
       key: { prefix: actor.keyPrefix, expiresAt: isoOrNull(actor.keyExpiresAt) },
+      webhooks: await webhookInfo(this.db, a.id, a.selfWebhooks),
     };
   }
 }

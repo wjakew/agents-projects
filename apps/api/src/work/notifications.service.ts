@@ -6,6 +6,7 @@ import { AgentAuthService } from '../agents/agent-auth.service';
 import type { Actor } from '../common/decorators';
 import { InjectDb } from '../db/db.module';
 import { createPushDeliveries } from '../mobile/push-outbox';
+import { createNotificationDeliveries } from '../webhooks/notification-outbox';
 import { inScope } from './access';
 import { asRef, iso, isoOrNull, pref } from './common';
 
@@ -90,12 +91,22 @@ export class NotificationsService {
         title: i.title.slice(0, 300),
       }));
     if (!rows.length) return;
-    const created = await tx
-      .insert(notifications)
-      .values(rows)
-      .returning({ id: notifications.id, recipientId: notifications.recipientId, type: notifications.type });
-    // Push na telefony odbiorców (ADR-022): wysyłki w tej samej transakcji, wysyła worker po commicie.
+    const created = await tx.insert(notifications).values(rows).returning({
+      id: notifications.id,
+      recipientId: notifications.recipientId,
+      type: notifications.type,
+      actorId: notifications.actorId,
+      objectType: notifications.objectType,
+      objectKey: notifications.objectKey,
+      title: notifications.title,
+      excerpt: notifications.excerpt,
+      projectId: notifications.projectId,
+      createdAt: notifications.createdAt,
+    });
+    // Push na telefony odbiorców (ADR-022) i webhooki agentów (ADR-024): wysyłki w tej samej
+    // transakcji, worker wysyła po commicie.
     await createPushDeliveries(tx, created);
+    await createNotificationDeliveries(tx, created);
   }
 
   async list(actor: Actor, q: { unread: boolean; limit: number }): Promise<NotificationPageDto> {

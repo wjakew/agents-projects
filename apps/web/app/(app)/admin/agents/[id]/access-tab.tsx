@@ -142,7 +142,9 @@ export function AgentAccess() {
     e.preventDefault();
     save.mutate({ permissions, scope, mode });
   };
-  const tools = agentCapabilities(permissions).filter((c) => c.kind === 'mcp');
+  const tools = agentCapabilities(permissions, { selfWebhooks: a.selfWebhooks }).filter(
+    (c) => c.kind === 'mcp',
+  );
   const allowed = tools.filter((c) => c.allowed);
 
   return (

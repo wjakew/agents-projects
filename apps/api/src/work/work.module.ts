@@ -62,6 +62,7 @@ import {
     PrincipalsService,
   ],
   exports: [
+    WebhooksService,
     StorageService,
     ProjectsService,
     TasksService,

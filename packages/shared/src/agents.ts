@@ -171,6 +171,8 @@ export const createAgentSchema = z.object({
   scope: agentScopeSchema,
   /** draft: zmiany agenta czekają na akceptację człowieka. */
   mode: z.enum(AGENT_MODES, { error: 'Wybierz tryb zapisu' }).default('full'),
+  /** Agent sam zakłada i zmienia swoje webhooki (API i MCP). */
+  selfWebhooks: z.boolean().default(true),
   keyExpiresInDays: expirySchema,
 });
 export type CreateAgentInput = z.infer<typeof createAgentSchema>;
@@ -184,6 +186,7 @@ export const updateAgentSchema = z
     permissions: agentPermissionsSchema.optional(),
     scope: agentScopeSchema.optional(),
     mode: z.enum(AGENT_MODES, { error: 'Wybierz tryb zapisu' }).optional(),
+    selfWebhooks: z.boolean().optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), 'Brak zmian do zapisania');
 export type UpdateAgentInput = z.infer<typeof updateAgentSchema>;
@@ -264,6 +267,8 @@ export interface AgentDto {
   permissions: AgentPermissions;
   scope: AgentScopeDto;
   mode: AgentMode;
+  /** Agent sam zarządza swoimi webhookami (API i MCP). */
+  selfWebhooks: boolean;
   /** Propozycje czekające na akceptację. */
   pendingProposals: number;
   keys: ApiKeyDto[];
@@ -299,7 +304,21 @@ export type WhoAmIDto =
       scope: AgentScopeDto;
       mode: AgentMode;
       key: { prefix: string; expiresAt: string | null };
+      webhooks: AgentWebhooksInfoDto;
     };
+
+/** Najwięcej webhooków na agenta. */
+export const WEBHOOK_LIMIT = 10;
+
+/** Webhooki agenta w GET /me i /me/permissions. */
+export interface AgentWebhooksInfoDto {
+  /** Agent sam zakłada i zmienia webhooki (inaczej robi to tylko administrator). */
+  selfManaged: boolean;
+  max: number;
+  used: number;
+  /** Webhooki wyłączone (ręcznie albo automatycznie po serii porażek). */
+  inactive: number;
+}
 
 export function scopeSummary(s: AgentScopeDto): string {
   const extra = s.standalone ? ' + obiekty bez projektu' : '';
@@ -472,6 +491,8 @@ export interface CapabilityDto {
   call: string;
   resource: AgentResource | null;
   action: AgentAction | null;
+  /** Wymaga ustawienia agenta (selfWebhooks: administrator pozwala na samodzielne webhooki). */
+  flag?: 'selfWebhooks';
   summary: string;
   allowed: boolean;
 }
@@ -487,6 +508,8 @@ export interface PermissionsReportDto {
   mode: AgentMode | null;
   limits: { requestsPerMinute: number; writesPerMinute: number } | null;
   key: { prefix: string; expiresAt: string | null } | null;
+  /** Agenci: webhooki; ludzie: null. */
+  webhooks: AgentWebhooksInfoDto | null;
   /** Czytelne podsumowanie, np. „Projekty RW · Pliki R”. */
   summary: string;
   capabilities: CapabilityDto[];

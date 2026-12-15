@@ -23,6 +23,7 @@ import { RedisService } from '../redis/redis.service';
 import { RedisThrottlerStorage } from '../redis/throttler-storage';
 import { ActivityService } from '../self/activity.service';
 import { SelfService } from '../self/self.service';
+import { WebhooksService } from '../webhooks/webhooks.service';
 import { ArtifactsService } from '../work/artifacts.service';
 import { AttachmentsService } from '../work/attachments.service';
 import { DiagramsService } from '../work/diagrams.service';
@@ -64,6 +65,7 @@ export class McpController {
     private readonly artifacts: ArtifactsService,
     private readonly self: SelfService,
     private readonly activity: ActivityService,
+    private readonly webhooks: WebhooksService,
   ) {
     this.limiter = new RedisThrottlerStorage(redis);
   }
@@ -86,6 +88,7 @@ export class McpController {
       artifacts: this.artifacts,
       self: this.self,
       activity: this.activity,
+      webhooks: this.webhooks,
       attachments: this.attachments,
       events: this.events,
       principals: this.principals,

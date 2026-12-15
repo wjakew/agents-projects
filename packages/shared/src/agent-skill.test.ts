@@ -27,6 +27,37 @@ const agent = (over: Partial<SkillAgent> = {}): SkillAgent => ({
 const KEY = 'ap_live_abcdef_0123456789';
 
 describe('buildAgentSkill', () => {
+  it('opisuje webhooki na powiadomienia i zależy od zgody administratora', () => {
+    const opts = { baseUrl: 'https://pm.example.com', appVersion: '1.2.0' };
+    const on = buildAgentSkill({ agent: agent(), ...opts });
+    const off = buildAgentSkill({ agent: agent({ selfWebhooks: false }), ...opts });
+    const md = on.files['agents-project/references/webhooks.md']!;
+    expect(md).toContain('notification.mention');
+    expect(md).toContain('create_webhook');
+    expect(md).toContain('X-AP-Delivery');
+    expect(md).toContain('timingSafeEqual');
+    expect(md).toContain('@Hermes Bot');
+    expect(on.files['agents-project/SKILL.md']).toContain('## Powiadomienia na żywo (webhooki)');
+    expect(on.startPrompt).toContain('webhook');
+    const mdOff = off.files['agents-project/references/webhooks.md']!;
+    expect(mdOff).toContain('Administrator wyłączył Ci samodzielne zarządzanie');
+    expect(mdOff).not.toContain('## Założenie');
+    expect(off.startPrompt).not.toContain('załóż webhook');
+    expect(off.files['agents-project/references/permissions.md']).toContain(
+      'zgody administratora na samodzielne webhooki',
+    );
+    expect(off.version).not.toBe(on.version);
+    const caps = (f?: boolean) =>
+      agentCapabilities({}, { selfWebhooks: f }).filter((c) => c.id.includes('webhooks'));
+    expect(caps().every((c) => c.allowed)).toBe(true);
+    expect(caps(false).map((c) => [c.id, c.allowed])).toEqual([
+      ['webhooks-read', true],
+      ['webhooks', false],
+      ['mcp-webhooks-read', true],
+      ['mcp-webhooks', false],
+    ]);
+  });
+
   it('uczy aktywnej pracy na skrzynce /me/activity', () => {
     const b = buildAgentSkill({ agent: agent(), baseUrl: 'https://pm.example.com', appVersion: '1.2.0' });
     const md = b.files['agents-project/SKILL.md']!;

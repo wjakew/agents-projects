@@ -380,6 +380,8 @@ export const agents = pgTable('agents', {
   /** Dostęp do zadań i notatek bez projektu. */
   includeStandalone: boolean('include_standalone').notNull().default(true),
   mode: agentMode('mode').notNull().default('full'),
+  /** Agent sam zakłada i zmienia swoje webhooki (API i MCP); wyłączone: tylko administrator. */
+  selfWebhooks: boolean('self_webhooks').notNull().default(true),
   lastSeenAt: ts('last_seen_at'),
   createdBy: uuid('created_by').references(() => principals.id, { onDelete: 'set null' }),
   createdAt: ts('created_at').notNull().defaultNow(),
@@ -491,8 +493,10 @@ export const webhookDeliveries = pgTable(
     webhookId: uuid('webhook_id')
       .notNull()
       .references(() => webhooks.id, { onDelete: 'cascade' }),
-    /** null dla pingu testowego. */
+    /** null dla pingu testowego i powiadomień. */
     eventSeq: bigint('event_seq', { mode: 'number' }),
+    /** Powiadomienie agenta (typy notification.*). */
+    notificationId: uuid('notification_id').references(() => notifications.id, { onDelete: 'set null' }),
     eventType: text('event_type').notNull(),
     payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
     status: deliveryStatus('status').notNull().default('pending'),
@@ -506,11 +510,19 @@ export const webhookDeliveries = pgTable(
     lastAttemptAt: ts('last_attempt_at'),
     nextAttemptAt: ts('next_attempt_at'),
     deliveredAt: ts('delivered_at'),
+    /** Kiedy dodano zadanie do kolejki; null = czeka na dispatcher (outbox powiadomień). */
+    queuedAt: ts('queued_at'),
   },
   (t) => [
     uniqueIndex('webhook_deliveries_event_uq')
       .on(t.webhookId, t.eventSeq)
       .where(sql`${t.eventSeq} is not null`),
+    uniqueIndex('webhook_deliveries_notification_uq')
+      .on(t.webhookId, t.notificationId)
+      .where(sql`${t.notificationId} is not null`),
+    index('webhook_deliveries_unqueued_idx')
+      .on(t.createdAt)
+      .where(sql`${t.status} = 'pending' and ${t.queuedAt} is null`),
     index('webhook_deliveries_webhook_idx').on(t.webhookId, t.createdAt),
     index('webhook_deliveries_pending_idx').on(t.status).where(sql`${t.status} = 'pending'`),
   ],

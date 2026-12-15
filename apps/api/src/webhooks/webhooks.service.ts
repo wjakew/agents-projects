@@ -1,12 +1,13 @@
 import { agents, type Db, projects, uuidv7, webhookDeliveries, webhooks } from '@ap/db';
-import type {
-  CreatedWebhookDto,
-  CreateWebhookInput,
-  FeedEventType,
-  UpdateWebhookInput,
-  WebhookDeliveryDto,
-  WebhookDto,
-  WebhookPayload,
+import {
+  type CreatedWebhookDto,
+  type CreateWebhookInput,
+  type UpdateWebhookInput,
+  WEBHOOK_LIMIT,
+  type WebhookDeliveryDto,
+  type WebhookDto,
+  type WebhookEventType,
+  type WebhookPayload,
 } from '@ap/shared';
 import {
   BadRequestException,
@@ -52,6 +53,21 @@ export class WebhooksService {
     return agentId;
   }
 
+  /** Zmiany webhooków: agent tylko gdy administrator nie wyłączył samodzielnego zarządzania. */
+  private assertCanManage(actor: Actor) {
+    if (actor.kind === 'agent' && !actor.selfWebhooks)
+      throw new ForbiddenException(
+        'Administrator wyłączył samodzielne zarządzanie webhookami. Poproś administratora o zmianę.',
+      );
+  }
+
+  /** Webhook do zmiany: istnieje, należy do agenta i agent może nim zarządzać. */
+  private async writable(actor: Actor, id: string): Promise<Row> {
+    const w = await this.row(actor, id);
+    this.assertCanManage(actor);
+    return w;
+  }
+
   private async row(actor: Actor, id: string): Promise<Row> {
     const [w] = await this.db.select().from(webhooks).where(eq(webhooks.id, id));
     if (!w || (actor.kind === 'agent' && w.agentId !== actor.id))
@@ -94,7 +110,7 @@ export class WebhooksService {
         agentId: r.agentId,
         url: r.url,
         description: r.description,
-        eventTypes: r.eventTypes as FeedEventType[],
+        eventTypes: r.eventTypes as WebhookEventType[],
         projects: r.projectIds.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])),
         includeOwn: r.includeOwn,
         active: r.active,
@@ -145,10 +161,12 @@ export class WebhooksService {
 
   async create(actor: Actor, input: CreateWebhookInput): Promise<CreatedWebhookDto> {
     const agentId = this.ownerFor(actor, input.agentId);
+    this.assertCanManage(actor);
     const [agent] = await this.db.select({ id: agents.id }).from(agents).where(eq(agents.id, agentId));
     if (!agent) throw new BadRequestException('Nie znaleziono agenta');
     const count = await this.db.$count(webhooks, eq(webhooks.agentId, agentId));
-    if (count >= 10) throw new ConflictException('Agent może mieć najwyżej 10 webhooków');
+    if (count >= WEBHOOK_LIMIT)
+      throw new ConflictException(`Agent może mieć najwyżej ${WEBHOOK_LIMIT} webhooków`);
     await this.checkUrl(input.url);
     const projectIds = await this.projectIds(actor, input.projectKeys);
     const secret = newWebhookSecret();
@@ -177,7 +195,7 @@ export class WebhooksService {
   }
 
   async update(actor: Actor, id: string, input: UpdateWebhookInput): Promise<WebhookDto> {
-    const cur = await this.row(actor, id);
+    const cur = await this.writable(actor, id);
     if (input.url !== undefined) await this.checkUrl(input.url);
     const set: Partial<typeof webhooks.$inferInsert> = { updatedAt: new Date() };
     if (input.url !== undefined) set.url = input.url;
@@ -204,7 +222,7 @@ export class WebhooksService {
   }
 
   async remove(actor: Actor, id: string): Promise<void> {
-    const cur = await this.row(actor, id);
+    const cur = await this.writable(actor, id);
     await this.db.transaction(async (tx) => {
       await tx.delete(webhooks).where(eq(webhooks.id, cur.id));
       await this.audit.record(tx, {
@@ -218,7 +236,7 @@ export class WebhooksService {
   }
 
   async rotateSecret(actor: Actor, id: string): Promise<CreatedWebhookDto> {
-    const cur = await this.row(actor, id);
+    const cur = await this.writable(actor, id);
     const secret = newWebhookSecret();
     await this.db.transaction(async (tx) => {
       await tx
@@ -249,7 +267,7 @@ export class WebhooksService {
 
   /** Ping: dostarczenie bez zdarzenia, żeby sprawdzić adres i weryfikację podpisu. */
   async test(actor: Actor, id: string): Promise<WebhookDeliveryDto> {
-    const w = await this.row(actor, id);
+    const w = await this.writable(actor, id);
     const deliveryId = uuidv7();
     const payload: WebhookPayload = {
       id: deliveryId,
@@ -257,10 +275,17 @@ export class WebhooksService {
       createdAt: new Date().toISOString(),
       webhookId: w.id,
       event: null,
+      notification: null,
     };
     const [d] = await this.db
       .insert(webhookDeliveries)
-      .values({ id: deliveryId, webhookId: w.id, eventType: 'ping', payload: { ...payload } })
+      .values({
+        id: deliveryId,
+        webhookId: w.id,
+        eventType: 'ping',
+        payload: { ...payload },
+        queuedAt: new Date(),
+      })
       .returning();
     await this.queues.enqueueDelivery(deliveryId, 0);
     return toDeliveryDto(d!);
@@ -268,7 +293,7 @@ export class WebhooksService {
 
   /** Ręczne ponowienie: nowa seria prób z pełną liczbą ponowień. */
   async retry(actor: Actor, id: string, deliveryId: string): Promise<WebhookDeliveryDto> {
-    const w = await this.row(actor, id);
+    const w = await this.writable(actor, id);
     const [d] = await this.db
       .update(webhookDeliveries)
       .set({
@@ -276,6 +301,7 @@ export class WebhooksService {
         round: sql`${webhookDeliveries.round} + 1`,
         nextAttemptAt: null,
         error: null,
+        queuedAt: new Date(),
       })
       .where(
         and(
@@ -292,12 +318,12 @@ export class WebhooksService {
 }
 
 export function toDeliveryDto(d: typeof webhookDeliveries.$inferSelect): WebhookDeliveryDto {
-  const event = (d.payload as Partial<WebhookPayload>).event;
+  const p = d.payload as Partial<WebhookPayload>;
   return {
     id: d.id,
     eventSeq: d.eventSeq,
     eventType: d.eventType,
-    objectKey: event?.objectKey ?? null,
+    objectKey: p.event?.objectKey ?? p.notification?.objectKey ?? null,
     status: d.status,
     attempts: d.attempts,
     responseStatus: d.responseStatus,

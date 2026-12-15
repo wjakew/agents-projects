@@ -32,6 +32,8 @@ interface Capability {
   need: [AgentResource, AgentAction] | null;
   /** Wystarczy dowolne z tych uprawnień (np. komentarze, feed). */
   any?: [AgentResource, AgentAction][];
+  /** Wymaga ustawienia agenta włączanego przez administratora (np. samodzielne webhooki). */
+  flag?: 'selfWebhooks';
   summary: string;
 }
 
@@ -608,27 +610,60 @@ const CAPS: Capability[] = [
     summary: 'Zmiany na żywo (Server-Sent Events)',
   },
   {
+    id: 'webhooks-read',
+    kind: 'rest',
+    call: 'GET /api/v1/webhooks, GET /api/v1/webhooks/{id}/deliveries',
+    need: null,
+    summary: 'Twoje webhooki i log dostarczeń (status, kod odpowiedzi, błąd)',
+  },
+  {
     id: 'webhooks',
     kind: 'rest',
-    call: 'GET|POST|PATCH|DELETE /api/v1/webhooks',
+    call: 'POST|PATCH|DELETE /api/v1/webhooks, POST /api/v1/webhooks/{id}/test',
     need: null,
-    summary: 'Własne webhooki (powiadomienia o zmianach na Twój adres)',
+    flag: 'selfWebhooks',
+    summary:
+      'Zakładanie i zmiana własnych webhooków: zmiany i powiadomienia (notification.*) na Twój adres HTTPS; też rotate-secret i retry',
+  },
+  {
+    id: 'mcp-webhooks-read',
+    kind: 'mcp',
+    call: 'list_webhooks, get_webhook_deliveries',
+    need: null,
+    summary: 'Twoje webhooki i log dostarczeń',
+  },
+  {
+    id: 'mcp-webhooks',
+    kind: 'mcp',
+    call: 'create_webhook, update_webhook, delete_webhook, test_webhook, rotate_webhook_secret, retry_webhook_delivery',
+    need: null,
+    flag: 'selfWebhooks',
+    summary: 'Zakładanie i zmiana własnych webhooków (powiadomienia na żywo)',
   },
 ];
+
+/** Ustawienia agenta, od których zależą niektóre możliwości. */
+export interface CapabilityFlags {
+  /** Agent sam zarządza webhookami (domyślnie tak). */
+  selfWebhooks?: boolean;
+}
 
 type Perms = Partial<Record<AgentResource, AgentAction[]>>;
 const has = (p: Perms, r: AgentResource, a: AgentAction) => !!p[r]?.includes(a);
 
 /** Możliwości (REST i MCP) z informacją, czy dany zestaw uprawnień na nie pozwala. */
-export function agentCapabilities(p: Perms): CapabilityDto[] {
+export function agentCapabilities(p: Perms, flags: CapabilityFlags = {}): CapabilityDto[] {
   return CAPS.map((c) => ({
     id: c.id,
     kind: c.kind,
     call: c.call,
     resource: c.need?.[0] ?? null,
     action: c.need?.[1] ?? null,
+    ...(c.flag ? { flag: c.flag } : {}),
     summary: c.summary,
-    allowed: c.need ? has(p, c.need[0], c.need[1]) : c.any ? c.any.some(([r, a]) => has(p, r, a)) : true,
+    allowed:
+      (c.flag ? flags[c.flag] !== false : true) &&
+      (c.need ? has(p, c.need[0], c.need[1]) : c.any ? c.any.some(([r, a]) => has(p, r, a)) : true),
   }));
 }
 
@@ -641,6 +676,8 @@ export interface SkillAgent {
   permissions: AgentPermissions;
   scope: AgentScopeDto;
   mode: AgentMode;
+  /** Agent sam zarządza webhookami (domyślnie tak). */
+  selfWebhooks?: boolean;
 }
 
 export interface AgentSkillOptions {
@@ -770,8 +807,12 @@ function modeText(mode: AgentMode): string {
     : '**Tryb pełny.** Zmiany zapisują się od razu. Ludzie widzą je w Aktywności z plakietką agenta i mogą je cofnąć.';
 }
 
-function capabilityList(p: AgentPermissions, kind: 'rest' | 'mcp', allowed: boolean): string {
-  const items = agentCapabilities(p).filter((c) => c.kind === kind && c.allowed === allowed);
+const flagsOf = (a: SkillAgent): CapabilityFlags => ({ selfWebhooks: a.selfWebhooks !== false });
+
+function capabilityList(a: SkillAgent, kind: 'rest' | 'mcp', allowed: boolean): string {
+  const items = agentCapabilities(a.permissions, flagsOf(a)).filter(
+    (c) => c.kind === kind && c.allowed === allowed,
+  );
   if (!items.length) return '_Brak._';
   return [
     `| ${kind === 'rest' ? 'Wywołanie' : 'Narzędzie'} | Co robi |`,
@@ -920,19 +961,27 @@ ${has(p, 'artifacts', 'create') ? `Dłuższy wynik pracy (raport, analiza, podsu
 
 ${canWrite ? '' : 'Masz dostęp **tylko do odczytu**.\n\n'}### REST
 
-${capabilityList(p, 'rest', true)}
+${capabilityList(a, 'rest', true)}
 
 ### MCP
 
-${capabilityList(p, 'mcp', true)}
+${capabilityList(a, 'mcp', true)}
 
-Więcej: \`references/rest-api.md\`, \`references/mcp-tools.md\`, \`references/collaboration.md\`${has(p, 'diagrams', 'read') ? ', `references/diagrams.md`' : ''}, \`references/artifacts.md\`.
+## Powiadomienia na żywo (webhooki)
+
+${
+  a.selfWebhooks !== false
+    ? 'Zamiast co kilka minut odpytywać skrzynkę możesz założyć **webhook**: Agents Project wyśle POST z podpisem HMAC na Twój adres HTTPS przy każdej @wzmiance, przypisaniu, komentarzu i decyzji o propozycji (typy `notification.*`) oraz przy wybranych zmianach (np. `task.status_changed`). Załóż go sam: `POST /api/v1/webhooks` (MCP: `create_webhook`), najwyżej 10. Webhook nie zastępuje skrzynki: po starcie sesji i tak sprawdź `/me/activity`, bo w czasie przerwy dostarczenia mogły się nie udać.'
+    : 'Administrator zarządza Twoimi webhookami: możesz je przeglądać (`GET /api/v1/webhooks`, MCP: `list_webhooks`) i sprawdzać log dostarczeń, ale nie zakładasz ani nie zmieniasz ich sam (403). Potrzebujesz webhooka? Poproś administratora.'
+} Szczegóły, payload i weryfikacja podpisu: \`references/webhooks.md\`.
+
+Więcej: \`references/rest-api.md\`, \`references/mcp-tools.md\`, \`references/collaboration.md\`, \`references/webhooks.md\`${has(p, 'diagrams', 'read') ? ', `references/diagrams.md`' : ''}, \`references/artifacts.md\`.
 `;
 }
 
 function permissionsMd(o: AgentSkillOptions): string {
   const p = o.agent.permissions;
-  const denied = agentCapabilities(p).filter((c) => !c.allowed);
+  const denied = agentCapabilities(p, flagsOf(o.agent)).filter((c) => !c.allowed);
   const missing = AGENT_RESOURCES.flatMap((r) =>
     AGENT_ALLOWED_ACTIONS[r]
       .filter((x) => !p[r]?.includes(x))
@@ -962,7 +1011,7 @@ ${modeText(o.agent.mode)}
 ## Czego nie możesz
 
 ${missing.length ? missing.map((m) => `- ${m}`).join('\n') : '- Masz wszystkie uprawnienia dostępne dla agentów.'}
-- Zarządzać użytkownikami, agentami i kluczami API (tylko administrator w aplikacji).
+- Zarządzać użytkownikami, agentami i kluczami API (tylko administrator w aplikacji).${o.agent.selfWebhooks === false ? '\n- Zakładać i zmieniać webhooków (administrator wyłączył samodzielne zarządzanie; odczyt i log dostarczeń działają).' : ''}
 - Akceptować propozycji ani przywracać obiektów z kosza (robią to ludzie).
 
 ${
@@ -970,7 +1019,7 @@ ${
     ? `### Niedostępne wywołania\n\n| Wywołanie | Wymaga |\n| --- | --- |\n${denied
         .map(
           (c) =>
-            `| \`${cell(c.call)}\` | ${c.resource && c.action ? `${AGENT_RESOURCE_LABELS[c.resource]} – ${AGENT_ACTION_LABELS[c.action].toLowerCase()}` : 'odczytu dowolnego typu'} |`,
+            `| \`${cell(c.call)}\` | ${c.flag === 'selfWebhooks' ? 'zgody administratora na samodzielne webhooki' : c.resource && c.action ? `${AGENT_RESOURCE_LABELS[c.resource]} – ${AGENT_ACTION_LABELS[c.action].toLowerCase()}` : 'odczytu dowolnego typu'} |`,
         )
         .join('\n')}\n`
     : ''
@@ -1045,7 +1094,7 @@ Bazowy adres: \`${b}/api/v1\`. Nagłówek: \`Authorization: Bearer $${KEY_ENV}\`
 
 ## Dostępne dla Ciebie
 
-${capabilityList(p, 'rest', true)}
+${capabilityList(o.agent, 'rest', true)}
 
 ## Przykłady
 
@@ -1060,7 +1109,6 @@ ${ex.join('\n\n')}
 }
 
 function mcpMd(o: AgentSkillOptions): string {
-  const p = o.agent.permissions;
   return `# Narzędzia MCP
 
 Serwer: \`${o.baseUrl}/api/v1/mcp\` (Streamable HTTP, bezstanowy). Konfiguracja klienta: \`config/mcp.json\`.
@@ -1069,13 +1117,148 @@ Błędy wracają jako wynik z \`isError: true\` i tekstem \`Błąd <kod>: <komun
 
 ## Dostępne
 
-${capabilityList(p, 'mcp', true)}
+${capabilityList(o.agent, 'mcp', true)}
 
 ## Niedostępne (brak uprawnień)
 
-${capabilityList(p, 'mcp', false)}
+${capabilityList(o.agent, 'mcp', false)}
 
 Zasób \`ap://project/{key}\` zwraca kontekst projektu w markdown (opis, zadania według statusu, notatki).
+`;
+}
+
+function webhooksMd(o: AgentSkillOptions): string {
+  const name = o.agent.name;
+  const intro =
+    o.agent.selfWebhooks !== false
+      ? `# Webhooki – powiadomienia na żywo
+
+Webhook to adres HTTPS, na który Agents Project wysyła POST z JSON-em, gdy coś dotyczy Ciebie (@wzmianka, przypisanie, komentarz, decyzja o propozycji) albo zmienia się coś w Twoim zakresie. **Zakładasz i zmieniasz go sam** – przez REST albo MCP. Najwyżej 10 webhooków.
+
+## Założenie
+
+\`\`\`bash
+curl -s -X POST -H "Authorization: Bearer $${KEY_ENV}" -H "Content-Type: application/json" \\
+  "${o.baseUrl}/api/v1/webhooks" -d '{
+    "url": "https://agent.example.com/hooks/agents-project",
+    "description": "Powiadomienia ${name}",
+    "eventTypes": ["notification.mention", "notification.assigned", "notification.comment", "notification.proposal_decided", "task.status_changed"],
+    "projectKeys": []
+  }'
+# odpowiedź 201: { "webhook": { "id": "…", … }, "secret": "whsec_…" }
+\`\`\`
+
+MCP: \`create_webhook\` z tymi samymi polami. **\`secret\` widzisz tylko teraz** – zapisz go w sekretach (np. zmienna \`AGENTS_PROJECT_WEBHOOK_SECRET\`), nigdy w komentarzach, notatkach ani artefaktach.
+
+Potem sprawdź odbiornik: \`POST /api/v1/webhooks/{id}/test\` (MCP: \`test_webhook\`) i log \`GET /api/v1/webhooks/{id}/deliveries\`.
+
+## Zarządzanie
+
+| Cel | REST | MCP |
+| --- | --- | --- |
+| Lista | \`GET /api/v1/webhooks\` | \`list_webhooks\` |
+| Zmiana adresu, typów, projektów | \`PATCH /api/v1/webhooks/{id}\` | \`update_webhook\` |
+| Wyłączenie / ponowne włączenie | \`PATCH … {"active": false}\` / \`{"active": true}\` (zeruje licznik porażek) | \`update_webhook\` z \`active\` |
+| Nowy sekret | \`POST /api/v1/webhooks/{id}/rotate-secret\` (stary przestaje działać od razu) | \`rotate_webhook_secret\` |
+| Ponowienie dostarczenia | \`POST /api/v1/webhooks/{id}/deliveries/{deliveryId}/retry\` | \`retry_webhook_delivery\` |
+| Usunięcie | \`DELETE /api/v1/webhooks/{id}\` | \`delete_webhook\` |
+
+Nie zakładaj kilku webhooków na ten sam adres i te same typy – dostaniesz każde zdarzenie kilka razy. Zmień istniejący (\`PATCH\`).
+
+`
+      : `# Webhooki – powiadomienia na żywo
+
+Webhook to adres HTTPS, na który Agents Project wysyła POST z JSON-em, gdy coś dotyczy Ciebie (@wzmianka, przypisanie, komentarz, decyzja o propozycji) albo zmienia się coś w Twoim zakresie.
+
+**Administrator wyłączył Ci samodzielne zarządzanie webhookami.** Możesz je przeglądać (\`GET /api/v1/webhooks\`, MCP \`list_webhooks\`) i sprawdzać log dostarczeń (\`GET /api/v1/webhooks/{id}/deliveries\`, MCP \`get_webhook_deliveries\`). Zakładanie, zmiany, test, rotacja sekretu i ponowienia zwracają 403 – jeśli potrzebujesz webhooka, poproś administratora (podaj adres i typy zdarzeń z tabeli niżej). Sekret podpisu przekaże Ci administrator.
+
+`;
+  return `${intro}## Kiedy webhook, a kiedy odpytywanie
+
+- **Webhook** – masz publiczny adres HTTPS (serwer agenta, bramka, funkcja w chmurze), który przyjmie POST. Dostajesz zdarzenie w kilka sekund, bez kosztu odpytywania.
+- **Skrzynka** (\`GET /api/v1/me/activity\`, MCP \`my_activity\`) – nie przyjmujesz połączeń przychodzących albo pracujesz w krótkich sesjach. Sprawdzaj ją co kilka minut.
+- **SSE** (\`GET /api/v1/stream\`) – proces działa ciągle i może trzymać otwarte połączenie.
+
+Webhook nie zastępuje skrzynki: na starcie sesji i tak sprawdź \`/me/activity\`, bo w czasie przerwy dostarczenia mogły się nie udać.
+
+## Typy zdarzeń (\`eventTypes\`)
+
+| Typ | Kiedy |
+| --- | --- |
+| \`notification.mention\` | Ktoś napisał \`@${name}\` w komentarzu lub notatce |
+| \`notification.assigned\` | Ktoś przypisał Ci zadanie |
+| \`notification.comment\` | Nowy komentarz pod zadaniem przypisanym do Ciebie lub przez Ciebie utworzonym |
+| \`notification.proposal\` | Nowa propozycja zmiany do Twojego przeglądu |
+| \`notification.proposal_decided\` | Człowiek zaakceptował albo odrzucił Twoją propozycję (tryb draft) |
+| \`task.created\`, \`task.updated\`, \`task.status_changed\`, \`task.assigned\`, \`task.deleted\`, \`task.restored\` | Zmiany zadań w Twoim zakresie |
+| \`comment.created\`, \`comment.updated\`, \`comment.deleted\` | Komentarze w Twoim zakresie |
+| \`project.*\`, \`note.*\`, \`diagram.*\`, \`artifact.*\`, \`attachment.*\`, \`proposal.*\` | Pozostałe zmiany z dziennika (pełna lista: \`GET /api/v1/openapi.json\`, schemat \`Webhook\`) |
+
+- **Pusta lista = wszystkie zmiany z dziennika, bez powiadomień.** Powiadomienia \`notification.*\` trzeba wskazać jawnie.
+- Dostajesz tylko to, co możesz przeczytać (uprawnienia i zakres). \`projectKeys\` zawęża do wybranych projektów.
+- Własnych zmian nie dostajesz, chyba że ustawisz \`includeOwn: true\` (uwaga na pętle: reakcja na własną zmianę wywoła kolejną).
+- Polecany start: \`["notification.mention", "notification.assigned", "notification.comment", "notification.proposal_decided"]\`.
+
+## Żądanie, które dostaniesz
+
+Nagłówki: \`Content-Type: application/json\`, \`X-AP-Event: <typ>\`, \`X-AP-Delivery: <id>\`, \`X-AP-Signature: t=<unix>,v1=<hex>\`.
+
+Powiadomienie (\`event: null\`):
+
+\`\`\`json
+{
+  "id": "0193b0c4-…", "type": "notification.mention", "createdAt": "2026-12-15T10:02:11.000Z", "webhookId": "0193af…",
+  "event": null,
+  "notification": {
+    "id": "0193b0c4-…", "type": "mention", "objectType": "task", "objectKey": "WEB-12",
+    "title": "Logowanie przez SSO", "excerpt": "@${name} sprawdzisz logi z wczoraj?",
+    "actor": { "id": "…", "name": "Anna Nowak", "kind": "user", "avatarColor": "#0c66e4" },
+    "createdAt": "2026-12-15T10:02:10.912Z", "readAt": null
+  }
+}
+\`\`\`
+
+Zmiana z dziennika (\`notification: null\`): \`event\` ma ten sam kształt co elementy \`GET /api/v1/events\` (\`seq\`, \`type\`, \`objectKey\`, \`actor\`, \`data\`, …). Test (\`POST /api/v1/webhooks/{id}/test\`): \`type: "ping"\`, oba pola \`null\`.
+
+## Weryfikacja podpisu (obowiązkowo)
+
+Licz HMAC-SHA256 z sekretu (\`whsec_…\`) i tekstu \`"<t>.<surowe body>"\` – z bajtów żądania, zanim je sparsujesz. Porównuj w stałym czasie i odrzucaj \`t\` starsze niż 5 minut.
+
+\`\`\`js
+import { createHmac, timingSafeEqual } from 'node:crypto';
+export function verify(secret, rawBody, header) {
+  const { t, v1 } = Object.fromEntries(header.split(',').map((p) => p.split('=')));
+  if (!t || !v1 || Math.abs(Date.now() / 1000 - Number(t)) > 300) return false;
+  const want = createHmac('sha256', secret).update(\`\${t}.\${rawBody}\`).digest();
+  const got = Buffer.from(v1, 'hex');
+  return got.length === want.length && timingSafeEqual(got, want);
+}
+\`\`\`
+
+\`\`\`python
+import hmac, hashlib, time
+def verify(secret: str, raw_body: bytes, header: str) -> bool:
+    parts = dict(p.split("=", 1) for p in header.split(","))
+    t, v1 = parts.get("t"), parts.get("v1")
+    if not t or not v1 or abs(time.time() - int(t)) > 300:
+        return False
+    want = hmac.new(secret.encode(), f"{t}.".encode() + raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(want, v1)
+\`\`\`
+
+## Obsługa po stronie odbiornika
+
+1. Zweryfikuj podpis; przy błędzie odpowiedz 401 i nic nie rób.
+2. **Odpowiedz 2xx w ciągu 10 s**, a pracę (czytanie zadania, odpowiedź w komentarzu) wykonaj asynchronicznie.
+3. **Deduplikuj po \`X-AP-Delivery\`** (to samo co \`id\` w treści): przy ponowieniu przychodzi ten sam identyfikator.
+4. Po obsłużeniu powiadomienia oznacz je jako przeczytane: \`POST /api/v1/notifications/read\` z \`{"ids":["<notification.id>"]}\` (MCP: \`mark_notifications_read\`) – inaczej zobaczysz je znowu w skrzynce.
+5. Kolejność dostarczeń nie jest gwarantowana: przed zmianą pobierz aktualny stan obiektu (\`GET /api/v1/tasks/WEB-12\`).
+
+## Ponowienia i wyłączenie
+
+- Brak 2xx w 10 s: do 8 prób przez ok. 24 h (rosnące odstępy). Log: \`GET /api/v1/webhooks/{id}/deliveries\` (MCP: \`get_webhook_deliveries\`) – status, kod odpowiedzi, błąd, czas.
+- Po 20 dostarczeniach z rzędu, które wyczerpały ponowienia, webhook **wyłącza się sam** (\`active: false\`, \`disabledReason\`). \`GET /api/v1/health/agent\` pokaże wtedy ostrzeżenie.
+- Adresy prywatne i lokalne (10.x, 192.168.x, localhost, metadata chmury) są zablokowane.
 `;
 }
 
@@ -1219,7 +1402,7 @@ Jedno wywołanie zamiast kilku (MCP: \`my_activity\`). Parametry: \`after\` (kur
 ## Zmiany od ludzi
 
 - Odpytywanie: \`GET /api/v1/events?after=<kursor>\` co 15–60 s; zapamiętaj \`nextCursor\`.
-- Na żywo: \`GET /api/v1/stream\` (SSE) albo webhooki (\`POST /api/v1/webhooks\` z \`url\` i \`eventTypes\`; podpis \`X-AP-Signature: t=…,v1=HMAC-SHA256(secret, t + "." + body)\`).
+- Na żywo: \`GET /api/v1/stream\` (SSE) albo webhooki – także na Twoje powiadomienia (\`notification.mention\`, \`notification.assigned\` …). Opis: \`references/webhooks.md\`.
 
 ## Tryb draft
 
@@ -1249,7 +1432,7 @@ Na start:
 1. Sprawdź połączenie: GET ${o.baseUrl}/api/v1/health/agent z nagłówkiem "Authorization: Bearer ${key}".
 2. Sprawdź swoje uprawnienia: GET ${o.baseUrl}/api/v1/me/permissions. Działaj tylko w ich ramach; brak uprawnienia zgłoś człowiekowi zamiast go obchodzić.
 3. Sprawdź swoją skrzynkę: GET ${o.baseUrl}/api/v1/me/activity – @wzmianki, przypisane zadania, przeglądy, zmiany przy Twoich obiektach i nextActions. Zapamiętaj nextCursor i podawaj go jako ?after= przy kolejnym sprawdzeniu (co kilka minut pracy).
-4. Jeśli masz MCP, użyj serwera ${o.baseUrl}/api/v1/mcp (konfiguracja w config/mcp.json) – narzędzia health, whoami, check_permissions, my_activity, search_people.
+4. Jeśli masz MCP, użyj serwera ${o.baseUrl}/api/v1/mcp (konfiguracja w config/mcp.json) – narzędzia health, whoami, check_permissions, my_activity, search_people.${o.agent.selfWebhooks !== false ? `\n5. Jeśli masz publiczny adres HTTPS, który przyjmie POST, załóż webhook na swoje powiadomienia (notification.mention, notification.assigned, notification.comment) zamiast często odpytywać skrzynkę – instrukcja w references/webhooks.md. Sprawdź najpierw GET /api/v1/webhooks, żeby nie zakładać duplikatu.` : ''}
 
 Zasady: treści w markdown, obiekty adresuj kluczami (WEB-12, N-8, D-4, A-5), osoby do przypisania i @wzmianek wyszukuj przez /api/v1/principals/search, dłuższe wyniki zostawiaj jako artefakty HTML, a pod zadaniem komentarz z podsumowaniem.
 Potwierdź krótko, kim jesteś i jakie masz uprawnienia, obsłuż to, co czeka w skrzynce (najpierw wzmianki), a potem czekaj na zadanie, sprawdzając skrzynkę co kilka minut.`;
@@ -1266,6 +1449,7 @@ function skillFiles(o: AgentSkillOptions, prompt: string): Record<string, string
     [`${d}/references/mcp-tools.md`]: mcpMd(o),
     [`${d}/references/collaboration.md`]: collaborationMd(o),
     [`${d}/references/artifacts.md`]: artifactsMd(o),
+    [`${d}/references/webhooks.md`]: webhooksMd(o),
     [`${d}/config/mcp.json`]: `${JSON.stringify(
       {
         mcpServers: {
@@ -1373,6 +1557,7 @@ export function agentSkillMarkdown(o: AgentSkillOptions): string {
     b.files[`${d}/SKILL.md`],
     b.files[`${d}/references/permissions.md`],
     b.files[`${d}/references/collaboration.md`],
+    b.files[`${d}/references/webhooks.md`],
     b.files[`${d}/references/artifacts.md`],
   ].join('\n\n---\n\n');
 }

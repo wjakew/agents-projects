@@ -1,12 +1,19 @@
 'use client';
 
 import {
+  type AgentDto,
   type CreatedWebhookDto,
   EVENT_TYPE_LABELS,
   FEED_EVENT_TYPES,
   type FeedEventType,
+  WEBHOOK_EVENT_LABELS,
+  WEBHOOK_LIMIT,
+  WEBHOOK_NOTIFICATION_LABELS,
+  WEBHOOK_NOTIFICATION_TYPES,
   type WebhookDeliveryDto,
   type WebhookDto,
+  type WebhookEventType,
+  type WebhookNotificationType,
 } from '@ap/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
@@ -56,7 +63,12 @@ function CreateWebhookDialog({
   const projects = useProjects();
   const [url, setUrl] = useState('');
   const [description, setDescription] = useState('');
-  const [all, setAll] = useState(true);
+  const [feed, setFeed] = useState<'all' | 'some' | 'none'>('all');
+  const [notifs, setNotifs] = useState<WebhookNotificationType[]>([
+    'notification.mention',
+    'notification.assigned',
+    'notification.comment',
+  ]);
   const [types, setTypes] = useState<FeedEventType[]>([
     'task.created',
     'task.status_changed',
@@ -67,7 +79,7 @@ function CreateWebhookDialog({
   const m = useMutation({
     mutationFn: () =>
       api<CreatedWebhookDto>('/webhooks', {
-        body: { agentId, url, description, eventTypes: all ? [] : types, projectKeys, includeOwn },
+        body: { agentId, url, description, eventTypes: eventTypes(), projectKeys, includeOwn },
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['webhooks', agentId] }),
   });
@@ -78,37 +90,63 @@ function CreateWebhookDialog({
       m.reset();
       setUrl('');
       setDescription('');
-      setAll(true);
+      setFeed('all');
       setProjectKeys([]);
       setIncludeOwn(false);
     }, 200);
   };
+  // Pusta lista = wszystkie zmiany z dziennika bez powiadomień; z powiadomieniami typy zmian trzeba wypisać.
+  const eventTypes = (): WebhookEventType[] => {
+    const changes =
+      feed === 'all' ? (notifs.length ? [...FEED_EVENT_TYPES] : []) : feed === 'some' ? types : [];
+    return [...changes, ...notifs];
+  };
+  const nothing = feed !== 'all' && !notifs.length && (feed === 'none' || !types.length);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    m.mutate();
+    if (!nothing) m.mutate();
   };
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const insecure = url.startsWith('http://');
-  const sampleType = all ? 'task.status_changed' : (types[0] ?? 'task.created');
+  const sampleType =
+    feed === 'all' ? 'task.status_changed' : feed === 'some' ? (types[0] ?? 'task.created') : null;
   const sampleProject = projectKeys[0] ?? 'WEB';
   // Ten sam kształt co WebhookPayload z @ap/shared (skrócone wartości).
   const example = JSON.stringify(
-    {
-      id: '01J…',
-      type: sampleType,
-      createdAt: '2026-12-09T10:15:02Z',
-      webhookId: '01J…',
-      event: {
-        seq: 48213,
-        type: sampleType,
-        at: '2026-12-09T10:15:01Z',
-        actor: { kind: 'user', name: 'Anna Nowak' },
-        objectType: 'task',
-        objectKey: `${sampleProject}-12`,
-        project: { key: sampleProject },
-        data: {},
-      },
-    },
+    sampleType
+      ? {
+          id: '01J…',
+          type: sampleType,
+          createdAt: '2026-12-09T10:15:02Z',
+          webhookId: '01J…',
+          event: {
+            seq: 48213,
+            type: sampleType,
+            at: '2026-12-09T10:15:01Z',
+            actor: { kind: 'user', name: 'Anna Nowak' },
+            objectType: 'task',
+            objectKey: `${sampleProject}-12`,
+            project: { key: sampleProject },
+            data: {},
+          },
+          notification: null,
+        }
+      : {
+          id: '01J…',
+          type: notifs[0] ?? 'notification.mention',
+          createdAt: '2026-12-09T10:15:02Z',
+          webhookId: '01J…',
+          event: null,
+          notification: {
+            id: '01J…',
+            type: (notifs[0] ?? 'notification.mention').slice(13),
+            actor: { kind: 'user', name: 'Anna Nowak' },
+            objectType: 'task',
+            objectKey: `${sampleProject}-12`,
+            title: 'Logowanie przez SSO',
+            excerpt: '@Hermes sprawdzisz logi?',
+          },
+        },
     null,
     2,
   );
@@ -144,7 +182,7 @@ function CreateWebhookDialog({
           </>
         )
       }
-      footerNote={m.data ? null : 'Najwyżej 10 webhooków na agenta'}
+      footerNote={m.data ? null : `Najwyżej ${WEBHOOK_LIMIT} webhooków na agenta`}
       footer={
         m.data ? (
           <Button variant="primary" onClick={close}>
@@ -155,7 +193,7 @@ function CreateWebhookDialog({
             <Button variant="subtle" onClick={close}>
               Anuluj
             </Button>
-            <Button variant="primary" type="submit" form="hook-form" busy={m.isPending}>
+            <Button variant="primary" type="submit" form="hook-form" busy={m.isPending} disabled={nothing}>
               Dodaj webhook
             </Button>
           </>
@@ -208,28 +246,58 @@ function CreateWebhookDialog({
           <DialogSection
             step={2}
             title="Zdarzenia"
-            description="Agent dostaje tylko zmiany w swoim zakresie."
+            description="Agent dostaje tylko zmiany i powiadomienia w swoim zakresie."
           >
+            <fieldset className="mb-4 rounded-lg border border-line p-2">
+              <legend className="px-1 text-[13px] font-semibold">Powiadomienia agenta</legend>
+              <p className="mb-1 px-1.5 text-xs text-sub">
+                To samo, co agent widzi w skrzynce: wysyłane od razu, z treścią powiadomienia.
+              </p>
+              <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-2">
+                {WEBHOOK_NOTIFICATION_TYPES.map((t) => (
+                  <label
+                    key={t}
+                    className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-[13px] hover:bg-soft"
+                  >
+                    <input
+                      type="checkbox"
+                      className={cbx}
+                      checked={notifs.includes(t)}
+                      onChange={() => setNotifs(toggle(notifs, t))}
+                    />
+                    {WEBHOOK_NOTIFICATION_LABELS[t]}
+                    <span className="ml-auto font-mono text-[10px] text-sub">{t}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <RadioCards
-              legend="Zdarzenia"
-              hideLegend
-              columns={2}
-              value={all ? 'all' : 'some'}
-              onChange={(v) => setAll(v === 'all')}
+              legend="Zmiany"
+              columns={3}
+              value={feed}
+              onChange={setFeed}
               options={[
                 {
                   value: 'all',
                   label: 'Wszystkie zmiany',
-                  description: 'Także typy zdarzeń dodane w przyszłości.',
+                  description: notifs.length
+                    ? 'Każdy obecny typ zmiany w zakresie agenta.'
+                    : 'Także typy zdarzeń dodane w przyszłości.',
                 },
                 {
                   value: 'some',
                   label: 'Wybrane typy',
                   description: 'Mniej ruchu, gdy agent reaguje tylko na część zmian.',
                 },
+                {
+                  value: 'none',
+                  label: 'Bez zmian',
+                  description: 'Tylko powiadomienia agenta.',
+                },
               ]}
             />
-            {!all ? (
+            {nothing ? <Alert>Wybierz co najmniej jeden typ zdarzenia albo powiadomienia.</Alert> : null}
+            {feed === 'some' ? (
               <fieldset className="-mt-2 mb-4 rounded-lg border border-line p-2">
                 <legend className="sr-only">Typy zdarzeń</legend>
                 <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-2">
@@ -356,7 +424,7 @@ function Deliveries({ hook }: { hook: WebhookDto }) {
               <td data-label="Zdarzenie" className={td}>
                 {d.eventType === 'ping'
                   ? 'Ping'
-                  : (EVENT_TYPE_LABELS[d.eventType as FeedEventType] ?? d.eventType)}
+                  : (WEBHOOK_EVENT_LABELS[d.eventType as WebhookEventType] ?? d.eventType)}
                 {d.objectKey ? (
                   <span className="ml-1.5 font-mono text-xs text-sub">{d.objectKey}</span>
                 ) : null}
@@ -425,7 +493,7 @@ function WebhookDetail({ hook, onSecret }: { hook: WebhookDto; onSecret: (s: str
   });
   const error = ping.error ?? toggle.error ?? rotate.error ?? remove.error;
   const events = hook.eventTypes.length
-    ? hook.eventTypes.map((t) => EVENT_TYPE_LABELS[t]).join(', ')
+    ? hook.eventTypes.map((t) => WEBHOOK_EVENT_LABELS[t] ?? t).join(', ')
     : 'wszystkie zmiany';
   return (
     <div className="min-w-0">
@@ -546,6 +614,46 @@ function WebhookDetail({ hook, onSecret }: { hook: WebhookDto; onSecret: (s: str
   );
 }
 
+/** Administrator decyduje, czy agent sam zakłada i zmienia webhooki (API i MCP). */
+function SelfManagedToggle() {
+  const a = useAgent();
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: (selfWebhooks: boolean) =>
+      api<AgentDto>(`/agents/${a.id}`, { method: 'PATCH', body: { selfWebhooks } }),
+    onSuccess: (next) => {
+      qc.setQueryData(['agent', a.id], next);
+      qc.invalidateQueries({ queryKey: ['agents'] });
+      qc.invalidateQueries({ queryKey: ['agent-audit', a.id] });
+      qc.invalidateQueries({ queryKey: ['agent-permissions', a.id] });
+    },
+  });
+  return (
+    <div className="mb-4">
+      {m.error ? <Alert>{m.error.message}</Alert> : null}
+      <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line px-3 py-2.5 hover:bg-soft">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 shrink-0 cursor-pointer accent-[var(--blue)]"
+          checked={a.selfWebhooks}
+          disabled={m.isPending}
+          onChange={(e) => m.mutate(e.target.checked)}
+        />
+        <span className="min-w-0">
+          <span className="block text-sm font-medium">
+            Agent sam zarządza webhookami (API i MCP) {m.isPending ? <Spinner /> : null}
+          </span>
+          <span className="text-xs text-sub">
+            {a.selfWebhooks
+              ? `Agent może zakładać do ${WEBHOOK_LIMIT} webhooków na swoje powiadomienia i zmiany, zmieniać je i usuwać. Dostaje tylko to, co może przeczytać.`
+              : 'Agent widzi swoje webhooki i log dostarczeń, ale zakłada je i zmienia tylko administrator (agent dostaje 403).'}
+          </span>
+        </span>
+      </label>
+    </div>
+  );
+}
+
 export function AgentWebhooks() {
   const { id: agentId } = useAgent();
   const [open, setOpen] = useState(false);
@@ -559,12 +667,13 @@ export function AgentWebhooks() {
   const current = hooks.find((h) => h.id === sel) ?? hooks[0] ?? null;
   return (
     <>
+      <SelfManagedToggle />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-[1_1_320px] text-[13px] text-sub">
-          Zmiany zrobione przez ludzi trafiają do agenta w kilka sekund. Nieudane dostawy są ponawiane przez
-          ok. 24 h.
+          Zmiany zrobione przez ludzi i powiadomienia agenta (@wzmianki, przypisania, komentarze) trafiają do
+          agenta w kilka sekund. Nieudane dostawy są ponawiane przez ok. 24 h.
         </p>
-        <Button variant="primary" onClick={() => setOpen(true)} disabled={hooks.length >= 10}>
+        <Button variant="primary" onClick={() => setOpen(true)} disabled={hooks.length >= WEBHOOK_LIMIT}>
           + Nowy webhook
         </Button>
       </div>

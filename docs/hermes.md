@@ -4,7 +4,7 @@ Instrukcja dla zespołu, który konfiguruje Hermesa (albo innego agenta AI) do p
 Agent łączy się na dwa sposoby, które się uzupełniają:
 
 - **MCP** (Model Context Protocol): agent sam czyta i zmienia projekty, zadania i notatki;
-- **webhooki**: Agents Project powiadamia agenta o zmianach zrobionych przez ludzi w ciągu kilku sekund.
+- **webhooki**: Agents Project powiadamia agenta o zmianach zrobionych przez ludzi i o jego powiadomieniach (@wzmianki, przypisania, komentarze, decyzje o propozycjach) w ciągu kilku sekund. Agent zakłada je sam przez REST albo MCP.
 
 Jeśli agent nie może przyjmować połączeń przychodzących, zamiast webhooków odpytuje zmiany (`get_changes_since` w MCP albo `GET /api/v1/events`).
 
@@ -158,19 +158,19 @@ Limity są wspólne z REST: `AGENT_RATE_LIMIT` żądań i `AGENT_WRITE_RATE_LIMI
 
 ## 3. Webhooki
 
-Agent może sam zarządzać swoimi webhookami przez REST (`POST /api/v1/webhooks`), a administrator robi to w panelu agenta, w sekcji **Webhooki**.
+Agent sam zarządza swoimi webhookami przez REST (`/api/v1/webhooks`) albo MCP (`list_webhooks`, `create_webhook`, `update_webhook`, `delete_webhook`, `test_webhook`, `rotate_webhook_secret`, `get_webhook_deliveries`, `retry_webhook_delivery`). Administrator robi to w panelu agenta, w sekcji **Webhooki**, i tam może wyłączyć agentowi samodzielne zarządzanie (przełącznik **Agent sam zarządza webhookami**): agent nadal widzi webhooki i log dostarczeń, ale zmiany zwracają 403, a narzędzia zapisu znikają z MCP (ADR-024).
 
 ```bash
 curl -X POST https://projekty.example.com/api/v1/webhooks \
   -H "Authorization: Bearer $AGENTS_PROJECT_KEY" -H "Content-Type: application/json" \
-  -d '{"url":"https://hermes.example.com/hooks/agents-project","eventTypes":["task.status_changed","task.assigned"]}'
+  -d '{"url":"https://hermes.example.com/hooks/agents-project","eventTypes":["notification.mention","notification.assigned","notification.comment","task.status_changed"]}'
 ```
 
 Odpowiedź zawiera `secret` (`whsec_…`), pokazywany tylko raz.
 
 Opcje webhooka:
 
-- `eventTypes`: lista typów zdarzeń. Pusta lista oznacza wszystkie typy. Dostępne typy: `project.created|updated|deleted|restored`, `task.created|updated|status_changed|assigned|deleted|restored`, `note.created|updated|deleted|restored`, `attachment.added|deleted`.
+- `eventTypes`: lista typów. **Pusta lista oznacza wszystkie zmiany z dziennika, bez powiadomień.** Zmiany: `project.*`, `task.created|updated|status_changed|assigned|deleted|restored`, `note.*`, `diagram.*`, `artifact.*`, `attachment.added|deleted`, `comment.*`, `proposal.*`. Powiadomienia agenta (trzeba je wskazać jawnie): `notification.mention`, `notification.assigned`, `notification.comment`, `notification.proposal`, `notification.proposal_decided`.
 - `projectKeys`: zawężenie do wybranych projektów. Pusta lista oznacza cały zakres agenta.
 - `includeOwn`: czy wysyłać też zmiany zrobione przez samego agenta (domyślnie `false`).
 
@@ -186,6 +186,16 @@ X-AP-Signature: t=1796769103,v1=215c…
 {"id":"0193f1c2-…","type":"task.status_changed","createdAt":"…","webhookId":"…",
  "event":{"seq":812,"type":"task.status_changed","objectKey":"WEB-12","actor":{"name":"Anna Nowak","kind":"user"},"data":{"key":"WEB-12","status":["in_progress","in_review"],"statusLabel":"Do przeglądu"},…}}
 ```
+
+Powiadomienie ma `event: null` i treść w `notification` (ten sam kształt co `GET /api/v1/notifications`):
+
+```json
+{"id":"0193f1c3-…","type":"notification.mention","createdAt":"…","webhookId":"…","event":null,
+ "notification":{"id":"…","type":"mention","objectType":"task","objectKey":"WEB-12","title":"Logowanie przez SSO",
+  "excerpt":"@Hermes sprawdzisz logi?","actor":{"name":"Anna Nowak","kind":"user"},"createdAt":"…","readAt":null}}
+```
+
+Po obsłużeniu agent oznacza powiadomienie jako przeczytane (`POST /api/v1/notifications/read` z `notification.id`). Dostarczenie powstaje w tej samej transakcji co powiadomienie, więc nie ginie przy restarcie.
 
 ### Weryfikacja podpisu
 

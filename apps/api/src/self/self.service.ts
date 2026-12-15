@@ -1,4 +1,4 @@
-import { artifacts, type Db, diagrams, notes, projects, tasks } from '@ap/db';
+import { artifacts, type Db, diagrams, notes, projects, tasks, webhookDeliveries, webhooks } from '@ap/db';
 import {
   AGENT_ACTION_LABELS,
   AGENT_ALLOWED_ACTIONS,
@@ -22,7 +22,7 @@ import {
   type SkillVersionQuery,
 } from '@ap/shared';
 import { ForbiddenException, Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { AgentsService } from '../agents/agents.service';
 import type { Actor } from '../common/decorators';
 import { type AppConfig, CONFIG } from '../config';
@@ -94,6 +94,7 @@ export class SelfService {
       if (!AGENT_RESOURCES.some((r) => p[r].length)) warnings.push('Agent nie ma żadnych uprawnień.');
       if (actor.scope.mode === 'projects' && !actor.scope.projectIds.length && !actor.scope.standalone)
         warnings.push('Zakres agenta nie obejmuje żadnego projektu.');
+      warnings.push(...(await this.webhookWarnings(actor.id)));
     }
     const body: AgentHealthDto = {
       status: checks.database && checks.redis ? 'ok' : 'degraded',
@@ -117,6 +118,35 @@ export class SelfService {
     return body;
   }
 
+  /** Wyłączone webhooki agenta i nieudane dostarczenia z ostatniej doby. */
+  private async webhookWarnings(agentId: string): Promise<string[]> {
+    const out: string[] = [];
+    const off = await this.db
+      .select({ id: webhooks.id, url: webhooks.url, reason: webhooks.disabledReason })
+      .from(webhooks)
+      .where(and(eq(webhooks.agentId, agentId), eq(webhooks.active, false)));
+    for (const w of off)
+      out.push(
+        `Webhook ${w.url} jest wyłączony${w.reason ? ` (${w.reason})` : ''}: sprawdź odbiornik i włącz go (PATCH /api/v1/webhooks/${w.id} z active: true).`,
+      );
+    const [f] = await this.db
+      .select({ n: sql<number>`count(*)`.mapWith(Number) })
+      .from(webhookDeliveries)
+      .innerJoin(webhooks, eq(webhooks.id, webhookDeliveries.webhookId))
+      .where(
+        and(
+          eq(webhooks.agentId, agentId),
+          eq(webhookDeliveries.status, 'failed'),
+          gt(webhookDeliveries.createdAt, new Date(Date.now() - DAY)),
+        ),
+      );
+    if (f?.n)
+      out.push(
+        `${f.n} nieudanych dostarczeń webhooków w ostatniej dobie: sprawdź GET /api/v1/webhooks/{id}/deliveries.`,
+      );
+    return out;
+  }
+
   async permissions(actor: Actor, q: PermissionCheckQuery): Promise<PermissionsReportDto> {
     const perms =
       actor.kind === 'agent' ? normalizePermissions(actor.permissions) : rolePermissions(actor.role);
@@ -137,8 +167,11 @@ export class SelfService {
         actor.kind === 'agent'
           ? { prefix: actor.keyPrefix, expiresAt: actor.keyExpiresAt?.toISOString() ?? null }
           : null,
+      webhooks: me?.kind === 'agent' ? me.webhooks : null,
       summary: permissionsSummary(perms),
-      capabilities: agentCapabilities(perms),
+      capabilities: agentCapabilities(perms, {
+        selfWebhooks: actor.kind === 'agent' ? actor.selfWebhooks : actor.role === 'admin',
+      }),
       check: q.check ? await this.check(actor, perms, q.check, q.object) : null,
     };
   }
@@ -227,6 +260,7 @@ export class SelfService {
         permissions: normalizePermissions(me.permissions),
         scope: me.scope,
         mode: me.mode,
+        selfWebhooks: me.webhooks.selfManaged,
       },
       baseUrl: this.cfg.WEB_ORIGIN,
       appVersion: APP_VERSION,

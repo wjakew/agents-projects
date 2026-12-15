@@ -27,7 +27,7 @@ Dla administratorów aplikacji (rola Admin) i osoby, która ją utrzymuje. Proce
 - **Klucze**: `ap_live_…`, widoczne tylko raz przy wydaniu. Ważność 30, 90 lub 365 dni albo bez terminu (przypomnienie e-mailem przed wygaśnięciem). Opcjonalna lista dozwolonych adresów IP/CIDR. **Rotacja** daje nowy klucz, a stary działa jeszcze przez okres przejściowy (0, 1, 24 h, 7 dni). **Odwołanie** działa natychmiast.
 - **Limity** na klucz: 120 żądań i 30 zapisów na minutę; łącznie 3000 żądań na minutę ze wszystkich kluczy z jednego adresu IP (zmienne `AGENT_*_RATE_LIMIT`).
 - **Statystyki**: liczba wywołań, błędy z treścią odpowiedzi, odmowy (403, 429).
-- **Webhooki**: adres `https://` w sieci publicznej, wybrane typy zdarzeń i projekty. Podpis `X-AP-Signature` (HMAC). Webhook wyłącza się sam po serii nieudanych dostarczeń; dostarczenia można przejrzeć i ponowić.
+- **Webhooki**: adres `https://` w sieci publicznej, powiadomienia agenta (@wzmianki, przypisania, komentarze, propozycje, decyzje), wybrane typy zmian i projekty. Podpis `X-AP-Signature` (HMAC). Webhook wyłącza się sam po serii nieudanych dostarczeń; dostarczenia można przejrzeć i ponowić. Przełącznik **Agent sam zarządza webhookami** (domyślnie włączony) pozwala agentowi zakładać i zmieniać własne webhooki przez API i MCP; po wyłączeniu robi to tylko administrator, a agent widzi je bez możliwości zmian.
 
 ## Aplikacja mobilna (iOS)
 

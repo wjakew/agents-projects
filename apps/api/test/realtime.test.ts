@@ -420,3 +420,113 @@ describe('konserwacja', () => {
     void webhooks;
   });
 });
+
+describe('webhooki na powiadomienia agenta (ADR-024)', () => {
+  async function setup(hookBody: object = {}) {
+    const a = await createAgent();
+    await as(admin).post('/projects', { key: 'WEB', name: 'Strona' }).expect(201);
+    await as(admin).post('/projects', { key: 'OPS', name: 'Operacje' }).expect(201);
+    await as(admin).post('/tasks', { title: 'Logowanie', projectKey: 'WEB' }).expect(201);
+    await as(admin).post('/tasks', { title: 'Backup', projectKey: 'OPS' }).expect(201);
+    const h = await hook(a.key, hookBody);
+    return { ...a, h };
+  }
+
+  it('@wzmianka i przypisanie docierają jako notification.* z treścią i podpisem', async () => {
+    const { id, key, h } = await setup({
+      eventTypes: ['notification.mention', 'notification.assigned'],
+    });
+    const started = Date.now();
+    await as(admin).post('/tasks/WEB-1/comments', { body: '@Hermes sprawdzisz logi?' }).expect(201);
+    const m = await rx.waitFor((x) => x.body.type === 'notification.mention', 5000);
+    expect(m.at - started).toBeLessThan(5000);
+    expect(m.headers['x-ap-event']).toBe('notification.mention');
+    expect(m.headers['x-ap-delivery']).toBe(m.body.id);
+    expect(verifySignature(h.secret, String(m.headers['x-ap-signature']), m.raw)).toBe(true);
+    expect(m.body).toMatchObject({
+      webhookId: h.id,
+      event: null,
+      notification: {
+        type: 'mention',
+        objectType: 'task',
+        objectKey: 'WEB-1',
+        excerpt: expect.stringContaining('sprawdzisz logi'),
+        actor: { name: 'Anna Nowak', kind: 'user' },
+        readAt: null,
+      },
+    });
+    // Identyfikator powiadomienia pozwala oznaczyć je jako przeczytane.
+    const unread = await as(key).get('/notifications?unread=true').expect(200);
+    expect(unread.body.items.map((n: { id: string }) => n.id)).toContain(m.body.notification!.id);
+
+    await as(admin).patch('/tasks/WEB-1', { assigneeId: id }).expect(200);
+    const asg = await rx.waitFor((x) => x.body.type === 'notification.assigned', 5000);
+    expect(asg.body.notification).toMatchObject({ type: 'assigned', objectKey: 'WEB-1' });
+
+    await sleep(300);
+    // Bez zdarzeń z dziennika (comment.created, task.assigned): webhook ma tylko powiadomienia.
+    expect(rx.received.map((x) => x.body.type).sort()).toEqual([
+      'notification.assigned',
+      'notification.mention',
+    ]);
+    const log = await as(key).get(`/webhooks/${h.id}/deliveries`).expect(200);
+    expect(log.body).toHaveLength(2);
+    expect(log.body.every((d: { objectKey: string; status: string }) => d.objectKey === 'WEB-1')).toBe(true);
+    const rows = await t.db.select().from(webhookDeliveries).where(eq(webhookDeliveries.webhookId, h.id));
+    expect(rows.every((r) => r.notificationId && r.queuedAt && r.eventSeq === null)).toBe(true);
+  });
+
+  it('pusta lista typów nie obejmuje powiadomień, filtr projektów działa', async () => {
+    const { key } = await setup();
+    const scoped = await hook(key, { eventTypes: ['notification.mention'], projectKeys: ['OPS'] });
+    await as(admin).post('/tasks/WEB-1/comments', { body: '@Hermes pytanie' }).expect(201);
+    await rx.waitFor((x) => x.body.type === 'comment.created');
+    await as(admin).post('/tasks/OPS-1/comments', { body: '@Hermes drugie pytanie' }).expect(201);
+    const m = await rx.waitFor((x) => x.body.type === 'notification.mention');
+    expect(m.body).toMatchObject({ webhookId: scoped.id, notification: { objectKey: 'OPS-1' } });
+    await sleep(300);
+    expect(rx.received.filter((x) => x.body.type.startsWith('notification.'))).toHaveLength(1);
+  });
+
+  it('wyłączony webhook i powiadomienia innych odbiorców nie tworzą dostarczeń', async () => {
+    const { h } = await setup({ eventTypes: ['notification.mention'] });
+    await as(admin).patch(`/webhooks/${h.id}`, { active: false }).expect(200);
+    await t.createUser('jan@firma.pl', PW, 'member', 'Jan Kowalski');
+    await as(admin).post('/tasks/WEB-1/comments', { body: '@Hermes i @Jan Kowalski' }).expect(201);
+    await sleep(500);
+    expect(rx.received).toEqual([]);
+    expect(await t.db.$count(webhookDeliveries, eq(webhookDeliveries.webhookId, h.id))).toBe(0);
+  });
+
+  it('bez zgody administratora agent nie zmienia webhooków, ale je widzi', async () => {
+    const { id, key, h } = await setup({ eventTypes: ['notification.mention'] });
+    const off = await as(admin).patch(`/agents/${id}`, { selfWebhooks: false }).expect(200);
+    expect(off.body.selfWebhooks).toBe(false);
+    const forbidden = await as(key).post('/webhooks', { url: rx.url }).expect(403);
+    expect(forbidden.body.detail).toMatch(/Administrator wyłączył/);
+    await as(key).patch(`/webhooks/${h.id}`, { active: false }).expect(403);
+    await as(key).post(`/webhooks/${h.id}/test`).expect(403);
+    await as(key).post(`/webhooks/${h.id}/rotate-secret`).expect(403);
+    await as(key).del(`/webhooks/${h.id}`).expect(403);
+    expect((await as(key).get('/webhooks').expect(200)).body).toHaveLength(1);
+    await as(key).get(`/webhooks/${h.id}/deliveries`).expect(200);
+    // Webhook administratora nadal dostarcza powiadomienia.
+    await as(admin)
+      .post('/webhooks', { agentId: id, url: rx.url, eventTypes: ['notification.assigned'] })
+      .expect(201);
+    await as(admin).patch('/tasks/WEB-1', { assigneeId: id }).expect(200);
+    await rx.waitFor((x) => x.body.type === 'notification.assigned');
+    const me = await as(key).get('/me').expect(200);
+    expect(me.body.webhooks).toEqual({ selfManaged: false, max: 10, used: 2, inactive: 0 });
+    // Ponowne włączenie przez administratora.
+    await as(admin).patch(`/agents/${id}`, { selfWebhooks: true }).expect(200);
+    await as(key).patch(`/webhooks/${h.id}`, { description: 'ok' }).expect(200);
+  });
+
+  it('health ostrzega o wyłączonym webhooku', async () => {
+    const { key, h } = await setup();
+    await as(key).patch(`/webhooks/${h.id}`, { active: false }).expect(200);
+    const r = await as(key).get('/health/agent').expect(200);
+    expect(r.body.warnings.some((w: string) => w.includes('jest wyłączony'))).toBe(true);
+  });
+});
