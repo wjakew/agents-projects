@@ -38,6 +38,7 @@ const ADMIN: NavItem[] = [
   { href: '/admin/users', label: 'Użytkownicy', icon: Icons.users },
   { href: '/admin/agents', label: 'Agenci i klucze API', icon: Icons.bot },
   { href: '/admin/app', label: 'Aplikacja mobilna', icon: Icons.phone },
+  { href: '/admin/mail', label: 'Poczta i powiadomienia', icon: Icons.mail },
 ];
 
 /** Panel zwinięty do ikon (tylko od md; na telefonie zamiast panelu jest dolny pasek). */

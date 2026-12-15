@@ -27,7 +27,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { DbModule } from './db/db.module';
 import { DocsController } from './docs/docs.controller';
 import { InvitationsModule } from './invitations/invitations.module';
-import { MailService } from './mail/mail.service';
+import { MailModule } from './mail/mail.module';
 import { McpModule } from './mcp/mcp.module';
 import { MobileModule } from './mobile/mobile.module';
 import { OnboardingModule } from './onboarding/onboarding';
@@ -66,7 +66,7 @@ class HealthController {
 }
 
 @Global()
-@Module({ providers: [AuditService, MailService], exports: [AuditService, MailService] })
+@Module({ providers: [AuditService], exports: [AuditService] })
 class CommonModule {}
 
 @Module({
@@ -74,6 +74,7 @@ class CommonModule {}
     DbModule,
     CommonModule,
     RedisModule,
+    MailModule,
     RealtimeModule,
     ThrottlerModule.forRootAsync({
       inject: [CONFIG, RedisService],

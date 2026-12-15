@@ -6,6 +6,17 @@ import { RedisService } from './redis.service';
 export const WEBHOOK_QUEUE = 'webhooks';
 export const MAINTENANCE_QUEUE = 'maintenance';
 export const PUSH_QUEUE = 'push';
+export const MAIL_QUEUE = 'mail';
+
+/** Ponowienia e-maili z kolejki (pierwsza próba jest od razu, poza kolejką): 1 min, 5 min, 30 min, 2 h. */
+export const MAIL_RETRIES = 4;
+const MAIL_STEPS = [60, 300, 1800, 7200];
+export const mailRetryDelay = (attemptsMade: number) =>
+  MAIL_STEPS[Math.min(attemptsMade, MAIL_STEPS.length) - 1]! * 1000;
+
+export interface MailJob {
+  deliveryId: string;
+}
 
 /** Próby wysłania powiadomienia push i odstępy (s): APNs sam przechowuje powiadomienie dla wyłączonego telefonu. */
 export const PUSH_ATTEMPTS = 5;
@@ -35,12 +46,30 @@ export class QueuesService implements OnApplicationShutdown {
   readonly webhooks: Queue<DeliveryJob>;
   readonly maintenance: Queue;
   readonly push: Queue<PushJob>;
+  readonly mail: Queue<MailJob>;
 
   constructor(redis: RedisService, @Inject(CONFIG) cfg: AppConfig) {
     const connection = redis.connect('queues');
     this.webhooks = new Queue(WEBHOOK_QUEUE, { connection, prefix: cfg.REDIS_PREFIX });
     this.maintenance = new Queue(MAINTENANCE_QUEUE, { connection, prefix: cfg.REDIS_PREFIX });
     this.push = new Queue(PUSH_QUEUE, { connection, prefix: cfg.REDIS_PREFIX });
+    this.mail = new Queue(MAIL_QUEUE, { connection, prefix: cfg.REDIS_PREFIX });
+  }
+
+  /** Ponowienie e-maila; jobId = id wpisu w dzienniku i seria (ręczne ponowienie zaczyna nową). */
+  async enqueueMail(deliveryId: string, round = 0) {
+    await this.mail.add(
+      'send',
+      { deliveryId },
+      {
+        jobId: round ? `${deliveryId}-${round}` : deliveryId,
+        delay: round ? 0 : mailRetryDelay(1),
+        attempts: MAIL_RETRIES,
+        backoff: { type: 'custom' },
+        removeOnComplete: { age: 3600 },
+        removeOnFail: { age: 24 * 3600 },
+      },
+    );
   }
 
   /** Zadanie wysłania push; jobId = id wysyłki, więc ponowne dodanie przez sweeper nie dubluje. */
@@ -74,6 +103,11 @@ export class QueuesService implements OnApplicationShutdown {
   }
 
   async onApplicationShutdown() {
-    await Promise.allSettled([this.webhooks.close(), this.maintenance.close(), this.push.close()]);
+    await Promise.allSettled([
+      this.webhooks.close(),
+      this.maintenance.close(),
+      this.push.close(),
+      this.mail.close(),
+    ]);
   }
 }

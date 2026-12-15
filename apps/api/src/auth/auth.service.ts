@@ -18,6 +18,7 @@ import { type AuthUser, sessionRef } from '../common/decorators';
 import { type AppConfig, CONFIG } from '../config';
 import { InjectDb } from '../db/db.module';
 import { MailService } from '../mail/mail.service';
+import { NotificationPolicyService } from '../mail/notification-policy.service';
 import { RedisService } from '../redis/redis.service';
 import { hashPassword, verifyPassword } from './password';
 import { type NewSession, SessionService } from './session.service';
@@ -40,6 +41,7 @@ export class AuthService {
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
     private readonly mail: MailService,
+    private readonly policy: NotificationPolicyService,
     private readonly redis: RedisService,
     private readonly totp: TotpService,
   ) {}
@@ -227,7 +229,11 @@ export class AuthService {
 
   async me(u: AuthUser): Promise<MeDto> {
     const [r] = await this.db
-      .select({ notifyEmail: users.notifyEmail, totpEnabledAt: users.totpEnabledAt })
+      .select({
+        notifyEmail: users.notifyEmail,
+        emailTypes: users.emailTypes,
+        totpEnabledAt: users.totpEnabledAt,
+      })
       .from(users)
       .where(eq(users.id, u.id));
     const totpEnabled = !!r?.totpEnabledAt;
@@ -238,16 +244,25 @@ export class AuthService {
       role: u.role,
       avatarColor: u.avatarColor,
       notifyEmail: r?.notifyEmail ?? true,
+      emailTypes: await this.policy.emailPreferences({
+        notifyEmail: r?.notifyEmail ?? true,
+        emailTypes: r?.emailTypes ?? null,
+      }),
       setup: u.setup,
       totpEnabled,
       recoveryCodesLeft: totpEnabled ? await this.totp.codesLeft(u.id) : 0,
     };
   }
 
-  async updatePreferences(u: AuthUser, input: { notifyEmail?: boolean }): Promise<MeDto> {
+  async updatePreferences(
+    u: AuthUser,
+    input: { notifyEmail?: boolean; emailTypes?: string[] | null },
+  ): Promise<MeDto> {
+    const emailTypes =
+      input.emailTypes === undefined ? undefined : await this.policy.normalizeEmailTypes(input.emailTypes);
     await this.db
       .update(users)
-      .set({ notifyEmail: input.notifyEmail, updatedAt: new Date() })
+      .set({ notifyEmail: input.notifyEmail, emailTypes, updatedAt: new Date() })
       .where(eq(users.id, u.id));
     return this.me(u);
   }

@@ -7,11 +7,15 @@ import {
 } from '@nestjs/common';
 import { type Job, Worker } from 'bullmq';
 import { type AppConfig, CONFIG } from '../config';
+import { MailService } from '../mail/mail.service';
 import { jobFailures, observeOutboxLag } from '../metrics';
 import { PushService } from '../mobile/push.service';
 import {
   type DeliveryJob,
+  MAIL_QUEUE,
   MAINTENANCE_QUEUE,
+  type MailJob,
+  mailRetryDelay,
   PUSH_QUEUE,
   type PushJob,
   pushRetryDelay,
@@ -45,6 +49,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     private readonly deliveries: DeliveryProcessor,
     private readonly maintenance: MaintenanceService,
     private readonly push: PushService,
+    private readonly mail: MailService,
   ) {}
 
   async onApplicationBootstrap() {
@@ -68,6 +73,13 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
         prefix,
         concurrency: 20,
         settings: { backoffStrategy: (attemptsMade: number) => pushRetryDelay(attemptsMade) },
+      }),
+      new Worker<MailJob>(MAIL_QUEUE, (job) => this.mail.process(job), {
+        connection: this.redis.connect('worker-mail'),
+        prefix,
+        concurrency: 5,
+        // Pierwsze zadanie ma już opóźnienie 1 min, kolejne: 5 min, 30 min, 2 h.
+        settings: { backoffStrategy: (attemptsMade: number) => mailRetryDelay(attemptsMade + 1) },
       }),
       new Worker(MAINTENANCE_QUEUE, (job) => this.runMaintenance(job), {
         connection: this.redis.connect('worker-maintenance'),

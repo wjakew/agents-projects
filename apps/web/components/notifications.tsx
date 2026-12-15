@@ -1,6 +1,13 @@
 'use client';
 
-import { type MeDto, NOTIFICATION_LABELS, type NotificationDto, objectHref } from '@ap/shared';
+import {
+  type EmailPreferenceDto,
+  type MeDto,
+  NOTIFICATION_LABELS,
+  NOTIFICATION_TYPE_NAMES,
+  type NotificationDto,
+  objectHref,
+} from '@ap/shared';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
@@ -46,6 +53,7 @@ export function NotificationBell({ me }: { me: MeDto }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState(me.notifyEmail);
   const [emailError, setEmailError] = useState<string | null>(null);
+  const [types, setTypes] = useState<EmailPreferenceDto[]>(me.emailTypes);
   const ref = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const router = useRouter();
@@ -74,6 +82,23 @@ export function NotificationBell({ me }: { me: MeDto }) {
     if (!n.readAt) mark.mutate({ ids: [n.id] });
     setOpen(false);
     router.push(objectHref(n.objectType, n.objectKey));
+  };
+  /** Własny wybór typów w e-mailu zbiorczym (obowiązkowych nie da się wyłączyć). */
+  const toggleType = async (type: string, v: boolean) => {
+    const prev = types;
+    const next = types.map((t) => (t.type === type && !t.locked ? { ...t, enabled: v } : t));
+    setTypes(next);
+    setEmailError(null);
+    try {
+      const r = await api<MeDto>('/auth/me/preferences', {
+        method: 'PATCH',
+        body: { emailTypes: next.filter((t) => t.enabled && !t.locked).map((t) => t.type) },
+      });
+      setTypes(r.emailTypes);
+    } catch (e) {
+      setTypes(prev);
+      setEmailError((e as Error).message);
+    }
   };
   const toggleEmail = async (v: boolean) => {
     setEmail(v);
@@ -150,8 +175,30 @@ export function NotificationBell({ me }: { me: MeDto }) {
               checked={email}
               onChange={(e) => toggleEmail(e.target.checked)}
             />
-            Wysyłaj nieprzeczytane e-mailem (podsumowanie po 5 minutach)
+            Wysyłaj nieprzeczytane e-mailem (podsumowanie)
           </label>
+          <details className="border-t border-line px-4 py-2 text-[13px]">
+            <summary className="cursor-pointer text-sub hover:text-ink">
+              Które powiadomienia w e-mailu
+            </summary>
+            <ul className="mt-1.5 grid gap-1">
+              {types.map((t) => (
+                <li key={t.type}>
+                  <label className={cx('flex items-center gap-2', t.locked ? 'text-sub' : 'cursor-pointer')}>
+                    <input
+                      type="checkbox"
+                      className="accent-[var(--blue)]"
+                      checked={t.enabled && (email || t.locked)}
+                      disabled={t.locked || !email}
+                      onChange={(e) => toggleType(t.type, e.target.checked)}
+                    />
+                    {NOTIFICATION_TYPE_NAMES[t.type]}
+                    {t.locked ? <span className="text-xs">(wymagane przez administratora)</span> : null}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </details>
           {emailError ? <p className="px-4 pb-2 text-xs text-red">{emailError}</p> : null}
           <DesktopNotifyToggle />
         </div>
