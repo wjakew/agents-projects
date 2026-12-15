@@ -115,6 +115,11 @@ export function AppDevices() {
                   <td data-label="Aplikacja" className={td}>
                     <span className="mr-2 font-mono text-[13px]">{d.appVersion}</span>
                     {d.push.enabled ? <Lozenge tone="green">Push</Lozenge> : null}
+                    {d.attest ? (
+                      <Lozenge tone={d.attest === 'production' ? 'blue' : 'grey'}>
+                        {d.attest === 'production' ? 'App Attest' : 'App Attest (dev)'}
+                      </Lozenge>
+                    ) : null}
                   </td>
                   <td data-label="Ostatnia aktywność" className={`${td} text-sub`}>
                     {d.revokedAt ? (

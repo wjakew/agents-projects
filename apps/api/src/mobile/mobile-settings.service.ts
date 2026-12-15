@@ -65,6 +65,7 @@ export class MobileSettingsService {
       name: r.name,
       enabled: r.enabled,
       minAppVersion: r.minAppVersion,
+      appId: r.appId,
       ...MobileSettingsService.policy(r),
       push: MobileSettingsService.pushStatus(r),
       updatedAt: isoOrNull(r.updatedAt),
@@ -85,6 +86,13 @@ export class MobileSettingsService {
         throw new BadRequestException({
           title: 'Nieprawidłowe dane',
           errors: [{ path: 'maxDays', message: 'Limit sesji nie może być krótszy niż czas bezczynności' }],
+        });
+      // App Attest sprawdza identyfikator aplikacji: bez niego żadne urządzenie by się nie zalogowało.
+      const appId = input.appId === undefined ? before.appId : input.appId;
+      if ((input.requireAttest ?? before.requireAttest) && !appId)
+        throw new BadRequestException({
+          title: 'Nieprawidłowe dane',
+          errors: [{ path: 'appId', message: 'Aby wymagać App Attest, podaj identyfikator aplikacji' }],
         });
       const changes: Record<string, { from: unknown; to: unknown }> = {};
       for (const [k, v] of Object.entries(input)) {

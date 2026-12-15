@@ -745,6 +745,8 @@ export const mobileSettings = pgTable('mobile_settings', {
   maxDays: integer('max_days').notNull().default(180),
   requireBiometric: boolean('require_biometric').notNull().default(true),
   requireAttest: boolean('require_attest').notNull().default(false),
+  /** Identyfikator aplikacji Apple (Team ID.Bundle ID): App Attest sprawdza, że to ta aplikacja. */
+  appId: text('app_id'),
   pushContentMode: pushContentMode('push_content_mode').notNull().default('private'),
   pinnedSpki: text('pinned_spki').array().notNull().default(sql`'{}'::text[]`),
   /** Klucz APNs (.p8) zaszyfrowany AES-256-GCM kluczem z API_KEY_PEPPER; nigdy nie wraca w API. */
@@ -789,6 +791,9 @@ export const mobileDevices = pgTable(
     dpopJkt: text('dpop_jkt').notNull(),
     apnsToken: text('apns_token'),
     apnsEnv: text('apns_env'),
+    /** App Attest: identyfikator klucza z poświadczenia (base64) i środowisko (production / development). */
+    attestKeyId: text('attest_key_id'),
+    attestEnv: text('attest_env'),
     pushPrefs: jsonb('push_prefs').$type<MobilePushPrefsJson>().notNull().default({}),
     /** Ostatnie potwierdzenie tożsamości (logowanie z TOTP albo step-up). */
     authTime: ts('auth_time').notNull(),

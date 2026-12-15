@@ -120,6 +120,13 @@
       "when": 1797340134419,
       "tag": "0016_parallel_mad_thinker",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797341264587,
+      "tag": "0017_chemical_silverclaw",
+      "breakpoints": true
     }
   ]
 }

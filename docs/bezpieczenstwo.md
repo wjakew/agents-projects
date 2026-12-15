@@ -71,6 +71,19 @@ Skutek uboczny: nowa instrumentacja HTTP używa stabilnych konwencji OpenTelemet
 - SSRF: adresy prywatne, NAT64 i rozwiązywanie nazw w chwili połączenia;
 - wcześniej: IDOR między agentami i projektami, eskalacja ról, ochrona ostatniego administratora, CSRF (`Origin`), limity per klucz, lista IP, odwołanie klucza w trakcie strumienia SSE.
 
+## Aplikacja mobilna iOS (ADR-022, M0–M4)
+
+- **Wejście na serwer:** klucz aplikacji `ap_app_` (240 bitów, HMAC z pepperem) w każdym żądaniu; odwołanie i wygaśnięcie sprawdzane za każdym razem.
+- **Sesje:** access 15 minut, refresh jednorazowy z wykrywaniem ponownego użycia (po 30 s kończy sesję urządzenia), bezczynność i bezwzględny limit z zasad; w bazie tylko skróty tokenów. Zablokowanie konta, zmiana hasła, wylogowanie zdalne i odwołanie klucza z wylogowaniem urządzeń kończą sesje od razu.
+- **Powiązanie z urządzeniem:** DPoP (RFC 9449, ES256, klucz w Secure Enclave), jednorazowe `jti` w Redisie, `ath` dla tokenu; obowiązkowy przy logowaniu, refresh, step-up, `/stream` i administracji.
+- **Oryginalna aplikacja:** App Attest przy logowaniu (łańcuch do Apple App Attestation Root CA wbudowanego w kod, nonce z wyzwania i odcisku klucza DPoP, identyfikator aplikacji, licznik 0, jednorazowy keyId); sprawdzany przed hasłem.
+- **Operacje wrażliwe:** step-up kodem TOTP (do 10 minut) dla zmian administracyjnych, zmiany hasła i wylogowania innych urządzeń.
+- **Push:** klucz .p8 szyfrowany AES-256-GCM (HKDF z pepperem); domyślnie Apple nie widzi treści ani kluczy obiektów, treść dostaje tylko odbiorca przez 24 h z kontrolą dostępu w chwili odczytu; nieważne tokeny APNs usuwane.
+
+Testy: `mobile.test.ts`, `mobile-session.test.ts`, `mobile-push.test.ts`, `mobile-attest.test.ts`, `app-attest.test.ts`, `apns.test.ts` oraz przekrojowy `mobile-security.test.ts`: każdy endpoint kontraktu bez klucza aplikacji (także z ważnym tokenem), bez sesji ze złośliwą treścią (nigdy 2xx ani 5xx), endpointy administracyjne dla członka zespołu (403 z przeglądarki i aplikacji), klucz agenta i ciasteczko zamiast tokenu urządzenia, sekrety w bazie i odpowiedziach, wygasły token, blokada konta, wylogowane urządzenie.
+
+Ryzyka: `GET /mobile/push/{pushId}` nie wymaga DPoP (rozszerzenie powiadomień nie odświeża tokenów), więc chroni je access token (15 minut), właściciel powiadomienia i 24 h ważności. Asercje App Attest przy kolejnych żądaniach nie są potrzebne, bo klucz DPoP poświadczony przy logowaniu nie opuszcza Secure Enclave. Aplikację publikuje właściciel projektu dla własnych serwerów; obsługa serwerów innych organizacji wymagałaby przekaźnika push (rewizja ADR-022).
+
 ## Ryzyka rezydualne i decyzje
 
 - **MFA** nie jest zaimplementowane. ASVS L2 tego nie wymaga dla wszystkich profili, ale zalecamy je dla administratorów; razem z SSO (otwarte pytanie w architekturze).

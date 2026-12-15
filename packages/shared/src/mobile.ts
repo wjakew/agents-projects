@@ -198,13 +198,35 @@ export const mobileDeviceInfoSchema = z.object({
 });
 export type MobileDeviceInfo = z.infer<typeof mobileDeviceInfoSchema>;
 
-/** Opcjonalne poświadczenie App Attest (wymagane, gdy włączono je w zasadach). */
+/**
+ * Poświadczenie App Attest (wymagane, gdy włączono je w zasadach). clientDataHash podany do attestKey to
+ * SHA-256 z tekstu `${challenge}.${jkt}`: poświadczenie dotyczy tego wyzwania i tego klucza DPoP.
+ */
 export const appAttestationSchema = z
   .object({
-    keyId: z.string().min(1).max(200),
-    attestation: z.string().min(1).max(16_000, 'Poświadczenie urządzenia jest zbyt duże'),
+    /** Wyzwanie z POST /mobile/attest/challenge (jednorazowe, 5 minut). */
+    challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Nieprawidłowe wyzwanie, pobierz nowe'),
+    /** keyId z DCAppAttestService.generateKey (base64). */
+    keyId: z.string().regex(/^[A-Za-z0-9+/]{43}=$/, 'Nieprawidłowy identyfikator klucza App Attest'),
+    /** Obiekt poświadczenia z attestKey (CBOR, base64). */
+    attestation: z
+      .string()
+      .min(1)
+      .max(16_000, 'Poświadczenie urządzenia jest zbyt duże')
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Poświadczenie musi być w base64'),
   })
   .strict();
+export type AppAttestationInput = z.infer<typeof appAttestationSchema>;
+
+/** Identyfikator aplikacji Apple: Team ID, kropka, Bundle ID. */
+export const appleAppIdSchema = z
+  .string()
+  .trim()
+  .max(170)
+  .regex(
+    /^[A-Z0-9]{10}\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/,
+    'Podaj Team ID i Bundle ID, np. ABCDE12345.pl.firma.agents',
+  );
 
 export const mobileLoginSchema = z.object({
   email: emailSchema,
@@ -343,6 +365,8 @@ export const updateMobileSettingsSchema = z
     maxDays: days('limit sesji', 0, MOBILE_LIMITS.maxDaysMax).optional(),
     requireBiometric: z.boolean().optional(),
     requireAttest: z.boolean().optional(),
+    /** null = usuń. Bez niego nie da się wymagać App Attest. */
+    appId: appleAppIdSchema.nullable().optional(),
     pushContentMode: z.enum(PUSH_CONTENT_MODES, { error: 'Nieznany tryb treści powiadomień' }).optional(),
     /** Skróty SHA-256 klucza publicznego certyfikatu (base64); pusta lista = bez przypinania. */
     pinnedSpki: z
@@ -410,7 +434,15 @@ export interface MobileHandshakeDto {
   appKey: { name: string; prefix: string; expiresAt: string | null };
   policy: MobilePolicyDto;
   push: { available: boolean };
+  /** Serwer sprawdza App Attest (administrator podał identyfikator aplikacji). */
+  attest: { available: boolean };
   time: string;
+}
+
+/** POST /mobile/attest/challenge. */
+export interface MobileAttestChallengeDto {
+  challenge: string;
+  expiresIn: number;
 }
 
 export interface MobileTokensDto {
@@ -454,6 +486,8 @@ export interface MobileDeviceDto {
   appVersion: string;
   current: boolean;
   push: MobileDevicePushDto;
+  /** Urządzenie przeszło App Attest przy logowaniu (development = build z Xcode). */
+  attest: 'production' | 'development' | null;
   lastSeenAt: string;
   createdAt: string;
 }
@@ -511,6 +545,7 @@ export interface MobileSettingsDto extends MobilePolicyDto {
   name: string;
   enabled: boolean;
   minAppVersion: string;
+  appId: string | null;
   push: PushCredentialsStatusDto;
   updatedAt: string | null;
 }

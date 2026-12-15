@@ -25,6 +25,7 @@ describe('OpenAPI aplikacji mobilnej', () => {
       [
         'GET /mobile/server',
         'POST /mobile/handshake',
+        'POST /mobile/attest/challenge',
         'POST /mobile/auth/login',
         'POST /mobile/auth/login/totp',
         'POST /mobile/auth/refresh',

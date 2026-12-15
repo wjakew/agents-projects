@@ -52,6 +52,7 @@ export class MobileDevicesService {
         ],
         quietHours: d.pushPrefs.quietHours ?? null,
       },
+      attest: (d.attestEnv as MobileDeviceDto['attest']) ?? null,
       lastSeenAt: iso(d.lastSeenAt),
       createdAt: iso(d.createdAt),
     };

@@ -23,6 +23,7 @@ type Form = {
   maxDays: string;
   requireBiometric: boolean;
   requireAttest: boolean;
+  appId: string;
   pushContentMode: PushContentMode;
   pinnedSpki: string;
 };
@@ -35,6 +36,7 @@ const toForm = (s: MobileSettingsDto): Form => ({
   maxDays: String(s.maxDays),
   requireBiometric: s.requireBiometric,
   requireAttest: s.requireAttest,
+  appId: s.appId ?? '',
   pushContentMode: s.pushContentMode,
   pinnedSpki: s.pinnedSpki.join('\n'),
 });
@@ -49,6 +51,8 @@ function diff(s: MobileSettingsDto, f: Form): UpdateMobileSettingsInput {
   if (Number(f.maxDays) !== s.maxDays) out.maxDays = Number(f.maxDays);
   if (f.requireBiometric !== s.requireBiometric) out.requireBiometric = f.requireBiometric;
   if (f.requireAttest !== s.requireAttest) out.requireAttest = f.requireAttest;
+  const appId = f.appId.trim() || null;
+  if (appId !== s.appId) out.appId = appId;
   if (f.pushContentMode !== s.pushContentMode) out.pushContentMode = f.pushContentMode;
   const spki = f.pinnedSpki
     .split(/\s+/)
@@ -230,12 +234,33 @@ export function AppSettings() {
           label="Wymagaj Face ID albo kodu telefonu przy otwarciu"
           hint="Chroni dane, gdy ktoś weźmie odblokowany telefon."
         />
+      </Section>
+
+      <Section title="Oryginalna aplikacja (App Attest)">
+        <Field
+          label="Identyfikator aplikacji"
+          hint="Team ID i Bundle ID z Apple Developer, np. ABCDE12345.pl.firma.agents. Gdy jest podany, serwer sprawdza poświadczenia Apple przy logowaniu."
+          error={err.appId}
+        >
+          {(id, d) => (
+            <Input
+              id={id}
+              aria-describedby={d}
+              aria-invalid={!!err.appId}
+              className="font-mono"
+              spellCheck={false}
+              placeholder="ABCDE12345.pl.firma.agents"
+              value={form.appId}
+              onChange={(e) => set('appId', e.target.value)}
+            />
+          )}
+        </Field>
         <Toggle
           id="mobile-attest"
           checked={form.requireAttest}
           onChange={(v) => set('requireAttest', v)}
-          label="Wymagaj App Attest przy rejestracji urządzenia"
-          hint="Blokuje skrypty udające aplikację, ale też symulatory i kompilacje deweloperskie."
+          label="Wymagaj App Attest przy logowaniu"
+          hint="Blokuje skrypty i zmodyfikowane aplikacje udające oryginał. Nie zaloguje się symulator ani starsze urządzenia bez App Attest; kompilacje z Xcode na telefonie działają."
         />
       </Section>
 

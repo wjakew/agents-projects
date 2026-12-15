@@ -3,6 +3,7 @@ import {
   compareAppVersions,
   MOBILE_LIMITS,
   MOBILE_PREFIXES,
+  type MobileAttestChallengeDto,
   type MobileDeviceInfo,
   type MobileLoginInput,
   type MobileLoginResultDto,
@@ -22,6 +23,7 @@ import { type AppConfig, CONFIG } from '../config';
 import { InjectDb } from '../db/db.module';
 import { RedisService } from '../redis/redis.service';
 import { iso } from '../work/common';
+import { AttestError, attestClientDataHash, verifyAttestation } from './app-attest';
 import { AppKeysService } from './app-keys.service';
 import { DpopError, type DpopProof, jwkThumbprint, verifyDpopProof } from './dpop';
 import { type MobileSettingsRow, MobileSettingsService } from './mobile-settings.service';
@@ -59,7 +61,9 @@ export function isMobileAccessToken(token: string | null): token is string {
 type DeviceRow = typeof mobileDevices.$inferSelect;
 type Meta = { ip: string | null; userAgent: string | null };
 /** Dane z pierwszego kroku logowania zapisane w bilecie TOTP. */
-type MobileTicket = { channel: 'mobile'; jkt: string; device: MobileDeviceInfo };
+type Attested = { keyId: string; env: 'production' | 'development' };
+type MobileTicket = { channel: 'mobile'; jkt: string; device: MobileDeviceInfo; attest: Attested | null };
+const ATTEST_CHALLENGE_SEC = 300;
 
 /**
  * Sesje aplikacji mobilnej (ADR-022): logowanie z TOTP, tokeny związane z kluczem urządzenia (DPoP),
@@ -142,14 +146,67 @@ export class MobileAuthService {
   // ---------------------------------------------------------------------------------------------------
   // Logowanie
 
-  private assertAttestation(s: MobileSettingsRow) {
-    // Weryfikacja poświadczeń App Attest dochodzi w fazie M4; do tego czasu nie udajemy, że jest sprawdzana.
-    if (s.requireAttest)
+  /** Jednorazowe wyzwanie App Attest (5 minut) dla klucza aplikacji. */
+  async attestChallenge(req: Request): Promise<MobileAttestChallengeDto> {
+    const { settings } = await this.gate(req);
+    if (!settings.appId)
+      throw mobileProblem(404, 'attestation-unavailable', 'Ten serwer nie sprawdza App Attest');
+    const challenge = newToken();
+    await this.redis.client.set(this.redis.key('attest', challenge), '1', 'EX', ATTEST_CHALLENGE_SEC);
+    return { challenge, expiresIn: ATTEST_CHALLENGE_SEC };
+  }
+
+  /**
+   * App Attest przy logowaniu: wymagany, gdy zasady tak mówią; podany dobrowolnie też musi być prawdziwy.
+   * Poświadczenie wiąże klucz DPoP (jkt) z oryginalną aplikacją; klucz DPoP nie opuszcza Secure Enclave,
+   * więc kolejne żądania podpisane tym kluczem pochodzą z tej samej instalacji.
+   */
+  private async attest(
+    s: MobileSettingsRow,
+    input: MobileLoginInput['attestation'],
+    jkt: string,
+    req: Request,
+  ) {
+    if (!s.appId) return null;
+    if (!input) {
+      if (!s.requireAttest) return null;
       throw mobileProblem(
         403,
-        'attestation-unsupported',
-        'Zasady wymagają App Attest, a ten serwer jeszcze go nie weryfikuje. Administrator może wyłączyć tę opcję w Administracja → Aplikacja mobilna → Zasady.',
+        'attestation-required',
+        'Ten serwer wymaga potwierdzenia, że to oryginalna aplikacja (App Attest). Zaktualizuj aplikację albo użyj urządzenia, które obsługuje App Attest.',
       );
+    }
+    const fail = (why: string) => {
+      this.log.warn(`mobile.attest_failed ip=${req.ip} reason=${why}`);
+      return mobileProblem(
+        403,
+        'attestation-invalid',
+        `Nie udało się potwierdzić oryginalnej aplikacji: ${why}`,
+      );
+    };
+    const fresh = await this.redis.client.getdel(this.redis.key('attest', input.challenge));
+    if (!fresh) throw fail('wyzwanie wygasło albo zostało użyte, pobierz nowe');
+    let r: Attested;
+    try {
+      r = verifyAttestation({
+        attestation: input.attestation,
+        keyId: input.keyId,
+        clientDataHash: attestClientDataHash(input.challenge, jkt),
+        appId: s.appId,
+        rootPem: this.cfg.APP_ATTEST_ROOT_PEM,
+      });
+    } catch (e) {
+      if (e instanceof AttestError) throw fail(e.message.toLowerCase());
+      throw e;
+    }
+    // Apple pozwala poświadczyć klucz tylko raz: ten sam keyId drugi raz to kopia cudzego poświadczenia.
+    const [used] = await this.db
+      .select({ id: mobileDevices.id })
+      .from(mobileDevices)
+      .where(eq(mobileDevices.attestKeyId, r.keyId))
+      .limit(1);
+    if (used) throw fail('klucz App Attest został już użyty');
+    return { keyId: r.keyId, env: r.env };
   }
 
   async login(req: Request, input: MobileLoginInput): Promise<MobileLoginResultDto> {
@@ -158,23 +215,23 @@ export class MobileAuthService {
     const jkt = jwkThumbprint(input.dpopJwk);
     if (p.jkt !== jkt)
       throw mobileProblem(401, 'dpop-invalid', 'Dowód DPoP podpisano innym kluczem niż podany');
-    this.assertAttestation(settings);
     const meta = clientMeta(req);
+    // Hasło dopiero po App Attest: bez oryginalnej aplikacji nie da się nawet sprawdzać haseł.
+    const attest = await this.attest(settings, input.attestation, jkt, req);
     const user = await this.auth.checkPassword(input.email, input.password, meta);
     if (user.totpEnabled) {
-      const extra: MobileTicket = { channel: 'mobile', jkt, device: input.device };
+      const extra: MobileTicket = { channel: 'mobile', jkt, device: input.device, attest };
       const t = await this.auth.issueMfaTicket(user.id, input.email, extra, MOBILE_PREFIXES.mfaTicket);
       return { status: 'totp_required', mfaTicket: t.ticket, expiresIn: t.expiresIn };
     }
     // Konto bez TOTP: tokeny działają tylko na konfigurację konta (hasło, włączenie TOTP).
     await user.clearFails();
-    return this.startDevice(user.id, input.device, jkt, key.id, settings, meta, 'password');
+    return this.startDevice(user.id, input.device, jkt, key.id, settings, meta, 'password', attest);
   }
 
   async loginTotp(req: Request, input: MobileLoginTotpInput): Promise<MobileLoginResultDto> {
     const { settings, key } = await this.gate(req);
     const p = await this.proof(req);
-    this.assertAttestation(settings);
     const meta = clientMeta(req);
     const { mfaTicket, ...second } = input;
     const r = await this.auth.verifyMfa(mfaTicket, second as never, meta, (extra) => {
@@ -188,7 +245,9 @@ export class MobileAuthService {
         );
     });
     const t = r.extra as MobileTicket;
-    return this.startDevice(r.userId, t.device, t.jkt, key.id, settings, meta, r.method);
+    // Zasady zmienione między krokami logowania: bilet bez App Attest już nie wystarczy.
+    if (settings.requireAttest && !t.attest) throw sessionExpired('Logowanie wygasło. Zaloguj się ponownie.');
+    return this.startDevice(r.userId, t.device, t.jkt, key.id, settings, meta, r.method, t.attest ?? null);
   }
 
   /** Nowe urządzenie (sesja) po udanym logowaniu: tokeny, zdarzenia auth.login i mobile.device.registered. */
@@ -200,6 +259,7 @@ export class MobileAuthService {
     settings: MobileSettingsRow,
     meta: Meta,
     method: 'password' | 'totp' | 'recovery',
+    attest: Attested | null,
   ): Promise<MobileLoginResultDto> {
     return this.db.transaction(async (tx) => {
       const now = new Date();
@@ -213,6 +273,8 @@ export class MobileAuthService {
           osVersion: device.osVersion,
           appVersion: device.appVersion,
           dpopJkt: jkt,
+          attestKeyId: attest?.keyId ?? null,
+          attestEnv: attest?.env ?? null,
           authTime: now,
           lastSeenAt: now,
           lastIp: meta.ip,
@@ -237,7 +299,14 @@ export class MobileAuthService {
         actorId: userId,
         objectType: 'mobile_device',
         objectId: d!.id,
-        data: { name: device.name, model: device.model, osVersion: device.osVersion, appKeyId, ...via },
+        data: {
+          name: device.name,
+          model: device.model,
+          osVersion: device.osVersion,
+          appKeyId,
+          attest: attest?.env ?? null,
+          ...via,
+        },
       });
       const setup = u?.must ? 'password' : u?.totp ? null : 'totp';
       return setup ? { ...tokens, status: 'setup_required', setup } : tokens;

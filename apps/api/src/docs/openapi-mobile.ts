@@ -53,7 +53,9 @@ const errors = {
   '401': problem(
     'Po typie aplikacja wie, co zrobić: `/problems/app-key-invalid` (poproś o nowy klucz), `/problems/session-expired` (odśwież albo zaloguj ponownie), `/problems/dpop-invalid` (zły dowód DPoP), `/problems/step-up-required` (potwierdź kodem TOTP)',
   ),
-  '403': problem('Brak uprawnienia albo `/problems/mobile-disabled` (aplikacja mobilna wyłączona)'),
+  '403': problem(
+    'Brak uprawnienia, `/problems/mobile-disabled` (aplikacja mobilna wyłączona), `/problems/attestation-required` albo `/problems/attestation-invalid` (App Attest)',
+  ),
   '404': problem('Nie istnieje albo brak dostępu'),
   '426': problem('Wersja aplikacji poniżej minimalnej (`/problems/app-outdated`)'),
   '429': problem('Przekroczony limit żądań'),
@@ -108,7 +110,18 @@ const schemas: Record<string, Json> = {
     appKey: obj({ name: str(), prefix: str(), expiresAt: nullable(dateTime) }),
     policy: ref('MobilePolicy'),
     push: obj({ available: { type: 'boolean', description: 'Administrator skonfigurował APNs' } }),
+    attest: obj({
+      available: {
+        type: 'boolean',
+        description:
+          'Serwer sprawdza App Attest; gdy `policy.requireAttest`, logowanie bez niego się nie uda',
+      },
+    }),
     time: dateTime,
+  }),
+  MobileAttestChallenge: obj({
+    challenge: str('Jednorazowe wyzwanie (base64url, 43 znaki)'),
+    expiresIn: { type: 'integer', examples: [300] },
   }),
   MobileTokens: obj({
     status: str(undefined, { const: 'ok' }),
@@ -159,6 +172,11 @@ const schemas: Record<string, Json> = {
     appVersion: str(),
     current: { type: 'boolean', description: 'Urządzenie, z którego przyszło żądanie' },
     push: ref('MobileDevicePush'),
+    attest: nullable(
+      str('Wynik App Attest przy logowaniu; development = kompilacja z Xcode', {
+        enum: ['production', 'development'],
+      }),
+    ),
     lastSeenAt: dateTime,
     createdAt: dateTime,
   }),
@@ -230,6 +248,9 @@ const schemas: Record<string, Json> = {
         name: str(),
         enabled: { type: 'boolean' },
         minAppVersion: str(),
+        appId: nullable(
+          str('Team ID.Bundle ID dla App Attest', { examples: ['ABCDE12345.pl.firma.agents'] }),
+        ),
         push: ref('PushCredentialsStatus'),
         updatedAt: nullable(dateTime),
       }),
@@ -354,11 +375,19 @@ export function buildMobileOpenApi(serverUrl = '/api/v1') {
           responses: { ...ok(ref('MobileHandshake')), ...errors },
         }),
       },
+      '/mobile/attest/challenge': {
+        post: op('Wyzwanie do App Attest', {
+          tags: [auth],
+          security: SEC.key,
+          description: `Jednorazowe, ważne 5 minut. Aplikacja wywołuje \`DCAppAttestService.attestKey\` z \`clientDataHash\` = SHA-256 z tekstu \`\${challenge}.\${jkt}\` (jkt: odcisk RFC 7638 klucza DPoP) i wysyła wynik w \`attestation\` przy logowaniu. **404** \`/problems/attestation-unavailable\`, gdy administrator nie podał identyfikatora aplikacji.${tagAccess('klucz aplikacji')}`,
+          responses: { ...ok(ref('MobileAttestChallenge')), ...errors },
+        }),
+      },
       '/mobile/auth/login': {
         post: op('Zaloguj: e-mail i hasło', {
           tags: [auth],
           security: SEC.keyDpop,
-          description: `Rejestruje klucz publiczny DPoP urządzenia; dowód DPoP musi być podpisany tym kluczem. Konto z TOTP (wymagane dla wszystkich): \`totp_required\` z biletem. Hasło tymczasowe albo brak TOTP: \`setup_required\` z tokenami działającymi tylko na \`/auth/setup/password\` i \`/auth/totp/*\`. Te same limity prób i blokada konta co w przeglądarce.${tagAccess('klucz aplikacji i DPoP')}`,
+          description: `Rejestruje klucz publiczny DPoP urządzenia; dowód DPoP musi być podpisany tym kluczem. Konto z TOTP (wymagane dla wszystkich): \`totp_required\` z biletem. Hasło tymczasowe albo brak TOTP: \`setup_required\` z tokenami działającymi tylko na \`/auth/setup/password\` i \`/auth/totp/*\`. Te same limity prób i blokada konta co w przeglądarce. App Attest sprawdzany przed hasłem: brak przy \`requireAttest\` to **403** \`/problems/attestation-required\`, nieprawidłowe poświadczenie **403** \`/problems/attestation-invalid\`.${tagAccess('klucz aplikacji i DPoP')}`,
           requestBody: body('MobileLogin'),
           responses: { ...ok(ref('MobileLoginResult')), ...errors },
         }),

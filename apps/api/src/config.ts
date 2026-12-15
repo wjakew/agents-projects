@@ -51,6 +51,8 @@ const envSchema = z.object({
    * (np. http://127.0.0.1:2197). Poza testami zostaw puste.
    */
   APNS_ORIGIN: z.string().url().optional(),
+  /** Inny root App Attest (PEM) zamiast Apple App Attestation Root CA: tylko testy, na produkcji zabroniony. */
+  APP_ATTEST_ROOT_PEM: z.string().optional(),
 });
 
 export type AppConfig = z.infer<typeof envSchema> & {
@@ -72,5 +74,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     cfg.API_KEY_PEPPER = 'dev-only-pepper-do-not-use-in-production-0000';
   }
   cfg.WEBHOOK_ALLOW_PRIVATE ??= cfg.NODE_ENV !== 'production';
+  if (cfg.APP_ATTEST_ROOT_PEM && cfg.NODE_ENV === 'production')
+    throw new Error('Nieprawidłowa konfiguracja środowiska:\nAPP_ATTEST_ROOT_PEM: niedozwolony na produkcji');
   return cfg as AppConfig;
 }

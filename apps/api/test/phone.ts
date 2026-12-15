@@ -61,9 +61,9 @@ export class Phone {
     return o.body ? r.send(o.body) : r;
   }
 
-  async login(email = 'anna@firma.pl', password = PHONE_PW) {
+  async login(email = 'anna@firma.pl', password = PHONE_PW, extra: object = {}) {
     const r1 = await this.req('post', '/mobile/auth/login', {
-      body: { email, password, device: DEVICE, dpopJwk: this.jwk },
+      body: { email, password, device: DEVICE, dpopJwk: this.jwk, ...extra },
       dpop: true,
     }).expect(200);
     if (r1.body.status !== 'totp_required') return this.take(r1.body);

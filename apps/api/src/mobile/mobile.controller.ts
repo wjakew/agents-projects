@@ -1,6 +1,7 @@
 import {
   MOBILE_API_VERSIONS,
   MOBILE_SERVICE_ID,
+  type MobileAttestChallengeDto,
   type MobileHandshakeDto,
   type MobileLoginInput,
   type MobileLoginResultDto,
@@ -61,11 +62,20 @@ export class MobileController {
       policy: MobileSettingsService.policy(s),
       // Aplikacja prosi o zgodę na powiadomienia tylko, gdy serwer może je wysłać.
       push: { available: !!s.apnsKeyEnc },
+      attest: { available: !!s.appId },
       time: new Date().toISOString(),
     };
   }
 
-  /** Pierwszy krok logowania: e-mail i hasło, klucz publiczny DPoP urządzenia. */
+  /** Jednorazowe wyzwanie do App Attest (clientDataHash = SHA-256 z `${challenge}.${jkt}`). */
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Post('attest/challenge')
+  @HttpCode(200)
+  attestChallenge(@Req() req: Request): Promise<MobileAttestChallengeDto> {
+    return this.auth.attestChallenge(req);
+  }
+
+  /** Pierwszy krok logowania: e-mail i hasło, klucz publiczny DPoP urządzenia (i App Attest). */
   @authLimit()
   @Post('auth/login')
   @HttpCode(200)
