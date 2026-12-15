@@ -703,3 +703,50 @@ export const changeRequests = pgTable(
     index('change_requests_object_idx').on(t.objectId),
   ],
 );
+
+// ---------------------------------------------------------------------------------------------------------
+// Aplikacja mobilna (ADR-022)
+
+export const pushContentMode = pgEnum('push_content_mode', ['private', 'title', 'full']);
+
+/** Klucz aplikacji mobilnej: bramka do instancji, w bazie tylko HMAC-SHA256 sekretu z pieprzem. */
+export const appKeys = pgTable(
+  'app_keys',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    name: text('name').notNull(),
+    prefix: text('prefix').notNull(),
+    secretHash: text('secret_hash').notNull(),
+    expiresAt: ts('expires_at'),
+    revokedAt: ts('revoked_at'),
+    /** Po rotacji: do kiedy stary klucz jeszcze działa. */
+    graceUntil: ts('grace_until'),
+    /** Klucz, który ten zastąpił przy rotacji. */
+    rotatedFromId: uuid('rotated_from_id').references((): AnyPgColumn => appKeys.id, {
+      onDelete: 'set null',
+    }),
+    lastUsedAt: ts('last_used_at'),
+    createdBy: uuid('created_by').references(() => principals.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('app_keys_secret_hash_uq').on(t.secretHash)],
+);
+
+/** Zasady aplikacji mobilnej: jeden wiersz (id = 1), tworzony przy pierwszym odczycie. */
+export const mobileSettings = pgTable('mobile_settings', {
+  id: integer('id').primaryKey().default(1),
+  /** Stały identyfikator instancji: aplikacja ostrzega, gdy pod zapisanym adresem odpowiada inny serwer. */
+  instanceId: uuid('instance_id').notNull().$defaultFn(uuidv7),
+  name: text('name').notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  minAppVersion: text('min_app_version').notNull().default('1.0.0'),
+  idleDays: integer('idle_days').notNull().default(30),
+  /** 0 = bez bezwzględnego limitu sesji. */
+  maxDays: integer('max_days').notNull().default(180),
+  requireBiometric: boolean('require_biometric').notNull().default(true),
+  requireAttest: boolean('require_attest').notNull().default(false),
+  pushContentMode: pushContentMode('push_content_mode').notNull().default('private'),
+  pinnedSpki: text('pinned_spki').array().notNull().default(sql`'{}'::text[]`),
+  updatedBy: uuid('updated_by').references(() => principals.id, { onDelete: 'set null' }),
+  updatedAt: ts('updated_at'),
+});

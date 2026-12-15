@@ -20,6 +20,8 @@ export const MOBILE_PREFIXES = {
 
 /** Wartość pola `service` w wizytówce serwera: aplikacja sprawdza, że rozmawia z Agents Project. */
 export const MOBILE_SERVICE_ID = 'agents-project';
+/** Nazwa instancji, dopóki administrator nie ustawi własnej. */
+export const MOBILE_DEFAULT_NAME = 'Agents Project';
 /** Obsługiwane wersje API (aplikacja wybiera najwyższą wspólną). */
 export const MOBILE_API_VERSIONS = ['v1'] as const;
 
@@ -329,6 +331,8 @@ const days = (label: string, min: number, max: number) =>
 
 export const updateMobileSettingsSchema = z
   .object({
+    /** Nazwa instancji pokazywana w aplikacji przed logowaniem. */
+    name: shortText('nazwę instancji').optional(),
     enabled: z.boolean().optional(),
     minAppVersion: appVersionSchema.optional(),
     idleDays: days('liczbę dni bezczynności', 1, MOBILE_LIMITS.idleDaysMax).optional(),
@@ -501,6 +505,8 @@ export interface CreatedAppKeyDto {
 }
 
 export interface MobileSettingsDto extends MobilePolicyDto {
+  instanceId: string;
+  name: string;
   enabled: boolean;
   minAppVersion: string;
   push: PushCredentialsStatusDto;

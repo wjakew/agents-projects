@@ -28,6 +28,7 @@ import { DocsController } from './docs/docs.controller';
 import { InvitationsModule } from './invitations/invitations.module';
 import { MailService } from './mail/mail.service';
 import { McpModule } from './mcp/mcp.module';
+import { MobileModule } from './mobile/mobile.module';
 import { OnboardingModule } from './onboarding/onboarding';
 import { RealtimeModule } from './realtime/realtime.module';
 import { RedisModule } from './redis/redis.module';
@@ -87,6 +88,7 @@ class CommonModule {}
     CollabModule,
     DashboardModule,
     SelfModule,
+    MobileModule,
     WorkerModule,
   ],
   controllers: [HealthController, DocsController],

@@ -208,6 +208,7 @@ function Palette({ open, onClose, onHelp }: { open: boolean; onClose: () => void
     if (me.role === 'admin') {
       c.push({ id: 'users', label: 'Administracja: użytkownicy', run: () => go('/admin/users') });
       c.push({ id: 'agents', label: 'Administracja: agenci i klucze API', run: () => go('/admin/agents') });
+      c.push({ id: 'mobile-app', label: 'Administracja: aplikacja mobilna', run: () => go('/admin/app') });
     }
     return c;
   }, [canWrite, go, me.role, onClose, onHelp, openCreate, router, toggle]);

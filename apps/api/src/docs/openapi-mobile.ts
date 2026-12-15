@@ -214,6 +214,8 @@ const schemas: Record<string, Json> = {
     allOf: [
       ref('MobilePolicy'),
       obj({
+        instanceId: uuid,
+        name: str(),
         enabled: { type: 'boolean' },
         minAppVersion: str(),
         push: ref('PushCredentialsStatus'),

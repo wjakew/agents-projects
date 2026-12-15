@@ -7,7 +7,15 @@ import { ApiError, api } from '@/lib/api';
 import { Alert, Button, CopyButton, cx, Field, Input, Spinner } from './ui';
 
 /** Kod QR jako obrazek SVG (data URL; CSP pozwala na img-src data:). */
-function QrImage({ text, size = 176 }: { text: string; size?: number }) {
+export function QrImage({
+  text,
+  size = 176,
+  alt = 'Kod QR do aplikacji uwierzytelniającej',
+}: {
+  text: string;
+  size?: number;
+  alt?: string;
+}) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -30,7 +38,7 @@ function QrImage({ text, size = 176 }: { text: string; size?: number }) {
     >
       {src ? (
         // biome-ignore lint/performance/noImgElement: lokalny data URL, next/image nic tu nie daje
-        <img src={src} alt="Kod QR do aplikacji uwierzytelniającej" width={size - 16} height={size - 16} />
+        <img src={src} alt={alt} width={size - 16} height={size - 16} />
       ) : (
         <Spinner />
       )}
