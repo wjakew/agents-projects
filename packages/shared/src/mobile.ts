@@ -75,6 +75,8 @@ export const MOBILE_EVENT_TYPES = [
   'mobile.app_key.expired',
   'mobile.settings.updated',
   'mobile.push_credentials.updated',
+  'mobile.push_credentials.removed',
+  'mobile.push_credentials.tested',
   'mobile.device.registered',
   'mobile.device.revoked',
   'mobile.device.push_enabled',
@@ -373,7 +375,6 @@ export const pushCredentialsSchema = z.object({
     .trim()
     .max(155)
     .regex(/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/, 'Bundle ID ma postać np. pl.firma.agentsproject'),
-  environment: z.enum(APNS_ENVIRONMENTS, { error: 'Środowisko APNs to sandbox albo production' }),
 });
 export type PushCredentialsInput = z.infer<typeof pushCredentialsSchema>;
 
@@ -513,14 +514,24 @@ export interface MobileSettingsDto extends MobilePolicyDto {
   push: PushCredentialsStatusDto;
   updatedAt: string | null;
 }
+/** Dane APNs bez klucza: jeden klucz .p8 obsługuje oba środowiska, środowisko podaje urządzenie. */
 export interface PushCredentialsStatusDto {
   configured: boolean;
   keyId: string | null;
   teamId: string | null;
   bundleId: string | null;
-  environment: ApnsEnvironment | null;
+  updatedAt: string | null;
   lastTestAt: string | null;
   lastTestOk: boolean | null;
+  /** Ostatni błąd APNs (testu albo wysyłki), np. BadDeviceToken, InvalidProviderToken. */
+  lastError: string | null;
+}
+
+/** Wynik testowego powiadomienia. */
+export interface PushTestResultDto {
+  status: PushCredentialsStatusDto;
+  /** Urządzenia administratora z włączonym push, do których wysłano test. */
+  devices: { id: string; name: string; ok: boolean; error: string | null }[];
 }
 
 export interface AdminMobileDeviceDto extends Omit<MobileDeviceDto, 'current'> {

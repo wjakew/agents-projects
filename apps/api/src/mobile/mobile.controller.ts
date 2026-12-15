@@ -59,8 +59,8 @@ export class MobileController {
       name: s.name,
       appKey: { name: key.name, prefix: key.prefix, expiresAt: isoOrNull(key.graceUntil ?? key.expiresAt) },
       policy: MobileSettingsService.policy(s),
-      // Push dochodzi w fazie M3.
-      push: { available: false },
+      // Aplikacja prosi o zgodę na powiadomienia tylko, gdy serwer może je wysłać.
+      push: { available: !!s.apnsKeyEnc },
       time: new Date().toISOString(),
     };
   }

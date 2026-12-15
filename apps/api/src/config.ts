@@ -46,6 +46,11 @@ const envSchema = z.object({
   /** Podstawa opóźnień ponowień webhooków (domyślnie 10 s → ~24 h przy ostatniej próbie). */
   WEBHOOK_RETRY_BASE_MS: z.coerce.number().int().positive().default(10_000),
   WEBHOOK_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+  /**
+   * Adres APNs zamiast api.push.apple.com / api.sandbox.push.apple.com: tylko testy i lokalna atrapa
+   * (np. http://127.0.0.1:2197). Poza testami zostaw puste.
+   */
+  APNS_ORIGIN: z.string().url().optional(),
 });
 
 export type AppConfig = z.infer<typeof envSchema> & {

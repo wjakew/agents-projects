@@ -6,9 +6,11 @@ import {
   type MobileBootstrapDto,
   type MobileDeviceDto,
   NOTIFICATION_TYPES,
+  type PushTokenInput,
 } from '@ap/shared';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, isNotNull, isNull, max, type SQL } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, max, ne, type SQL } from 'drizzle-orm';
+import { AuditService } from '../audit/audit.service';
 import { AuthService } from '../auth/auth.service';
 import { ProposalsService } from '../collab/proposals.service';
 import type { AuthUser } from '../common/decorators';
@@ -26,6 +28,7 @@ type DeviceRow = typeof mobileDevices.$inferSelect;
 export class MobileDevicesService {
   constructor(
     @InjectDb() private readonly db: Db,
+    private readonly audit: AuditService,
     private readonly mobileAuth: MobileAuthService,
     private readonly settings: MobileSettingsService,
     private readonly auth: AuthService,
@@ -114,6 +117,53 @@ export class MobileDevicesService {
   async logoutCurrent(u: AuthUser): Promise<void> {
     const d = await this.current(u);
     await this.db.transaction((tx) => this.mobileAuth.revokeDevice(tx, d, 'logout', u.id));
+  }
+
+  /**
+   * Token APNs tego urządzenia. Ten sam token na innym urządzeniu (ponowne logowanie na tym samym telefonie)
+   * jest tamtemu odbierany: jeden telefon dostaje każde powiadomienie raz.
+   */
+  async registerPush(u: AuthUser, input: PushTokenInput): Promise<MobileDeviceDto> {
+    const d = await this.current(u);
+    return this.db.transaction(async (tx) => {
+      await tx
+        .update(mobileDevices)
+        .set({ apnsToken: null, apnsEnv: null })
+        .where(and(eq(mobileDevices.apnsToken, input.token), ne(mobileDevices.id, d.id)));
+      const [r] = await tx
+        .update(mobileDevices)
+        .set({ apnsToken: input.token, apnsEnv: input.environment })
+        .where(eq(mobileDevices.id, d.id))
+        .returning();
+      // Ten sam token co poprzednio (aplikacja odświeża go przy każdym starcie): bez zdarzenia.
+      if (d.apnsToken !== input.token)
+        await this.audit.record(tx, {
+          type: 'mobile.device.push_enabled',
+          actorId: u.id,
+          objectType: 'mobile_device',
+          objectId: d.id,
+          data: { name: d.name, environment: input.environment },
+        });
+      return MobileDevicesService.dto(r!, d.id);
+    });
+  }
+
+  async disablePush(u: AuthUser): Promise<void> {
+    const d = await this.current(u);
+    if (!d.apnsToken) return;
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(mobileDevices)
+        .set({ apnsToken: null, apnsEnv: null })
+        .where(eq(mobileDevices.id, d.id));
+      await this.audit.record(tx, {
+        type: 'mobile.device.push_disabled',
+        actorId: u.id,
+        objectType: 'mobile_device',
+        objectId: d.id,
+        data: { name: d.name, userId: u.id, reason: 'user' },
+      });
+    });
   }
 
   /** Nazwa urządzenia, typy powiadomień push i godziny ciszy. */

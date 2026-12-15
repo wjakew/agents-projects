@@ -3,6 +3,7 @@ import {
   MOBILE_DEFAULT_NAME,
   type MobilePolicyDto,
   type MobileSettingsDto,
+  type PushCredentialsStatusDto,
   type UpdateMobileSettingsInput,
 } from '@ap/shared';
 import { BadRequestException, Injectable } from '@nestjs/common';
@@ -44,6 +45,20 @@ export class MobileSettingsService {
     };
   }
 
+  /** Stan danych APNs bez samego klucza. */
+  static pushStatus(r: MobileSettingsRow): PushCredentialsStatusDto {
+    return {
+      configured: !!r.apnsKeyEnc,
+      keyId: r.apnsKeyId,
+      teamId: r.apnsTeamId,
+      bundleId: r.apnsBundleId,
+      updatedAt: isoOrNull(r.apnsUpdatedAt),
+      lastTestAt: isoOrNull(r.apnsLastTestAt),
+      lastTestOk: r.apnsLastTestOk,
+      lastError: r.apnsLastError,
+    };
+  }
+
   private dto(r: MobileSettingsRow): MobileSettingsDto {
     return {
       instanceId: r.instanceId,
@@ -51,16 +66,7 @@ export class MobileSettingsService {
       enabled: r.enabled,
       minAppVersion: r.minAppVersion,
       ...MobileSettingsService.policy(r),
-      // Dane APNs dochodzą w fazie M3.
-      push: {
-        configured: false,
-        keyId: null,
-        teamId: null,
-        bundleId: null,
-        environment: null,
-        lastTestAt: null,
-        lastTestOk: null,
-      },
+      push: MobileSettingsService.pushStatus(r),
       updatedAt: isoOrNull(r.updatedAt),
     };
   }

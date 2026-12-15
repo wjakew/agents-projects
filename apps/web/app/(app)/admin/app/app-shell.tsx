@@ -8,6 +8,7 @@ import { cx } from '@/components/ui';
 const TABS = [
   { href: '/admin/app', label: 'Klucze' },
   { href: '/admin/app/devices', label: 'Urządzenia' },
+  { href: '/admin/app/push', label: 'Powiadomienia' },
   { href: '/admin/app/settings', label: 'Zasady' },
 ];
 
@@ -21,7 +22,8 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
         Aplikacja mobilna
       </h1>
       <p className="mt-0.5 text-[13px] text-sub max-md:hidden">
-        Klucze, którymi aplikacja iOS łączy się z tym serwerem, zalogowane urządzenia i zasady sesji.
+        Klucze, którymi aplikacja iOS łączy się z tym serwerem, zalogowane urządzenia, powiadomienia push i
+        zasady sesji.
       </p>
       <nav
         aria-label="Sekcje aplikacji mobilnej"

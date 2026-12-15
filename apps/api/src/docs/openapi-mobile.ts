@@ -206,9 +206,21 @@ const schemas: Record<string, Json> = {
     keyId: nullable(str()),
     teamId: nullable(str()),
     bundleId: nullable(str()),
-    environment: nullable(str(undefined, { enum: [...APNS_ENVIRONMENTS] })),
+    updatedAt: nullable(dateTime),
     lastTestAt: nullable(dateTime),
     lastTestOk: nullable({ type: 'boolean' }),
+    lastError: nullable(str('Ostatni błąd APNs, np. InvalidProviderToken')),
+  }),
+  PushTestResult: obj({
+    status: ref('PushCredentialsStatus'),
+    devices: arr(
+      obj({
+        id: str(undefined, { format: 'uuid' }),
+        name: str(),
+        ok: { type: 'boolean' },
+        error: nullable(str()),
+      }),
+    ),
   }),
   MobileSettings: {
     allOf: [
@@ -514,11 +526,16 @@ export function buildMobileOpenApi(serverUrl = '/api/v1') {
           },
           true,
         ),
+        delete: admin(
+          'Usuń dane APNs',
+          { responses: { ...ok(ref('PushCredentialsStatus')), ...errors } },
+          true,
+        ),
       },
       '/mobile/admin/push-credentials/test': {
         post: admin('Wyślij testowe powiadomienie', {
-          description: 'Na urządzenia administratora z włączonym push.',
-          responses: { ...ok(ref('PushCredentialsStatus')), ...errors },
+          description: 'Na urządzenia administratora z włączonym push; wynik per urządzenie od razu.',
+          responses: { ...ok(ref('PushTestResult')), ...errors },
         }),
       },
       '/mobile/admin/devices': {

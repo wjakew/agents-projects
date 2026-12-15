@@ -5,6 +5,10 @@ import {
   type CreatedAppKeyDto,
   createAppKeySchema,
   type MobileSettingsDto,
+  type PushCredentialsInput,
+  type PushCredentialsStatusDto,
+  type PushTestResultDto,
+  pushCredentialsSchema,
   type RevokeAppKeyInput,
   type RotateAppKeyInput,
   revokeAppKeySchema,
@@ -12,12 +16,25 @@ import {
   type UpdateMobileSettingsInput,
   updateMobileSettingsSchema,
 } from '@ap/shared';
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { type AuthUser, CurrentUser, Roles } from '../common/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { AppKeysService } from './app-keys.service';
 import { MobileDevicesService } from './mobile-devices.service';
 import { MobileSettingsService } from './mobile-settings.service';
+import { PushService } from './push.service';
 
 /**
  * Administracja → Aplikacja: klucze aplikacji, zasady i urządzenia. Tylko administrator, bez agentów (403).
@@ -30,6 +47,7 @@ export class MobileAdminController {
     private readonly keys: AppKeysService,
     private readonly settings: MobileSettingsService,
     private readonly devices: MobileDevicesService,
+    private readonly push: PushService,
   ) {}
 
   @Get('keys')
@@ -97,5 +115,25 @@ export class MobileAdminController {
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<void> {
     await this.devices.adminRevoke(u, id);
+  }
+
+  /** Klucz .p8 jest szyfrowany w bazie i nigdy nie wraca w odpowiedzi. */
+  @Put('push-credentials')
+  savePush(
+    @CurrentUser() u: AuthUser,
+    @Body(new ZodPipe(pushCredentialsSchema)) b: PushCredentialsInput,
+  ): Promise<PushCredentialsStatusDto> {
+    return this.push.saveCredentials(u, b);
+  }
+
+  @Delete('push-credentials')
+  removePush(@CurrentUser() u: AuthUser): Promise<PushCredentialsStatusDto> {
+    return this.push.removeCredentials(u);
+  }
+
+  @Post('push-credentials/test')
+  @HttpCode(200)
+  testPush(@CurrentUser() u: AuthUser): Promise<PushTestResultDto> {
+    return this.push.test(u);
   }
 }

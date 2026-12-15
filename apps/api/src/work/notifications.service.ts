@@ -5,6 +5,7 @@ import { and, count, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { AgentAuthService } from '../agents/agent-auth.service';
 import type { Actor } from '../common/decorators';
 import { InjectDb } from '../db/db.module';
+import { createPushDeliveries } from '../mobile/push-outbox';
 import { inScope } from './access';
 import { asRef, iso, isoOrNull, pref } from './common';
 
@@ -88,7 +89,13 @@ export class NotificationsService {
         excerpt: (i.excerpt ?? '').slice(0, 300),
         title: i.title.slice(0, 300),
       }));
-    if (rows.length) await tx.insert(notifications).values(rows);
+    if (!rows.length) return;
+    const created = await tx
+      .insert(notifications)
+      .values(rows)
+      .returning({ id: notifications.id, recipientId: notifications.recipientId, type: notifications.type });
+    // Push na telefony odbiorców (ADR-022): wysyłki w tej samej transakcji, wysyła worker po commicie.
+    await createPushDeliveries(tx, created);
   }
 
   async list(actor: Actor, q: { unread: boolean; limit: number }): Promise<NotificationPageDto> {

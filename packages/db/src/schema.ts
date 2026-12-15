@@ -747,6 +747,15 @@ export const mobileSettings = pgTable('mobile_settings', {
   requireAttest: boolean('require_attest').notNull().default(false),
   pushContentMode: pushContentMode('push_content_mode').notNull().default('private'),
   pinnedSpki: text('pinned_spki').array().notNull().default(sql`'{}'::text[]`),
+  /** Klucz APNs (.p8) zaszyfrowany AES-256-GCM kluczem z API_KEY_PEPPER; nigdy nie wraca w API. */
+  apnsKeyEnc: text('apns_key_enc'),
+  apnsKeyId: text('apns_key_id'),
+  apnsTeamId: text('apns_team_id'),
+  apnsBundleId: text('apns_bundle_id'),
+  apnsUpdatedAt: ts('apns_updated_at'),
+  apnsLastTestAt: ts('apns_last_test_at'),
+  apnsLastTestOk: boolean('apns_last_test_ok'),
+  apnsLastError: text('apns_last_error'),
   updatedBy: uuid('updated_by').references(() => principals.id, { onDelete: 'set null' }),
   updatedAt: ts('updated_at'),
 });
@@ -817,5 +826,41 @@ export const mobileTokens = pgTable(
   (t) => [
     uniqueIndex('mobile_tokens_hash_uq').on(t.tokenHash),
     index('mobile_tokens_device_idx').on(t.deviceId, t.kind),
+  ],
+);
+
+export const pushDeliveryStatus = pgEnum('push_delivery_status', ['pending', 'sent', 'failed', 'skipped']);
+
+/**
+ * Powiadomienie push do jednego urządzenia. Tworzone w transakcji powiadomienia (outbox), wysyłane przez
+ * worker po commicie. push_id (ap_psh_) trafia do APNs zamiast treści w trybie prywatnym: telefon pobiera
+ * treść z GET /mobile/push/:pushId z kontrolą uprawnień w chwili odczytu.
+ */
+export const pushDeliveries = pgTable(
+  'push_deliveries',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    pushId: text('push_id').notNull(),
+    notificationId: uuid('notification_id')
+      .notNull()
+      .references(() => notifications.id, { onDelete: 'cascade' }),
+    deviceId: uuid('device_id')
+      .notNull()
+      .references(() => mobileDevices.id, { onDelete: 'cascade' }),
+    status: pushDeliveryStatus('status').notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    /** Kiedy dodano zadanie do kolejki (null = czeka na dispatcher). */
+    queuedAt: ts('queued_at'),
+    sentAt: ts('sent_at'),
+    apnsId: text('apns_id'),
+    /** Powód błędu albo pominięcia (np. Unregistered, no-credentials). */
+    error: text('error'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('push_deliveries_push_id_uq').on(t.pushId),
+    uniqueIndex('push_deliveries_notification_device_uq').on(t.notificationId, t.deviceId),
+    index('push_deliveries_pending_idx').on(t.createdAt).where(sql`${t.status} = 'pending'`),
+    index('push_deliveries_device_idx').on(t.deviceId),
   ],
 );

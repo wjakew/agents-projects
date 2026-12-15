@@ -45,6 +45,7 @@ describe('OpenAPI aplikacji mobilnej', () => {
         'GET /mobile/admin/settings',
         'PATCH /mobile/admin/settings',
         'PUT /mobile/admin/push-credentials',
+        'DELETE /mobile/admin/push-credentials',
         'POST /mobile/admin/push-credentials/test',
         'GET /mobile/admin/devices',
         'POST /mobile/admin/devices/{id}/revoke',
