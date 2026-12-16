@@ -117,7 +117,13 @@ final class AppData {
     }
   }
 
-  func start() { Task { await engine.start() } }
+  func start() {
+    Task {
+      // Projekty z pamięci podręcznej od razu; synchronizacja zgłosi tylko późniejsze zmiany.
+      await loadProjects()
+      await engine.start()
+    }
+  }
   func stop() { Task { await engine.stop() } }
 
   /// Wylogowanie: synchronizacja stoi, pamięć podręczna i kolejka są puste.
@@ -129,6 +135,7 @@ final class AppData {
     case .bootstrap(let b):
       bootstrap = b
       onBootstrap(b)
+      Task { await loadProjects() }
     case .counts(let unread, let proposals):
       setUnread(unread)
       if proposals != pendingProposals { proposalRevision += 1 }

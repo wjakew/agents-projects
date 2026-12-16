@@ -106,10 +106,21 @@ private struct NewDiagramSheet: View {
           ForEach(data.activeProjects) { Text($0.name).tag(Optional($0.key)) }
         }
         Section {
-          TextField("flowchart LR\n  A[Start] --> B{Decyzja}", text: $mermaid, axis: .vertical)
+          // TextEditor, bo w polu tekstowym Return kończy edycję zamiast dodać wiersz.
+          TextEditor(text: $mermaid)
             .font(.callout.monospaced())
-            .lineLimit(4...12)
+            .frame(minHeight: 140)
             .autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+            .overlay(alignment: .topLeading) {
+              if mermaid.isEmpty {
+                Text("flowchart LR\n  A[Start] --> B{Decyzja}")
+                  .font(.callout.monospaced())
+                  .foregroundStyle(.tertiary)
+                  .padding(.top, 8).padding(.leading, 5)
+                  .allowsHitTesting(false)
+              }
+            }
             .textInputAutocapitalization(.never)
         } header: {
           Text("Z tekstu Mermaid (opcjonalnie)")
@@ -137,7 +148,7 @@ private struct NewDiagramSheet: View {
     defer { saving = false }
     do {
       switch try await client.createDiagram(
-        title: String(title.trimmingCharacters(in: .whitespaces).prefix(200)), projectKey: projectKey, mermaid: mermaid)
+        title: String(title.trimmingCharacters(in: .whitespaces).prefix(200)), projectKey: projectKey, mermaid: MermaidInput.normalized(mermaid))
       {
       case .saved(let diagram):
         if !diagram.warnings.isEmpty {
@@ -168,6 +179,9 @@ final class DiagramDocument {
   var busy = false
   private(set) var undoStack: [[DiagramOp]] = []
   private var queue: Task<Void, Never>?
+  /// Zmiany jeszcze niewysłane. Póki są, odświeżenie z synchronizacji czeka: odpowiedź na
+  /// wysłanie i tak przyniesie aktualny diagram, a wcześniejsze pobranie cofnęłoby je na ekranie.
+  private var pending = 0
   private weak var data: AppData?
 
   init(key: String) { self.key = key }
@@ -176,7 +190,7 @@ final class DiagramDocument {
 
   func load(_ data: AppData) async {
     self.data = data
-    guard queue == nil, let client = data.client else { return }
+    guard pending == 0, let client = data.client else { return }
     do {
       diagram = try await client.diagram(key)
       loadError = nil
@@ -195,9 +209,11 @@ final class DiagramDocument {
     current.doc = current.doc.applying(ops)
     diagram = current
     let previous = queue
+    pending += 1
     queue = Task {
       await previous?.value
       await send(ops)
+      pending -= 1
     }
   }
 
@@ -208,8 +224,10 @@ final class DiagramDocument {
 
   func layout(direction: DiagramDoc.Direction? = nil) {
     let previous = queue
+    pending += 1
     queue = Task {
       await previous?.value
+      defer { pending -= 1 }
       guard let client = data?.client, let base = diagram?.version else { return }
       busy = true
       defer { busy = false }
@@ -554,10 +572,15 @@ struct DiagramCanvas: View {
   @State private var panBase: CGSize?
   @State private var dragging: (id: String, delta: CGSize)?
   @State private var fitted = false
+  /// Użytkownik przesunął albo przybliżył widok: zmiany dokumentu już go nie dopasowują.
+  @State private var moved = false
 
   var body: some View {
     GeometryReader { proxy in
       let geometry = DiagramGeometry(doc)
+      // Canvas czyta stan dopiero przy rysowaniu, więc SwiftUI nie wie, że od niego zależy.
+      // Odczyt tutaj sprawia, że zmiana skali, przesunięcia i przeciągania odświeża rysunek.
+      let _ = (scale, offset, dragging?.delta, selection)
       Canvas { context, size in
         draw(&context, geometry: geometry)
       }
@@ -566,10 +589,21 @@ struct DiagramCanvas: View {
       .gesture(tap(geometry))
       .gesture(drag(geometry))
       .simultaneousGesture(pinch(in: proxy.size))
-      .onAppear { if !fitted { fit(geometry, in: proxy.size) } }
-      .onChange(of: fitToken) { withAnimation(.snappy) { fit(geometry, in: proxy.size) } }
-      .onChange(of: proxy.size) { fit(geometry, in: proxy.size) }
+      // Po układzie, nie w onAppear: w trakcie przejścia nawigacji zmiana stanu ginęła.
+      .task(id: FitKey(bounds: geometry.bounds, size: proxy.size)) {
+        if !fitted || !moved { fit(geometry, in: proxy.size) }
+      }
+      .onChange(of: fitToken) {
+        moved = false
+        withAnimation(.snappy) { fit(geometry, in: proxy.size) }
+      }
+      .onChange(of: selection) { moved = true }
     }
+  }
+
+  private struct FitKey: Equatable {
+    let bounds: CGRect
+    let size: CGSize
   }
 
   private func fit(_ geometry: DiagramGeometry, in size: CGSize) {
@@ -621,6 +655,7 @@ struct DiagramCanvas: View {
       .onChanged { value in
         if dragging == nil, panBase == nil {
           // Przeciąganie zaczęte na zaznaczonym węźle przesuwa węzeł; w innym miejscu przesuwa widok.
+          moved = true
           if editable, case .node(let id)? = selection, geometry.hit(toDoc(value.startLocation), in: doc) == id,
             doc.node(id)?.shape != .group
           {
@@ -633,6 +668,7 @@ struct DiagramCanvas: View {
           dragging = (d.id, CGSize(width: value.translation.width / scale, height: value.translation.height / scale))
         } else if let base = panBase {
           offset = CGSize(width: base.width + value.translation.width, height: base.height + value.translation.height)
+          moved = true
         }
       }
       .onEnded { _ in
@@ -657,6 +693,7 @@ struct DiagramCanvas: View {
         let docAnchor = toDoc(anchor)
         scale = new
         offset = CGSize(width: anchor.x - docAnchor.x * new, height: anchor.y - docAnchor.y * new)
+        moved = true
       }
       .onEnded { _ in pinchBase = nil }
   }

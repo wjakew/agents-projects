@@ -650,3 +650,20 @@ extension DiagramDoc {
     }
   }
 }
+
+/// Tekst Mermaid wpisany na klawiaturze iOS: inteligentna interpunkcja zamienia `--` na pauzę
+/// i cudzysłowy na typograficzne, co psuje składnię strzałek i etykiet.
+public enum MermaidInput {
+  public static func normalized(_ text: String) -> String {
+    var out = ""
+    for ch in text {
+      switch ch {
+      case "—", "–": out += "--"
+      case "“", "”", "„": out += "\""
+      case "‘", "’": out += "'"
+      default: out.append(ch)
+      }
+    }
+    return out
+  }
+}

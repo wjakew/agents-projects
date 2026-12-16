@@ -116,4 +116,9 @@ struct DiagramModelsTests {
     #expect(g.hit(CGPoint(x: -30, y: 150), in: d) == "grp")
     #expect(g.hit(CGPoint(x: 5000, y: 0), in: d) == nil)
   }
+
+  @Test func mermaidPoInteligentnejInterpunkcji() {
+    #expect(MermaidInput.normalized("A —> B\nB –>|“tak”| C") == "A --> B\nB -->|\"tak\"| C")
+    #expect(MermaidInput.normalized("A --> B") == "A --> B")
+  }
 }
