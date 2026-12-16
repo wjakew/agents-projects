@@ -193,11 +193,15 @@ struct ShellView: View {
     }
   }
 
-  private func stack(_ tab: AppTab) -> some View {
-    NavigationStack(path: router.path(for: tab)) {
-      RouteView(route: tab.root)
-        .toolbar { ShellToolbar() }
-        .navigationDestination(for: Route.self) { RouteView(route: $0) }
+  @ViewBuilder private func stack(_ tab: AppTab) -> some View {
+    if sizeClass != .compact, Router.splits(tab) {
+      SplitTabView(tab: tab)
+    } else {
+      NavigationStack(path: router.path(for: tab)) {
+        RouteView(route: tab.root)
+          .toolbar { ShellToolbar() }
+          .navigationDestination(for: Route.self) { RouteView(route: $0) }
+      }
     }
   }
 }

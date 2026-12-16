@@ -43,6 +43,7 @@ struct DiagramsListView: View {
             .lineLimit(1)
           }
         }
+        .splitSelected(.diagram(item.key))
       }
     }
     .listStyle(.insetGrouped)
@@ -285,6 +286,7 @@ final class DiagramDocument {
 // MARK: Ekran diagramu
 
 struct DiagramView: View {
+  @Environment(\.closeObject) private var closeObject
   let key: String
   @Environment(AppData.self) private var data
   @Environment(Router.self) private var router
@@ -541,7 +543,7 @@ struct DiagramView: View {
         data.banner = message
       } else {
         data.confirm("Diagram \(key) jest w koszu.")
-        dismiss()
+        if let closeObject { closeObject() } else { dismiss() }
       }
     } catch {
       data.banner = TaskEditor.message(error)

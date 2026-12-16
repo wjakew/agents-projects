@@ -78,6 +78,7 @@ struct NotesListView: View {
     NavigationLink(value: Route.note(note.key)) {
       NoteRow(note: note, showsProject: project == nil)
     }
+    .splitSelected(.note(note.key))
     .swipeActions(edge: .leading) {
       if data.canWrite {
         Button(note.pinned ? "Odepnij" : "Przypnij", systemImage: note.pinned ? "pin.slash" : "pin") {
@@ -372,6 +373,7 @@ final class NoteDocument {
 }
 
 struct NoteView: View {
+  @Environment(\.closeObject) private var closeObject
   let key: String
   @Environment(AppData.self) private var data
   @Environment(Router.self) private var router
@@ -513,7 +515,7 @@ struct NoteView: View {
         data.banner = message
       } else {
         data.confirm("Notatka \(key) jest w koszu.")
-        dismiss()
+        if let closeObject { closeObject() } else { dismiss() }
       }
     } catch {
       data.banner = TaskEditor.message(error)

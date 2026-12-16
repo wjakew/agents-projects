@@ -151,6 +151,7 @@ struct AgentsAdminView: View {
           }
           ForEach(rows) { a in
             NavigationLink(value: Route.adminAgent(a.id)) { AgentAdminRow(agent: a) }
+              .splitSelected(.adminAgent(a.id))
           }
         }
       }

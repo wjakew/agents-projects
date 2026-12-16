@@ -42,6 +42,10 @@ final class Router {
   var taskSheet: String?
   /// Arkusz tworzenia (zadanie z domyślnymi polami albo projekt).
   var create: CreateRequest?
+  /// Szeroki układ: obiekt otwarty w kolumnie szczegółów obok listy (notatki, diagramy, artefakty, agenci).
+  var details: [AppTab: Route] = [:]
+  /// Szeroki układ: lista schowana, szczegóły na całą szerokość (np. duży diagram).
+  var listHidden: Set<AppTab> = []
 
   func path(for tab: AppTab) -> Binding<[Route]> {
     Binding(get: { self.paths[tab] ?? [] }, set: { self.paths[tab] = $0 })
@@ -57,6 +61,12 @@ final class Router {
       return
     }
     taskSheet = nil
+    if !compact, let tab = Self.listTab(for: route) {
+      self.tab = tab
+      paths[tab] = []
+      details[tab] = route
+      return
+    }
     if let tab = Self.tab(showing: route, compact: compact) {
       self.tab = tab
       paths[tab] = []
@@ -79,6 +89,25 @@ final class Router {
     guard let path, let route = Route(path: path) else { return false }
     open(route, compact: compact)
     return true
+  }
+
+  /// Szeroki układ: karta z listą, obok której trasa otwiera się w kolumnie szczegółów.
+  static func listTab(for route: Route) -> AppTab? {
+    switch route {
+    case .note: .notes
+    case .diagram: .diagrams
+    case .artifact: .artifacts
+    case .adminAgent: .admin(.agents)
+    default: nil
+    }
+  }
+
+  /// Karty z kolumną szczegółów w szerokim układzie.
+  static func splits(_ tab: AppTab) -> Bool {
+    switch tab {
+    case .notes, .diagrams, .artifacts, .admin(.agents): true
+    default: false
+    }
   }
 
   /// Karta, której ekranem głównym jest trasa (nil = trasa obiektu, idzie na stos).

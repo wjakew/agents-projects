@@ -28,6 +28,7 @@ struct ArtifactsListView: View {
       }
       ForEach(items) { item in
         NavigationLink(value: Route.artifact(item.key)) { ArtifactRow(item: item) }
+          .splitSelected(.artifact(item.key))
       }
     }
     .listStyle(.insetGrouped)
@@ -186,6 +187,7 @@ private struct NewArtifactSheet: View {
 // MARK: Artefakt
 
 struct ArtifactView: View {
+  @Environment(\.closeObject) private var closeObject
   let key: String
   @Environment(AppData.self) private var data
   @Environment(\.dismiss) private var dismiss
@@ -314,7 +316,7 @@ struct ArtifactView: View {
     do {
       try await data.client?.deleteArtifact(key)
       data.confirm("Artefakt \(key) jest w koszu.")
-      dismiss()
+      if let closeObject { closeObject() } else { dismiss() }
     } catch {
       data.banner = TaskEditor.message(error)
     }
