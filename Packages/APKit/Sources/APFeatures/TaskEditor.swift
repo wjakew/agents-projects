@@ -45,6 +45,9 @@ final class TaskEditor {
       missing = true
       detail = nil
       await data.forget(key)
+    } catch where error.isCancellation || Task.isCancelled {
+      // Nowsza wersja zadania już się wczytuje: zostaje to, co jest na ekranie.
+      return
     } catch {
       offline = true
     }
@@ -248,7 +251,7 @@ final class TaskEditor {
         await data.forget(key)
         data.undo = UndoAction(message: "Zadanie \(key) przeniesione do Kosza") { [data] in
           try await client.restoreFromTrash(type: "task", id: task.id)
-          try? await data.engine.refresh(.task, key: task.key)
+          await data.reload(.task, key: task.key)
         }
         return true
       case .proposed(let message):

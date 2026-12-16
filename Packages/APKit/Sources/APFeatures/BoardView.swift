@@ -158,7 +158,7 @@ struct BoardView: View {
       } catch {
         data.banner = TaskEditor.message(error)
       }
-      try? await data.engine.refresh(.task, key: key)
+      await data.reload(.task, key: key)
     }
   }
 

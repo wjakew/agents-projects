@@ -401,3 +401,13 @@ extension APIClient {
     _ = try await send(.post, "/proposals/\(Self.enc(id))/reject", body: try Self.encode(Body(reason: reason)))
   }
 }
+
+extension Error {
+  /// Przerwane żądanie (zadanie Swift anulowane, np. ekran wczytuje nowszą wersję): to nie brak sieci.
+  public var isCancellation: Bool {
+    if self is CancellationError { return true }
+    if let url = self as? URLError, url.code == .cancelled { return true }
+    if let client = self as? ClientError { return client.underlyingError.isCancellation }
+    return false
+  }
+}

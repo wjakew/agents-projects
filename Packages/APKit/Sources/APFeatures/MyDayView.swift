@@ -67,7 +67,10 @@ struct MyDayView: View {
     .navigationTitle("Mój dzień")
     .navigationBarTitleDisplayMode(sizeClass == .compact ? .inline : .large)
     .refreshable { await load() }
-    .task(id: data.revision(of: .task)) { await load() }
+    .task(id: data.revision(of: .task)) {
+      if dashboard != nil, (try? await Task.sleep(for: .milliseconds(400))) == nil { return }
+      await load()
+    }
   }
 
   // MARK: Nagłówek
@@ -357,6 +360,8 @@ struct MyDayView: View {
       error = nil
       UserDefaults.standard.set(try? JSONEncoder().encode(fresh), forKey: Self.cacheKey)
       heatmap = try? await client.heatmap(weeks: sizeClass == .compact ? 17 : 26)
+    } catch where error.isCancellation {
+      return
     } catch {
       self.error = dashboard == nil ? "Pulpit wymaga połączenia z serwerem." : nil
     }

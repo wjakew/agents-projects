@@ -147,6 +147,13 @@ final class AppData {
     return try? await engine.cache.task(key)
   }
 
+  /// Pobiera obiekt z serwera i odświeża ekrany od razu, bez czekania na zdarzenie ze strumienia.
+  func reload(_ kind: ObjectKind, key: String) async {
+    try? await engine.refresh(kind, key: key)
+    revision[kind, default: 0] += 1
+    if kind == .project { await loadProjects() }
+  }
+
   func project(_ key: String, refresh: Bool) async -> ProjectItem? {
     if refresh { try? await engine.refresh(.project, key: key) }
     return try? await engine.cache.project(key)

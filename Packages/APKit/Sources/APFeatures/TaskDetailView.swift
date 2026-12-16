@@ -30,7 +30,8 @@ struct TaskDetailView: View {
     }
     .task(id: data.revision(of: .task)) {
       // Zmiana z innego urządzenia (strumień): pola z pamięci podręcznej, szczegóły z serwera.
-      guard let editor, !editor.loading else { return }
+      // Seria zdarzeń (np. własny zapis i jego echo ze strumienia) daje jedno wczytanie.
+      guard let editor, !editor.loading, (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
       await editor.load()
     }
   }

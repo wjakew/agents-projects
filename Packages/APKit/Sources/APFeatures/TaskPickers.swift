@@ -402,8 +402,11 @@ struct CommentsSection: View {
         await editor.edit(editing, body: text)
         self.editing = nil
         draft = ""
+        focused = false
       } else if await editor.comment(text) {
         draft = ""
+        // Klawiatura chowa się po wysłaniu, żeby nie wracała po zamknięciu innych arkuszy.
+        focused = false
       }
     }
   }
