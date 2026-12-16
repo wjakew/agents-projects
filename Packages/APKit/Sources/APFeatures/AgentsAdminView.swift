@@ -33,6 +33,7 @@ enum AgentAdminFilter: String, CaseIterable {
 
 struct AgentsAdminView: View {
   @Environment(AppData.self) private var data
+  @Environment(\.dynamicTypeSize) private var typeSize
   @State private var state: Loadable<[AgentDetail]> = .loading
   @State private var query = ""
   @State private var filter = AgentAdminFilter.all
@@ -100,9 +101,12 @@ struct AgentsAdminView: View {
             .font(.footnote).foregroundStyle(APColor.sub)
         }
       } else {
-        Section { tiles(all) }
-          .listRowInsets(EdgeInsets())
-          .listRowBackground(Color.clear)
+        // Przy największym tekście kafelki zajmują kilka ekranów, więc idą pod listę agentów.
+        if !typeSize.isAccessibilitySize {
+          Section { tiles(all) }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        }
         if !attention.isEmpty {
           Section {
             ForEach(Array(attention.prefix(6).enumerated()), id: \.offset) { _, item in
@@ -123,8 +127,8 @@ struct AgentsAdminView: View {
           .listRowBackground(APColor.amberbg.opacity(0.5))
         }
         Section {
-          ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+          // Zawijane, nie przewijane w bok: w wąskiej kolumnie na iPadzie i przy dużym tekście widać wszystkie.
+          FlowLayout(spacing: 8) {
               ForEach(AgentAdminFilter.allCases, id: \.self) { f in
                 Button {
                   filter = f
@@ -139,9 +143,9 @@ struct AgentsAdminView: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(filter == f ? .isSelected : [])
               }
-            }
-            .padding(.horizontal, 16)
           }
+          .padding(.horizontal, 16)
+          .frame(maxWidth: .infinity, alignment: .leading)
           .listRowInsets(EdgeInsets())
           .listRowBackground(Color.clear)
         }
@@ -153,6 +157,11 @@ struct AgentsAdminView: View {
             NavigationLink(value: Route.adminAgent(a.id)) { AgentAdminRow(agent: a) }
               .splitSelected(.adminAgent(a.id))
           }
+        }
+        if typeSize.isAccessibilitySize {
+          Section { tiles(all) }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
         }
       }
     }

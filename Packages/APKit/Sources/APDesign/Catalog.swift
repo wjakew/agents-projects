@@ -63,17 +63,22 @@ struct FlowRow<Content: View>: View {
   }
 }
 
-struct FlowLayout: Layout {
+/// Elementy w wierszach zawijanych do szerokości (filtry, etykiety); w wąskiej kolumnie nic nie ucieka za krawędź.
+public struct FlowLayout: Layout {
   var spacing: CGFloat
 
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+  public init(spacing: CGFloat) {
+    self.spacing = spacing
+  }
+
+  public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
     let width = rows.map(\.width).max() ?? 0
     let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0))
     return CGSize(width: width, height: height)
   }
 
-  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+  public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     var y = bounds.minY
     for row in arrange(width: bounds.width, subviews: subviews) {
       var x = bounds.minX

@@ -271,7 +271,9 @@ struct AgentAdminTile: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
-      SwiftUI.Text(label).font(.caption).foregroundStyle(APColor.sub).adaptiveLineLimit(1)
+      // Dwie linie: w wąskiej kolumnie iPada „Zmiany danych · 24 h” nie mieści się w jednej.
+      SwiftUI.Text(label).font(.caption).foregroundStyle(APColor.sub).adaptiveLineLimit(2)
+        .fixedSize(horizontal: false, vertical: true)
       SwiftUI.Text(value).font(.title2.weight(.semibold).monospacedDigit()).foregroundStyle(APColor.ink)
       // Wiersz podpisu zawsze zajmuje miejsce: kafelki w rzędzie mają tę samą wysokość.
       SwiftUI.Text(sub ?? " ").font(.caption).foregroundStyle(APColor.sub).adaptiveLineLimit(1)
@@ -288,9 +290,15 @@ struct AgentAdminTile: View {
 /// Kafelki w dwóch kolumnach.
 struct AgentAdminTiles: View {
   let tiles: [AgentAdminTile]
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  /// Dwie kolumny; przy największym tekście jedna, żeby etykiety nie łamały się w środku słów.
+  private var columns: [GridItem] {
+    Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2)
+  }
 
   var body: some View {
-    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+    LazyVGrid(columns: columns, spacing: 10) {
       ForEach(Array(tiles.enumerated()), id: \.offset) { $0.element }
     }
   }

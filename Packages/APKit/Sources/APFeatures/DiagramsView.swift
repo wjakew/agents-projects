@@ -33,11 +33,17 @@ struct DiagramsListView: View {
               if item.pinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(APColor.sub) }
               Text(item.title).font(.body.weight(.semibold)).foregroundStyle(APColor.ink).adaptiveLineLimit(2)
             }
-            HStack(spacing: 6) {
-              Text(item.key).font(.caption.monospaced())
-              Text("· \(Text.plural(item.nodeCount, ("węzeł", "węzły", "węzłów")))")
-              if let project = item.project { Text("· \(project.name)") }
-              Text("· \(item.updatedAt.relativeText)")
+            // W wąskiej kolumnie (lista obok diagramu na iPadzie) metadane w dwóch liniach zamiast ucinania.
+            ViewThatFits(in: .horizontal) {
+              HStack(spacing: 6) { diagramMeta(item) }
+              VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                  Text(item.key).font(.caption.monospaced())
+                  Text("· \(Text.plural(item.nodeCount, ("węzeł", "węzły", "węzłów")))")
+                }
+                if let project = item.project { Text(project.name) }
+                Text(item.updatedAt.relativeText)
+              }
             }
             .font(.caption)
             .foregroundStyle(APColor.sub)
@@ -73,6 +79,13 @@ struct DiagramsListView: View {
         router.open(.diagram(key), compact: sizeClass == .compact)
       }
     }
+  }
+
+  @ViewBuilder private func diagramMeta(_ item: DiagramListItem) -> some View {
+    Text(item.key).font(.caption.monospaced())
+    Text("· \(Text.plural(item.nodeCount, ("węzeł", "węzły", "węzłów")))")
+    if let project = item.project { Text("· \(project.name)") }
+    Text("· \(item.updatedAt.relativeText)")
   }
 
   private func load() async {

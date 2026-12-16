@@ -9,7 +9,8 @@ final class AccessibilityAuditTests: XCTestCase {
     for screen in DemoScreen.tour {
       let app = DemoApp.launch(route: screen.route)
       XCTAssertTrue(DemoApp.wait(for: screen.marker, in: app), "Ekran \(screen.name) nie pokazał „\(screen.marker)”")
-      Thread.sleep(forTimeInterval: 1)
+      // Dwie sekundy: na iPadzie pierwszy ekran po uruchomieniu jeszcze się wygasza (audyt widział przyciemniony tekst).
+      Thread.sleep(forTimeInterval: 2)
       let context = Waiver.Context(screen: screen.name, window: app.windows.firstMatch.frame, tabBar: tabBarFrame(app))
       try XCTContext.runActivity(named: "Audyt: \(screen.name)") { _ in
         try app.performAccessibilityAudit { issue in
@@ -134,7 +135,7 @@ enum Waiver: String {
     case .elementDetection:
       if context.screen.hasSuffix("diagram") { return .diagramCanvas }
     case .hitRegion:
-      if label == "Zmiany na żywo" || label == "Łączenie z serwerem" { return .syncIndicator }
+      if label.hasPrefix("Synchronizacja:") { return .syncIndicator }
     case .sufficientElementDescription:
       if label.contains("@") { return .emailLabel }
     case .textClipped:
