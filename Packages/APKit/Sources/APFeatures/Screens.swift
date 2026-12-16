@@ -26,7 +26,12 @@ struct RouteView: View {
     case .artifact(let key): ArtifactView(key: key)
     case .activity: ActivityView()
     case .trash: TrashView()
-    case .admin(let section): WebOnlyView(route: route, title: section.title, icon: section.icon)
+    case .admin(.users): UsersAdminView()
+    case .admin(.agents): AgentsAdminView()
+    case .admin(.app): MobileAdminView()
+    case .admin(.mail): MailAdminView()
+    case .adminAgent(let id): AgentAdminView(id: id)
+    case .account: AccountView()
     }
   }
 }

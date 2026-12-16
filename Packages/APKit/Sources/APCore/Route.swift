@@ -21,6 +21,10 @@ public enum Route: Sendable, Hashable, Codable {
   case search
   case more
   case admin(AdminSection)
+  /// Agent w panelu administracji (`/admin/agents/{id}`).
+  case adminAgent(String)
+  /// Konto i bezpieczeństwo (w webie okno nad bieżącą stroną).
+  case account
 
   public enum AdminSection: String, Sendable, Hashable, Codable, CaseIterable {
     case users, agents, app, mail
@@ -67,7 +71,11 @@ public enum Route: Sendable, Hashable, Codable {
     case "notifications": self = .notifications
     case "admin":
       guard segments.count > 1, let section = AdminSection(rawValue: segments[1]) else { return nil }
-      self = .admin(section)
+      if section == .agents, segments.count > 2 {
+        self = .adminAgent(segments[2])
+      } else {
+        self = .admin(section)
+      }
     default: return nil
     }
   }
@@ -94,6 +102,8 @@ public enum Route: Sendable, Hashable, Codable {
     case .search: "/"
     case .more: "/more"
     case .admin(let section): "/admin/\(section.rawValue)"
+    case .adminAgent(let id): "/admin/agents/\(enc(id))"
+    case .account: "/"
     }
   }
 }
