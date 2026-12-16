@@ -82,7 +82,7 @@ struct APIProblemTests {
     let problem = try JSONDecoder().decode(APIProblem.self, from: json)
     #expect(problem.kind == .validation)
     #expect(problem.message(forField: "title") == "Podaj tytuł")
-    #expect(problem.message == "Błąd")
+    #expect(problem.message == "Podaj tytuł")
   }
 
   @Test func rodzajZKoduGdyTypNieznany() {

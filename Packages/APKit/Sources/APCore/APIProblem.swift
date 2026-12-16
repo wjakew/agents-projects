@@ -83,7 +83,8 @@ public struct APIProblem: Error, Sendable, Equatable, Decodable {
   }
 
   /// Komunikat do pokazania: `detail`, a gdy go nie ma, `title`.
-  public var message: String { detail ?? title }
+  /// Komunikat dla użytkownika: opis, a przy błędach walidacji komunikat pierwszego pola zamiast ogólnego tytułu.
+  public var message: String { detail ?? errors?.first?.message ?? title }
 
   /// Komunikat dla pola formularza (`errors[].path`).
   public func message(forField path: String) -> String? {
