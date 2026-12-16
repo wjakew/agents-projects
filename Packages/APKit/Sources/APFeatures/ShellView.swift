@@ -11,6 +11,7 @@ struct ShellView: View {
   let data: AppData
   @State private var router = Router()
   @Environment(\.horizontalSizeClass) private var sizeClass
+  @State private var taskDetent = PresentationDetent.large
 
   private var role: Role { data.me?.role ?? model.me?.role ?? .member }
 
@@ -68,8 +69,42 @@ struct ShellView: View {
     .sheet(isPresented: $router.showsNotifications) {
       NotificationsView().environment(router).environment(data)
     }
+    .sheet(item: compactTask) { item in
+      TaskDetailView(key: item.key)
+        .environment(router)
+        .environment(data)
+        .presentationDetents([.medium, .large], selection: $taskDetent)
+        .presentationDragIndicator(.visible)
+    }
+    .inspector(isPresented: regularTask) {
+      if let key = router.taskSheet {
+        TaskDetailView(key: key)
+          .id(key)
+          .environment(router)
+          .environment(data)
+          .inspectorColumnWidth(min: 360, ideal: 420, max: 560)
+      }
+    }
+    .sheet(item: $router.create) { request in
+      CreateSheet(request: request)
+        .environment(router)
+        .environment(data)
+    }
     .overlay(alignment: .top) { BannerView(data: data) }
     .onOpenURL { url in router.open(url: url, server: data.server, compact: sizeClass == .compact) }
+  }
+
+  /// Zadanie jako arkusz tylko w wąskim układzie; w szerokim jako inspektor obok listy.
+  private var compactTask: Binding<TaskSheetItem?> {
+    Binding(
+      get: { sizeClass == .compact ? router.taskSheet.map(TaskSheetItem.init) : nil },
+      set: { router.taskSheet = $0?.key })
+  }
+
+  private var regularTask: Binding<Bool> {
+    Binding(
+      get: { sizeClass != .compact && router.taskSheet != nil },
+      set: { if !$0 { router.taskSheet = nil } })
   }
 
   private func label(_ title: String, _ icon: APIcon) -> some View {
@@ -85,6 +120,11 @@ struct ShellView: View {
   }
 }
 
+struct TaskSheetItem: Identifiable {
+  let key: String
+  var id: String { key }
+}
+
 /// Przyciski paska narzędzi na ekranach głównych kart.
 struct ShellToolbar: ToolbarContent {
   @Environment(Router.self) private var router
@@ -95,6 +135,17 @@ struct ShellToolbar: ToolbarContent {
       SyncIndicator(state: data.syncState)
     }
     ToolbarItemGroup(placement: .topBarTrailing) {
+      if data.canWrite {
+        Menu {
+          Button("Nowe zadanie", systemImage: "checklist") { router.create = .task(NewTaskDefaults()) }
+          Button("Nowy projekt", systemImage: "folder.badge.plus") { router.create = .project }
+        } label: {
+          Label("Utwórz", systemImage: "plus")
+        } primaryAction: {
+          router.create = .task(NewTaskDefaults())
+        }
+        .keyboardShortcut("n", modifiers: .command)
+      }
       Button {
         router.showsSearch = true
       } label: {
@@ -156,7 +207,25 @@ struct BannerView: View {
   let data: AppData
 
   var body: some View {
-    if let message = data.banner {
+    if let undo = data.undo {
+      HStack(spacing: 12) {
+        Text(undo.message).font(.subheadline).foregroundStyle(APColor.ink)
+        Button("Cofnij") {
+          data.undo = nil
+          Task {
+            do { try await undo.perform() } catch { data.banner = TaskEditor.message(error) }
+          }
+        }
+        .font(.subheadline.weight(.semibold))
+      }
+      .padding(12)
+      .glassEffect(.regular, in: .rect(cornerRadius: 12))
+      .padding(.horizontal, 16)
+      .task(id: undo.id) {
+        try? await Task.sleep(for: .seconds(8))
+        if data.undo?.id == undo.id { data.undo = nil }
+      }
+    } else if let message = data.banner {
       Label(message, systemImage: "exclamationmark.triangle")
         .font(.subheadline)
         .foregroundStyle(APColor.ink)

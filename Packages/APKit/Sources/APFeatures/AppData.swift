@@ -21,6 +21,8 @@ final class AppData {
   private(set) var revision: [ObjectKind: Int] = [:]
   /// Komunikat odrzuconego zapisu z kolejki (baner na górze ekranu).
   var banner: String?
+  /// Ostatnie działanie do cofnięcia (baner z przyciskiem „Cofnij”).
+  var undo: UndoAction?
   /// Aktywne projekty do paska bocznego na iPadzie.
   private(set) var activeProjects: [ProjectItem] = []
 
@@ -61,6 +63,47 @@ final class AppData {
   }
 
   var me: Me? { bootstrap?.me }
+
+  /// Klient API do zapisów i ekranów online (nil w scenariuszach pokazowych bez serwera).
+  var client: APIClient? { api as? APIClient }
+
+  /// Osoba może zmieniać dane (rola inna niż przeglądająca).
+  var canWrite: Bool { me?.role != .viewer }
+
+  var today: String { DateText.today() }
+
+  /// Nowa wersja zadania z serwera do pamięci podręcznej (listy i tablica od razu ją widzą).
+  func store(_ task: TaskItem) async {
+    try? await engine.cache.upsert([task])
+    revision[.task, default: 0] += 1
+  }
+
+  func store(_ project: ProjectItem) async {
+    try? await engine.cache.upsert([project])
+    revision[.project, default: 0] += 1
+    await loadProjects()
+  }
+
+  func forget(_ key: String) async {
+    try? await engine.cache.remove(.task, key: key)
+    revision[.task, default: 0] += 1
+  }
+
+  func forgetProject(_ key: String) async {
+    try? await engine.cache.remove(.project, key: key)
+    revision[.project, default: 0] += 1
+    await loadProjects()
+  }
+
+  /// Zapis do kolejki z natychmiastową zmianą w pamięci podręcznej.
+  func enqueue(_ operation: WriteOperation, changed: TaskItem?) async {
+    if let changed { await store(changed) }
+    do {
+      try await engine.enqueue(operation)
+    } catch {
+      banner = "Nie udało się zapisać zmiany na telefonie. Spróbuj ponownie."
+    }
+  }
 
   func start() { Task { await engine.start() } }
   func stop() { Task { await engine.stop() } }

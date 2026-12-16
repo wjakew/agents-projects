@@ -47,12 +47,39 @@ public struct TaskItem: Sendable, Hashable, Codable, Identifiable {
   public var position: Double?
   public var updatedAt: Date
   public var comments: Int?
+  public var labels: [TaskLabel]?
+  public var attachmentCount: Int?
+  public var subtasks: SubtaskCount?
+  public var parent: ParentRef?
+
+  public struct SubtaskCount: Sendable, Hashable, Codable {
+    public var total: Int
+    public var done: Int
+    public init(total: Int, done: Int) {
+      self.total = total
+      self.done = done
+    }
+  }
+
+  public struct ParentRef: Sendable, Hashable, Codable {
+    public let key: String
+    public let title: String
+    public init(key: String, title: String) {
+      self.key = key
+      self.title = title
+    }
+  }
 
   public init(
     id: String, key: String, title: String, status: TaskStatus = .todo, priority: TaskPriority = .medium,
     assignee: Principal? = nil, project: ProjectRef? = nil, dueDate: String? = nil, position: Double? = nil,
-    updatedAt: Date = Date(), comments: Int? = nil
+    updatedAt: Date = Date(), comments: Int? = nil, labels: [TaskLabel]? = nil, attachmentCount: Int? = nil,
+    subtasks: SubtaskCount? = nil, parent: ParentRef? = nil
   ) {
+    self.labels = labels
+    self.attachmentCount = attachmentCount
+    self.subtasks = subtasks
+    self.parent = parent
     self.id = id
     self.key = key
     self.title = title
@@ -157,11 +184,14 @@ public struct ChangeEvent: Sendable, Hashable, Codable {
   public let objectId: String
   public let objectKey: String?
   public let project: ProjectRef?
+  /// Szczegóły zmiany (np. `title`, `statusLabel`, zmienione pola).
+  public let data: [String: JSONValue]?
 
   public init(
     seq: Int, type: String, at: Date = Date(), actor: Principal? = nil, objectType: ObjectKind, objectId: String,
-    objectKey: String?, project: ProjectRef? = nil
+    objectKey: String?, project: ProjectRef? = nil, data: [String: JSONValue]? = nil
   ) {
+    self.data = data
     self.seq = seq
     self.type = type
     self.at = at

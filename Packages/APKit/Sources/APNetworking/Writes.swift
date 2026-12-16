@@ -6,8 +6,8 @@ import Foundation
 public enum WriteOperation: Sendable, Hashable, Codable {
   case setTaskStatus(task: String, status: TaskStatus)
   case setTaskPriority(task: String, priority: TaskPriority)
-  /// Przypisanie osoby (identyfikator z `PrincipalRef`).
-  case assignTask(task: String, assigneeId: String)
+  /// Przypisanie osoby (identyfikator z `PrincipalRef`; nil odpina).
+  case assignTask(task: String, assigneeId: String?)
   case addComment(task: String, body: String)
   case addSubtask(parent: String, title: String, project: String?)
   case markNotificationsRead(ids: [String])
@@ -26,27 +26,22 @@ public enum WriteOperation: Sendable, Hashable, Codable {
 
 extension APIClient {
   /// Wysyła zapis z kluczem idempotencji z kolejki: ponowienie tej samej operacji nie tworzy duplikatu.
+  /// Propozycja (202, tryb szkiców) też kończy wpis: decyzja należy do osoby zatwierdzającej.
   public func perform(_ operation: WriteOperation, idempotencyKey: String) async throws {
     try await IdempotencyKey.$current.withValue(idempotencyKey) {
       switch operation {
       case .setTaskStatus(let key, let status):
-        _ = try await client.updateTask(
-          path: .init(key: key), body: .json(.init(status: .init(rawValue: status.rawValue)))
-        ).ok
+        _ = try await updateTask(key, [.status(status)])
       case .setTaskPriority(let key, let priority):
-        _ = try await client.updateTask(
-          path: .init(key: key), body: .json(.init(priority: .init(rawValue: priority.rawValue)))
-        ).ok
+        _ = try await updateTask(key, [.priority(priority)])
       case .assignTask(let key, let assigneeId):
-        _ = try await client.updateTask(path: .init(key: key), body: .json(.init(assigneeId: assigneeId))).ok
+        _ = try await updateTask(key, [.assignee(assigneeId)])
       case .addComment(let key, let body):
-        _ = try await client.createTaskComment(path: .init(key: key), body: .json(.init(body: body))).created
+        _ = try await addComment(task: key, body: body)
       case .addSubtask(let parent, let title, let project):
-        _ = try await client.createTask(
-          body: .json(.init(title: title, projectKey: project, parentKey: parent))
-        ).created
+        _ = try await createTask(NewTask(title: title, projectKey: project, parentKey: parent))
       case .markNotificationsRead(let ids):
-        _ = try await client.markNotificationsRead(body: .json(.init(ids: ids))).ok
+        _ = try await send(.post, "/notifications/read", body: try Self.encode(["ids": ids]))
       }
     }
   }

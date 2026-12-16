@@ -38,6 +38,10 @@ final class Router {
   var paths: [AppTab: [Route]] = [:]
   var showsSearch = false
   var showsNotifications = false
+  /// Otwarte zadanie: arkusz na iPhonie, inspektor na iPadzie.
+  var taskSheet: String?
+  /// Arkusz tworzenia (zadanie z domyślnymi polami albo projekt).
+  var create: CreateRequest?
 
   func path(for tab: AppTab) -> Binding<[Route]> {
     Binding(get: { self.paths[tab] ?? [] }, set: { self.paths[tab] = $0 })
@@ -48,6 +52,11 @@ final class Router {
   func open(_ route: Route, compact: Bool = true) {
     showsSearch = false
     showsNotifications = false
+    if case .task(let key) = route {
+      taskSheet = key
+      return
+    }
+    taskSheet = nil
     if let tab = Self.tab(showing: route, compact: compact) {
       self.tab = tab
       paths[tab] = []
@@ -89,4 +98,20 @@ final class Router {
     default: nil
     }
   }
+}
+
+/// Co utworzyć z przycisku „+”.
+enum CreateRequest: Identifiable, Hashable {
+  case task(NewTaskDefaults)
+  case project
+
+  var id: Self { self }
+}
+
+/// Domyślne pola nowego zadania (z ekranu projektu, kolumny tablicy, filtra).
+struct NewTaskDefaults: Hashable {
+  var project: String?
+  var status: TaskStatus = .todo
+  var assignee: Principal?
+  var parent: String?
 }

@@ -40,3 +40,11 @@ Pliki `*.generated.swift` i `Colors.xcassets` nie są edytowane ręcznie: zmień
 - Odwołany klucz aplikacji, wyłączona aplikacja mobilna, za stara wersja i inna instancja pod tym samym adresem mają własne ekrany. Przy innej instancji aplikacja nie wysyła tam tokenów.
 
 W wersji Debug przycisk „Katalog” pokazuje kolory, ikony i komponenty do porównania z webem.
+
+## Synchronizacja i praca bez sieci
+
+- Po starcie i powrocie na pierwszy plan aplikacja pobiera `GET /mobile/bootstrap`, dociąga pominięte zdarzenia z `/events?after=` i słucha `/stream`. W tle strumień jest rozłączony.
+- Zadania i projekty są w pamięci podręcznej SwiftData (`ap-cache.store`), więc listy, filtry i tablica działają bez sieci. Wylogowanie i zmiana serwera czyszczą pamięć.
+- Bez sieci czekają w kolejce tylko proste zapisy: status, priorytet, osoba, komentarz, podzadanie i oznaczenie jako przeczytane. Każdy wpis ma stały `Idempotency-Key`, więc ponowienie nie tworzy duplikatu.
+- Zapisy, które muszą wysłać `null` (odpięcie osoby, usunięcie terminu), idą przez `APIClient.send`, a nie przez wygenerowanego klienta. `send` używa tych samych pośredników: klucza aplikacji, DPoP, idempotencji i błędów.
+- Serwer w trybie szkiców odpowiada na zapis `202` z propozycją. Aplikacja pokazuje wtedy komunikat i zostawia poprzednią wartość.

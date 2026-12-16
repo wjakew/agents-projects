@@ -7,6 +7,10 @@ internal import OpenAPIURLSession
 /// (openapi.json, ADR-025); tu jest tylko konfiguracja: adres, sesja URL, daty i pośredniki.
 public struct APIClient: Sendable {
   let client: Client
+  /// Do żądań poza wygenerowanym klientem (`send`): te same pośredniki i transport.
+  let apiURL: URL
+  let transport: any ClientTransport
+  let middlewares: [any ClientMiddleware]
 
   /// - Parameters:
   ///   - connection: adres serwera i klucz aplikacji z kodu QR.
@@ -35,17 +39,23 @@ public struct APIClient: Sendable {
     apiURL: URL, appKey key: String?, version: AppVersion, session: URLSession,
     extraMiddlewares: [any ClientMiddleware] = []
   ) {
-    client = Client(
-      serverURL: apiURL,
-      configuration: Configuration(dateTranscoder: .iso8601WithFractionalSeconds),
-      transport: URLSessionTransport(configuration: .init(session: session)),
-      middlewares: [
+    let transport = URLSessionTransport(configuration: .init(session: session))
+    let middlewares: [any ClientMiddleware] =
+      [
         AppHeadersMiddleware(appKey: { key }, version: version),
         IdempotencyMiddleware(),
       ] + extraMiddlewares + [
         ProblemMiddleware(),
         RetryMiddleware(),
       ]
+    self.apiURL = apiURL
+    self.transport = transport
+    self.middlewares = middlewares
+    client = Client(
+      serverURL: apiURL,
+      configuration: Configuration(dateTranscoder: .iso8601WithFractionalSeconds),
+      transport: transport,
+      middlewares: middlewares
     )
   }
 
