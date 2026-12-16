@@ -17,7 +17,7 @@ public struct Lozenge: View {
   public var body: some View {
     let colors = APColor.lozenge(tone)
     SwiftUI.Text(text.uppercased())
-      .font(.system(size: 11, weight: .bold))
+      .font(.caption2.weight(.bold))
       .lineLimit(1)
       .padding(.horizontal, 6)
       .frame(minHeight: 18)
@@ -122,7 +122,7 @@ public struct LabelChip: View {
   public var body: some View {
     let colors = APColor.label(color)
     SwiftUI.Text(name)
-      .font(.system(size: 12, weight: .medium))
+      .font(.caption.weight(.medium))
       .lineLimit(1)
       .padding(.horizontal, 6)
       .frame(minHeight: 20)
@@ -140,7 +140,7 @@ public struct TaskKey: View {
 
   public var body: some View {
     SwiftUI.Text(key)
-      .font(.system(size: 12, weight: .medium).monospaced())
+      .font(.caption.weight(.medium).monospaced())
       .foregroundStyle(APColor.sub)
   }
 }

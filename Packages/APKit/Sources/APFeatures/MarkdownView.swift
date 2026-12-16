@@ -117,6 +117,8 @@ private struct ListItemView: View {
       InlineText(item.text)
         .strikethrough(item.checked == true, color: APColor.sub)
         .foregroundStyle(item.checked == true ? APColor.sub : APColor.ink)
+        // W wierszu `List` HStack dostawał wysokość jednej linii i długi punkt kończył się wielokropkiem.
+        .fixedSize(horizontal: false, vertical: true)
     }
     .padding(.leading, CGFloat(item.depth) * 18)
   }

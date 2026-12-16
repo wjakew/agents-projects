@@ -95,6 +95,8 @@ struct BoardView: View {
             router.create = .task(NewTaskDefaults(project: project, status: status))
           } label: {
             Image(systemName: "plus").font(.subheadline)
+              .frame(minWidth: 44, minHeight: 44)
+              .contentShape(.rect)
           }
           .accessibilityLabel("Nowe zadanie: \(status.label)")
         }
@@ -176,6 +178,7 @@ struct BoardCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       Text(task.title).font(.subheadline).foregroundStyle(APColor.ink).lineLimit(3)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
       if let labels = task.labels, !labels.isEmpty {
         HStack(spacing: 4) { ForEach(labels.prefix(3)) { LabelChip($0.name, color: $0.color) } }

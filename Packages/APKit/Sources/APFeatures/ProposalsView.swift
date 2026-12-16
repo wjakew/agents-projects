@@ -158,10 +158,7 @@ struct ProposalCard: View {
         .foregroundStyle(APColor.ink)
       HStack(spacing: 6) {
         if let key = proposal.targetKey {
-          Button(key, action: open)
-            .font(.caption.monospaced())
-            .foregroundStyle(APColor.blue)
-            .buttonStyle(.plain)
+          KeyLink(key, action: open)
         } else {
           Text("Nowy obiekt").font(.caption).foregroundStyle(APColor.sub)
         }

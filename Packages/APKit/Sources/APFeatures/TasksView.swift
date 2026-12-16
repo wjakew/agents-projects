@@ -293,6 +293,7 @@ struct TaskRow: View {
   let task: TaskItem
   var today: String = DateText.today()
   var showsAssignee = true
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     HStack(alignment: .top, spacing: 10) {
@@ -303,23 +304,11 @@ struct TaskRow: View {
           .foregroundStyle(task.status == .done ? APColor.sub : APColor.ink)
           .strikethrough(task.status == .done)
           .lineLimit(2)
-        HStack(spacing: 8) {
-          TaskKey(task.key)
-          if let project = task.project {
-            Text(project.name).font(.caption).foregroundStyle(APColor.sub).lineLimit(1)
-          }
-          if let due = task.dueDate {
-            Label(DateText.dueLabel(due, today: today), systemImage: "calendar")
-              .font(.caption)
-              .labelStyle(.titleAndIcon)
-              .foregroundStyle(due < today && task.status != .done ? APColor.red : APColor.sub)
-          }
-          if let sub = task.subtasks, sub.total > 0 {
-            Label("\(sub.done)/\(sub.total)", systemImage: "checklist").font(.caption).foregroundStyle(APColor.sub)
-          }
-          if let comments = task.comments, comments > 0 {
-            Label("\(comments)", systemImage: "bubble.left").font(.caption).foregroundStyle(APColor.sub)
-          }
+        // W jednej linii (skraca się nazwa projektu); przy dużym tekście jedno pod drugim zamiast ucinania.
+        if typeSize >= .xxLarge {
+          VStack(alignment: .leading, spacing: 2) { meta }
+        } else {
+          HStack(spacing: 8) { meta }
         }
         if let labels = task.labels, !labels.isEmpty {
           HStack(spacing: 4) { ForEach(labels.prefix(4)) { LabelChip($0.name, color: $0.color) } }
@@ -338,5 +327,26 @@ struct TaskRow: View {
     .contentShape(.rect)
     .accessibilityElement(children: .combine)
     .accessibilityValue(task.status.label)
+  }
+
+  @ViewBuilder private var meta: some View {
+    TaskKey(task.key).fixedSize()
+    if let project = task.project {
+      Text(project.name).font(.caption).foregroundStyle(APColor.sub).lineLimit(1)
+    }
+    if let due = task.dueDate {
+      Label(DateText.dueLabel(due, today: today), systemImage: "calendar")
+        .font(.caption)
+        .labelStyle(.titleAndIcon)
+        .foregroundStyle(due < today && task.status != .done ? APColor.red : APColor.sub)
+        .fixedSize()
+    }
+    if let sub = task.subtasks, sub.total > 0 {
+      Label("\(sub.done)/\(sub.total)", systemImage: "checklist").font(.caption).foregroundStyle(APColor.sub)
+        .fixedSize()
+    }
+    if let comments = task.comments, comments > 0 {
+      Label("\(comments)", systemImage: "bubble.left").font(.caption).foregroundStyle(APColor.sub).fixedSize()
+    }
   }
 }
