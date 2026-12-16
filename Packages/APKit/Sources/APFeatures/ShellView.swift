@@ -17,45 +17,93 @@ struct ShellView: View {
 
   var body: some View {
     TabView(selection: $router.tab) {
-      Tab(value: AppTab.myDay) { stack(.myDay) } label: { label("Mój dzień", .home) }
-      Tab(value: AppTab.tasks) { stack(.tasks) } label: { label("Zadania", .list) }
-      Tab(value: AppTab.projects) { stack(.projects) } label: { label("Projekty", .folder) }
+      Tab(value: AppTab.myDay) {
+        stack(.myDay)
+      } label: {
+        label("Mój dzień", .home)
+      }
+      Tab(value: AppTab.tasks) {
+        stack(.tasks)
+      } label: {
+        label("Zadania", .list)
+      }
+      Tab(value: AppTab.projects) {
+        stack(.projects)
+      } label: {
+        label("Projekty", .folder)
+      }
       if role != .viewer {
-        Tab(value: AppTab.proposals) { stack(.proposals) } label: { label("Propozycje", .inbox) }
-          .badge(data.pendingProposals)
+        Tab(value: AppTab.proposals) {
+          stack(.proposals)
+        } label: {
+          label("Propozycje", .inbox)
+        }
+        .badge(data.pendingProposals)
       }
-      Tab(value: AppTab.more) { stack(.more) } label: { label("Więcej", .menu) }
-        .defaultVisibility(.hidden, for: .sidebar)
-
-      TabSection("Przestrzeń") {
-        Tab(value: AppTab.notes) { stack(.notes) } label: { label("Notatki", .note) }
-        Tab(value: AppTab.diagrams) { stack(.diagrams) } label: { label("Diagramy", .diagram) }
-        Tab(value: AppTab.artifacts) { stack(.artifacts) } label: { label("Artefakty", .artifact) }
-        Tab(value: AppTab.activity) { stack(.activity) } label: { label("Aktywność", .pulse) }
-        Tab(value: AppTab.trash) { stack(.trash) } label: { label("Kosz", .trash) }
+      Tab(value: AppTab.more) {
+        stack(.more)
+      } label: {
+        label("Więcej", .menu)
       }
-      .defaultVisibility(.hidden, for: .tabBar)
+      .defaultVisibility(.hidden, for: .sidebar)
 
-      if !data.activeProjects.isEmpty {
-        TabSection("Projekty") {
-          ForEach(data.activeProjects) { project in
-            Tab(value: AppTab.project(project.key)) { stack(.project(project.key)) } label: {
-              Label(project.name, systemImage: "square.fill")
-            }
+      // Na iPhonie ekrany z paska bocznego otwiera karta Więcej. Gdyby te karty były w TabView,
+      // system dodałby własną listę „Więcej” z drugim paskiem nawigacji.
+      if sizeClass != .compact {
+        TabSection("Przestrzeń") {
+          Tab(value: AppTab.notes) {
+            stack(.notes)
+          } label: {
+            label("Notatki", .note)
+          }
+          Tab(value: AppTab.diagrams) {
+            stack(.diagrams)
+          } label: {
+            label("Diagramy", .diagram)
+          }
+          Tab(value: AppTab.artifacts) {
+            stack(.artifacts)
+          } label: {
+            label("Artefakty", .artifact)
+          }
+          Tab(value: AppTab.activity) {
+            stack(.activity)
+          } label: {
+            label("Aktywność", .pulse)
+          }
+          Tab(value: AppTab.trash) {
+            stack(.trash)
+          } label: {
+            label("Kosz", .trash)
           }
         }
         .defaultVisibility(.hidden, for: .tabBar)
-      }
 
-      if role == .admin {
-        TabSection("Administracja") {
-          ForEach(Route.AdminSection.allCases, id: \.self) { section in
-            Tab(value: AppTab.admin(section)) { stack(.admin(section)) } label: {
-              label(section.title, section.icon)
+        if !data.activeProjects.isEmpty {
+          TabSection("Projekty") {
+            ForEach(data.activeProjects) { project in
+              Tab(value: AppTab.project(project.key)) {
+                stack(.project(project.key))
+              } label: {
+                Label(project.name, systemImage: "square.fill")
+              }
             }
           }
+          .defaultVisibility(.hidden, for: .tabBar)
         }
-        .defaultVisibility(.hidden, for: .tabBar)
+
+        if role == .admin {
+          TabSection("Administracja") {
+            ForEach(Route.AdminSection.allCases, id: \.self) { section in
+              Tab(value: AppTab.admin(section)) {
+                stack(.admin(section))
+              } label: {
+                label(section.title, section.icon)
+              }
+            }
+          }
+          .defaultVisibility(.hidden, for: .tabBar)
+        }
       }
     }
     .tabViewStyle(.sidebarAdaptable)
@@ -91,6 +139,14 @@ struct ShellView: View {
         .environment(data)
     }
     .overlay(alignment: .top) { BannerView(data: data) }
+    .onChange(of: sizeClass) { _, size in
+      // Okno iPada zwężone do układu iPhone'a: ekran z paska bocznego przechodzi do karty Więcej.
+      if size == .compact, Router.tab(showing: router.tab.root, compact: true) == nil {
+        let route = router.tab.root
+        router.tab = .more
+        router.paths[.more] = [route]
+      }
+    }
     .onOpenURL { url in router.open(url: url, server: data.server, compact: sizeClass == .compact) }
   }
 
@@ -108,7 +164,11 @@ struct ShellView: View {
   }
 
   private func label(_ title: String, _ icon: APIcon) -> some View {
-    Label { Text(title) } icon: { icon.templateImage() }
+    Label {
+      Text(title)
+    } icon: {
+      icon.templateImage()
+    }
   }
 
   private func stack(_ tab: AppTab) -> some View {
@@ -137,7 +197,9 @@ struct ShellToolbar: ToolbarContent {
     ToolbarItemGroup(placement: .topBarTrailing) {
       if data.canWrite {
         Menu {
-          Button("Nowe zadanie", systemImage: "checklist") { router.create = .task(NewTaskDefaults()) }
+          Button("Nowe zadanie", systemImage: "checklist") {
+            router.create = .task(NewTaskDefaults())
+          }
           Button("Nowy projekt", systemImage: "folder.badge.plus") { router.create = .project }
         } label: {
           Label("Utwórz", systemImage: "plus")
@@ -149,16 +211,25 @@ struct ShellToolbar: ToolbarContent {
       Button {
         router.showsSearch = true
       } label: {
-        Label { Text("Szukaj") } icon: { APIcon.search.templateImage(size: 20) }
+        Label {
+          Text("Szukaj")
+        } icon: {
+          APIcon.search.templateImage(size: 20)
+        }
       }
       .keyboardShortcut("k", modifiers: .command)
       Button {
         router.showsNotifications = true
       } label: {
-        Label { Text("Powiadomienia") } icon: { APIcon.bell.templateImage(size: 20) }
+        Label {
+          Text("Powiadomienia")
+        } icon: {
+          APIcon.bell.templateImage(size: 20)
+        }
       }
       .badge(data.unreadNotifications)
-      .accessibilityValue(data.unreadNotifications > 0 ? "\(data.unreadNotifications) nieprzeczytane" : "")
+      .accessibilityValue(
+        data.unreadNotifications > 0 ? "\(data.unreadNotifications) nieprzeczytane" : "")
     }
   }
 }
@@ -197,7 +268,8 @@ struct SyncIndicator: View {
     switch state {
     case .live: "Zmiany na żywo"
     case .connecting: "Łączenie z serwerem"
-    case .offline(let pending): pending > 0 ? "Brak połączenia, \(pending) zmian czeka na wysłanie" : "Brak połączenia"
+    case .offline(let pending):
+      pending > 0 ? "Brak połączenia, \(pending) zmian czeka na wysłanie" : "Brak połączenia"
     }
   }
 }
@@ -226,18 +298,20 @@ struct BannerView: View {
         if data.undo?.id == undo.id { data.undo = nil }
       }
     } else if let message = data.banner {
-      Label(message, systemImage: data.bannerIsSuccess ? "checkmark.circle" : "exclamationmark.triangle")
-        .font(.subheadline)
-        .foregroundStyle(APColor.ink)
-        .padding(12)
-        .glassEffect(.regular, in: .rect(cornerRadius: 12))
-        .padding(.horizontal, 16)
-        .onTapGesture { data.banner = nil }
-        .task(id: message) {
-          try? await Task.sleep(for: .seconds(6))
-          data.banner = nil
-        }
-        .transition(.move(edge: .top).combined(with: .opacity))
+      Label(
+        message, systemImage: data.bannerIsSuccess ? "checkmark.circle" : "exclamationmark.triangle"
+      )
+      .font(.subheadline)
+      .foregroundStyle(APColor.ink)
+      .padding(12)
+      .glassEffect(.regular, in: .rect(cornerRadius: 12))
+      .padding(.horizontal, 16)
+      .onTapGesture { data.banner = nil }
+      .task(id: message) {
+        try? await Task.sleep(for: .seconds(6))
+        data.banner = nil
+      }
+      .transition(.move(edge: .top).combined(with: .opacity))
     }
   }
 }

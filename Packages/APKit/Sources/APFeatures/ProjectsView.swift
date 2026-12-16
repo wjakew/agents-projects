@@ -127,45 +127,11 @@ struct ProjectView: View {
   }
 }
 
-/// Notatki projektu (edytor notatek powstaje w I5; do tego czasu otwierają się w przeglądarce).
+/// Notatki projektu: ta sama lista co w zakładce Notatki, zawężona do projektu.
 private struct ProjectNotes: View {
   let key: String
-  @Environment(AppData.self) private var data
-  @State private var notes: [NoteSummary] = []
-  @State private var error: String?
-  @State private var loaded = false
 
-  var body: some View {
-    List {
-      ForEach(notes) { note in
-        Link(destination: data.webURL(for: .note(note.key)) ?? URL(string: "about:blank")!) {
-          VStack(alignment: .leading, spacing: 4) {
-            HStack {
-              if note.pinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(APColor.sub) }
-              Text(note.title).foregroundStyle(APColor.ink).lineLimit(1)
-            }
-            if !note.excerpt.isEmpty {
-              Text(note.excerpt).font(.caption).foregroundStyle(APColor.sub).lineLimit(2)
-            }
-            Text(note.updatedAt.relativeText).font(.caption2).foregroundStyle(APColor.sub)
-          }
-        }
-      }
-      if let error { Label(error, systemImage: "wifi.slash").foregroundStyle(APColor.sub) }
-      if loaded && notes.isEmpty && error == nil {
-        ContentUnavailableView("Brak notatek", systemImage: "note.text")
-      }
-    }
-    .listStyle(.insetGrouped)
-    .task {
-      do {
-        notes = try await data.client?.notes(project: key) ?? []
-      } catch {
-        self.error = TaskEditor.message(error)
-      }
-      loaded = true
-    }
-  }
+  var body: some View { NotesListView(project: key) }
 }
 
 /// Pliki projektu: lista, podgląd, wysyłanie i usuwanie.

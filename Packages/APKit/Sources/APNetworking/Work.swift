@@ -124,11 +124,21 @@ extension APIClient {
     _ method: HTTPRequest.Method, _ path: String, query: [URLQueryItem] = [], body: Data? = nil,
     contentType: String = "application/json", progress: (@Sendable (Double) -> Void)? = nil
   ) async throws -> (status: Int, data: Data) {
+    let r = try await fetch(method, path, query: query, body: body, contentType: contentType, progress: progress)
+    return (r.status, r.data)
+  }
+
+  /// Jak `send`, ale z nagłówkami odpowiedzi (np. CSP artefaktu) i własnym `Accept`.
+  public func fetch(
+    _ method: HTTPRequest.Method, _ path: String, query: [URLQueryItem] = [], body: Data? = nil,
+    contentType: String = "application/json", accept: String = "application/json",
+    progress: (@Sendable (Double) -> Void)? = nil
+  ) async throws -> (status: Int, data: Data, headers: HTTPFields) {
     var components = URLComponents()
     components.percentEncodedPath = path
     components.queryItems = query.isEmpty ? nil : query
     var request = HTTPRequest(method: method, scheme: nil, authority: nil, path: components.string ?? path)
-    request.headerFields[.accept] = "application/json"
+    request.headerFields[.accept] = accept
     var requestBody: HTTPBody?
     if let body {
       request.headerFields[.contentType] = contentType
@@ -146,7 +156,7 @@ extension APIClient {
     let (response, responseBody) = try await next(request, requestBody, apiURL)
     var data = Data()
     if let responseBody { data = try await Data(collecting: responseBody, upTo: 50 * 1024 * 1024) }
-    return (response.status.code, data)
+    return (response.status.code, data, response.headerFields)
   }
 
   /// Treść wysyłana w kawałkach: postęp liczy przekazane bajty (pliki do 25 MB).
@@ -224,12 +234,21 @@ extension APIClient {
   // MARK: Komentarze
 
   public func comments(task key: String) async throws -> [Comment] {
-    try json([Comment].self, try await send(.get, "/tasks/\(Self.enc(key))/comments").data)
+    try await comments(.task, key: key)
   }
 
   public func addComment(task key: String, body text: String) async throws -> Comment {
+    try await addComment(.task, key: key, body: text)
+  }
+
+  /// Komentarze zadania, notatki albo diagramu.
+  public func comments(_ kind: ObjectKind, key: String) async throws -> [Comment] {
+    try json([Comment].self, try await send(.get, "/\(kind.rawValue)s/\(Self.enc(key))/comments").data)
+  }
+
+  public func addComment(_ kind: ObjectKind, key: String, body text: String) async throws -> Comment {
     let body = try Self.encode(["body": text])
-    return try json(Comment.self, try await send(.post, "/tasks/\(Self.enc(key))/comments", body: body).data)
+    return try json(Comment.self, try await send(.post, "/\(kind.rawValue)s/\(Self.enc(key))/comments", body: body).data)
   }
 
   public func editComment(_ id: String, body text: String) async throws -> Comment {
@@ -370,22 +389,6 @@ final class ProgressCounter: Sendable {
       return s
     }
     report(min(1, Double(value) / Double(max(total, 1))))
-  }
-}
-
-/// Notatka na liście (zakładka Notatki projektu; edytor notatek w I5).
-public struct NoteSummary: Sendable, Hashable, Codable, Identifiable {
-  public let id: String
-  public let key: String
-  public let title: String
-  public let excerpt: String
-  public let pinned: Bool
-  public let updatedAt: Date
-}
-
-extension APIClient {
-  public func notes(project: String) async throws -> [NoteSummary] {
-    try json([NoteSummary].self, try await send(.get, "/notes", query: [URLQueryItem(name: "project", value: project)]).data)
   }
 }
 

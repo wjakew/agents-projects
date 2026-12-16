@@ -434,11 +434,5 @@ struct MarkdownText: View {
   let text: String
   init(_ text: String) { self.text = text }
 
-  var body: some View {
-    let attributed =
-      (try? AttributedString(
-        markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)))
-      ?? AttributedString(text)
-    Text(attributed).font(.body).textSelection(.enabled)
-  }
+  var body: some View { MarkdownView(text) }
 }

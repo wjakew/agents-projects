@@ -17,6 +17,7 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
   struct Reply: Sendable {
     var status = 200
     var json = "{}"
+    var headers: [String: String] = [:]
   }
 
   static let state = Mutex<(requests: [Recorded], replies: [Reply])>(([], []))
@@ -49,7 +50,8 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
     }
     let response = HTTPURLResponse(
       url: request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1",
-      headerFields: ["Content-Type": reply.status >= 400 ? "application/problem+json" : "application/json"])!
+      headerFields: ["Content-Type": reply.status >= 400 ? "application/problem+json" : "application/json"]
+        .merging(reply.headers) { $1 })!
     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
     client?.urlProtocol(self, didLoad: Data(reply.json.utf8))
     client?.urlProtocolDidFinishLoading(self)
