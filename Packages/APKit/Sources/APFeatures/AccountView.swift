@@ -246,7 +246,7 @@ struct DeviceRow: View {
       Image(systemName: device.model?.lowercased().contains("ipad") == true ? "ipad" : "iphone")
         .font(.title2)
         .foregroundStyle(APColor.sub)
-        .frame(width: 28)
+        .frame(minWidth: 28)
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 6) {
           Text(device.name).font(.body.weight(.medium))

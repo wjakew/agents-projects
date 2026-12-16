@@ -259,6 +259,8 @@ struct ShellToolbar: ToolbarContent {
 /// Kropka stanu jak w webie: zielona na żywo, bursztynowa przy łączeniu, szara bez sieci (z kolejką).
 struct SyncIndicator: View {
   let state: SyncState
+  /// „Rozróżnianie bez koloru”: stan także słowem, nie tylko kolorem kropki.
+  @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
 
   var body: some View {
     HStack(spacing: 6) {
@@ -280,18 +282,20 @@ struct SyncIndicator: View {
 
   private var text: String? {
     switch state {
-    case .live: nil
-    case .connecting: nil
-    case .offline(let pending): pending > 0 ? "Offline · \(pending) w kolejce" : "Offline"
+    case .live: withoutColor ? "Na żywo" : nil
+    case .connecting: withoutColor ? "Łączenie…" : nil
+    case .offline(let pending): pending > 0 ? "Brak połączenia · \(pending) w kolejce" : "Brak połączenia"
     }
   }
 
   private var accessibility: String {
     switch state {
-    case .live: "Zmiany na żywo"
-    case .connecting: "Łączenie z serwerem"
+    case .live: "Synchronizacja: na żywo"
+    case .connecting: "Synchronizacja: łączenie z serwerem"
     case .offline(let pending):
-      pending > 0 ? "Brak połączenia, \(pending) zmian czeka na wysłanie" : "Brak połączenia"
+      pending > 0
+        ? "Synchronizacja: brak połączenia, w kolejce \(Text.plural(pending, ("zmiana", "zmiany", "zmian")))"
+        : "Synchronizacja: brak połączenia"
     }
   }
 }
@@ -299,6 +303,7 @@ struct SyncIndicator: View {
 /// Komunikat o odrzuconym zapisie z kolejki; znika po kilku sekundach.
 struct BannerView: View {
   let data: AppData
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     if let undo = data.undo {
@@ -313,9 +318,10 @@ struct BannerView: View {
         .font(.subheadline.weight(.semibold))
       }
       .padding(12)
-      .glassEffect(.regular, in: .rect(cornerRadius: 12))
+      .apGlass(in: .rect(cornerRadius: 12))
       .padding(.horizontal, 16)
       .task(id: undo.id) {
+        AccessibilityNotification.Announcement(undo.message).post()
         try? await Task.sleep(for: .seconds(8))
         if data.undo?.id == undo.id { data.undo = nil }
       }
@@ -326,14 +332,15 @@ struct BannerView: View {
       .font(.subheadline)
       .foregroundStyle(APColor.ink)
       .padding(12)
-      .glassEffect(.regular, in: .rect(cornerRadius: 12))
+      .apGlass(in: .rect(cornerRadius: 12))
       .padding(.horizontal, 16)
       .onTapGesture { data.banner = nil }
       .task(id: message) {
+        AccessibilityNotification.Announcement(message).post()
         try? await Task.sleep(for: .seconds(6))
         data.banner = nil
       }
-      .transition(.move(edge: .top).combined(with: .opacity))
+      .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
     }
   }
 }

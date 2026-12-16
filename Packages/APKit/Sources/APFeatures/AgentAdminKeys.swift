@@ -96,7 +96,7 @@ struct AgentAdminKeysView: View {
               HStack(spacing: 8) {
                 SwiftUI.Text("\(k.prefix)…").font(.caption.monospaced())
                 VStack(alignment: .leading, spacing: 2) {
-                  SwiftUI.Text(k.displayName).font(.subheadline).lineLimit(1)
+                  SwiftUI.Text(k.displayName).font(.subheadline).adaptiveLineLimit(1)
                   SwiftUI.Text(k.revokedAt.map { "odwołany \(AgentDay.text($0))" } ?? "wygasł \(AgentDay.text(k.expiresAt))")
                     .font(.caption).foregroundStyle(APColor.sub)
                 }
@@ -132,7 +132,7 @@ struct AgentAdminKeysView: View {
     return VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 8) {
         SwiftUI.Text("\(k.prefix)…").font(.subheadline.monospaced().weight(.semibold))
-        SwiftUI.Text(k.displayName).font(.subheadline.weight(.medium)).lineLimit(1)
+        SwiftUI.Text(k.displayName).font(.subheadline.weight(.medium)).adaptiveLineLimit(1)
         Spacer()
         if soon { Lozenge("Wkrótce wygasa", tone: .amber) } else { AgentKeyStatusLozenge(status: k.status) }
       }
@@ -149,7 +149,7 @@ struct AgentAdminKeysView: View {
           SwiftUI.Text("Adresy IP").foregroundStyle(APColor.sub)
           SwiftUI.Text(k.allowedIps.isEmpty ? "dowolne" : k.allowedIps.joined(separator: ", "))
             .font(k.allowedIps.isEmpty ? .footnote : .caption.monospaced())
-            .lineLimit(2)
+            .adaptiveLineLimit(2)
         }
       }
       .font(.footnote)

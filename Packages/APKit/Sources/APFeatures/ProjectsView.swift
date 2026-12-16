@@ -48,7 +48,7 @@ struct ProjectRow: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack {
-        Text(project.name).font(.body.weight(.semibold)).lineLimit(1)
+        Text(project.name).font(.body.weight(.semibold)).adaptiveLineLimit(1)
         TaskKey(project.key)
         Spacer()
         if let lead = project.lead { Avatar(name: lead.name, colorHex: lead.avatarColor, size: 22) }

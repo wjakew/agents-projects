@@ -119,7 +119,7 @@ private struct TaskDetailContent: View {
             Button {
               router.open(.task(parent.key), compact: sizeClass == .compact)
             } label: {
-              Text("\(parent.key) · \(parent.title)").font(.caption).lineLimit(1)
+              Text("\(parent.key) · \(parent.title)").font(.caption).adaptiveLineLimit(1)
             }
             .buttonStyle(.plain)
             .foregroundStyle(APColor.blue)
@@ -413,9 +413,9 @@ struct AttachmentRow: View {
     HStack(spacing: 10) {
       Image(systemName: file.isImage ? "photo" : "doc")
         .foregroundStyle(APColor.sub)
-        .frame(width: 24)
+        .frame(minWidth: 24)
       VStack(alignment: .leading, spacing: 2) {
-        Text(file.fileName).lineLimit(1).foregroundStyle(APColor.ink)
+        Text(file.fileName).adaptiveLineLimit(1).foregroundStyle(APColor.ink)
         Text(
           [
             file.size.formatted(.byteCount(style: .file)), file.uploadedBy?.name,

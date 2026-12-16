@@ -30,7 +30,7 @@ struct DiagramsListView: View {
           VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
               if item.pinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(APColor.sub) }
-              Text(item.title).font(.body.weight(.semibold)).foregroundStyle(APColor.ink).lineLimit(2)
+              Text(item.title).font(.body.weight(.semibold)).foregroundStyle(APColor.ink).adaptiveLineLimit(2)
             }
             HStack(spacing: 6) {
               Text(item.key).font(.caption.monospaced())
@@ -40,7 +40,7 @@ struct DiagramsListView: View {
             }
             .font(.caption)
             .foregroundStyle(APColor.sub)
-            .lineLimit(1)
+            .adaptiveLineLimit(1)
           }
         }
       }
@@ -342,7 +342,7 @@ struct DiagramView: View {
             .font(.subheadline)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .glassEffect(.regular, in: .capsule)
+            .apGlass(in: .capsule)
             .padding(.top, 8)
         }
       }
@@ -379,7 +379,7 @@ struct DiagramView: View {
     .buttonStyle(.borderless)
     .padding(.horizontal, 10)
     .padding(.vertical, 6)
-    .glassEffect(.regular.interactive(), in: .capsule)
+    .apGlass(interactive: true, in: .capsule)
     .padding(.bottom, 8)
 
     content.frame(maxWidth: .infinity)
@@ -595,7 +595,7 @@ struct DiagramCanvas: View {
       }
       .onChange(of: fitToken) {
         moved = false
-        withAnimation(.snappy) { fit(geometry, in: proxy.size) }
+        withMotionSafeAnimation(.snappy) { fit(geometry, in: proxy.size) }
       }
       .onChange(of: selection) { moved = true }
     }

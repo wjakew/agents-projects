@@ -83,7 +83,7 @@ struct UsersAdminView: View {
           Text(user.name).font(.body.weight(.semibold))
           if isMe { Text("(Ty)").foregroundStyle(APColor.sub) }
         }
-        Text(user.email).font(.caption).foregroundStyle(APColor.sub).lineLimit(1)
+        Text(user.email).font(.caption).foregroundStyle(APColor.sub).adaptiveLineLimit(1)
         HStack(spacing: 4) {
           if user.status == .disabled { Lozenge("Zablokowany", tone: .red) }
           twoFactor(user)
@@ -148,7 +148,7 @@ struct UsersAdminView: View {
   private func invitationRow(_ inv: Invitation) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack {
-        Text(inv.email).font(.body.weight(.medium)).lineLimit(1)
+        Text(inv.email).font(.body.weight(.medium)).adaptiveLineLimit(1)
         Spacer()
         Lozenge(inv.status == .pending ? "Zaproszony" : "Wygasło", tone: inv.status == .pending ? .amber : .grey)
       }

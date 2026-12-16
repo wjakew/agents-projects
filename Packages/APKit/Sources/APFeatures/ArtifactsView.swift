@@ -77,9 +77,9 @@ struct ArtifactRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(item.title).font(.body.weight(.semibold)).foregroundStyle(APColor.ink).lineLimit(2)
+      Text(item.title).font(.body.weight(.semibold)).foregroundStyle(APColor.ink).adaptiveLineLimit(2)
       if !item.description.isEmpty {
-        Text(item.description).font(.subheadline).foregroundStyle(APColor.sub).lineLimit(2)
+        Text(item.description).font(.subheadline).foregroundStyle(APColor.sub).adaptiveLineLimit(2)
       }
       HStack(spacing: 6) {
         Text(item.key).font(.caption.monospaced())
@@ -90,7 +90,7 @@ struct ArtifactRow: View {
       }
       .font(.caption)
       .foregroundStyle(APColor.sub)
-      .lineLimit(1)
+      .adaptiveLineLimit(1)
     }
     .padding(.vertical, 2)
   }

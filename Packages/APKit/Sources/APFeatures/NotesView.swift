@@ -142,10 +142,10 @@ struct NoteRow: View {
         if note.pinned {
           Image(systemName: "pin.fill").font(.caption).foregroundStyle(APColor.sub).accessibilityLabel("Przypięta")
         }
-        Text(note.title).font(.body.weight(.semibold)).foregroundStyle(APColor.ink).lineLimit(1)
+        Text(note.title).font(.body.weight(.semibold)).foregroundStyle(APColor.ink).adaptiveLineLimit(1)
       }
       if !note.excerpt.isEmpty {
-        Text(note.excerpt).font(.subheadline).foregroundStyle(APColor.sub).lineLimit(2)
+        Text(note.excerpt).font(.subheadline).foregroundStyle(APColor.sub).adaptiveLineLimit(2)
       }
       HStack(spacing: 6) {
         Text(note.key).font(.caption.monospaced())
@@ -472,7 +472,7 @@ struct NoteView: View {
       ToolbarItem(placement: .primaryAction) {
         Button(editing ? "Gotowe" : "Edytuj") {
           if editing { Task { await doc.save() } }
-          withAnimation { editing.toggle() }
+          withMotionSafeAnimation { editing.toggle() }
         }
         .fontWeight(editing ? .semibold : .regular)
       }
@@ -529,7 +529,7 @@ private struct SaveStateLabel: View {
     case .saved: Label("Zapisano", systemImage: "checkmark").labelStyle(.titleAndIcon).font(.caption).foregroundStyle(APColor.sub)
     case .pending, .saving: Text("Zapisywanie…").font(.caption).foregroundStyle(APColor.sub)
     case .failed(let message):
-      Label(message, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(APColor.red).lineLimit(1)
+      Label(message, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(APColor.red).adaptiveLineLimit(1)
     }
   }
 }
@@ -807,7 +807,7 @@ struct CommentsSheet: View {
               .focused($focused)
               .padding(.horizontal, 14)
               .padding(.vertical, 10)
-              .glassEffect(.regular, in: .rect(cornerRadius: 20))
+              .apGlass(in: .rect(cornerRadius: 20))
             Button("Wyślij", systemImage: "arrow.up") { Task { await send() } }
               .labelStyle(.iconOnly)
               .buttonStyle(.glassProminent)

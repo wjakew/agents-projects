@@ -151,7 +151,7 @@ struct AgentAdminUsageView: View {
           VStack(alignment: .leading, spacing: 4) {
             HStack {
               SwiftUI.Text("\(k.prefix)…").font(.caption.monospaced())
-              SwiftUI.Text(k.name).font(.subheadline).lineLimit(1)
+              SwiftUI.Text(k.name).font(.subheadline).adaptiveLineLimit(1)
               Spacer()
               SwiftUI.Text(AgentAdminFormat.n(k.calls)).font(.subheadline.weight(.semibold).monospacedDigit())
             }
@@ -199,7 +199,7 @@ struct AgentAdminUsageView: View {
               Spacer()
               if let prefix = e.keyPrefix { SwiftUI.Text("\(prefix)…").font(.caption.monospaced()).foregroundStyle(APColor.sub) }
             }
-            SwiftUI.Text("\(e.method) \(e.path)").font(.caption.monospaced()).lineLimit(3)
+            SwiftUI.Text("\(e.method) \(e.path)").font(.caption.monospaced()).adaptiveLineLimit(3)
             SwiftUI.Text(e.detail).font(.subheadline)
           }
           .accessibilityElement(children: .combine)

@@ -58,6 +58,7 @@ struct ProposalsView: View {
             open: { open(item) }, accept: { accept(item) }, reject: { rejecting = item })
           .contentShape(.rect)
           .onTapGesture { selected = item }
+          .accessibilityAction(named: "Pokaż szczegóły") { selected = item }
         }
       }
     }
@@ -144,9 +145,9 @@ struct ProposalCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 8) {
-        Avatar(agentNamed: proposal.agent.name, size: 22)
-        Text(proposal.agent.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+      AdaptiveStack(spacing: 8) {
+        Avatar(agentNamed: proposal.agent.name, size: 22).accessibilityHidden(true)
+        Text(proposal.agent.name).font(.subheadline.weight(.semibold)).adaptiveLineLimit(1)
         Text(proposal.createdAt.relativeText)
           .font(.caption)
           .foregroundStyle(APColor.sub)
@@ -156,7 +157,7 @@ struct ProposalCard: View {
       Text("\(proposal.actionLabel): \(proposal.summary)")
         .font(.subheadline.weight(.semibold))
         .foregroundStyle(APColor.ink)
-      HStack(spacing: 6) {
+      AdaptiveStack(spacing: 6) {
         if let key = proposal.targetKey {
           Button(key, action: open)
             .font(.caption.monospaced())
@@ -193,7 +194,7 @@ struct ProposalCard: View {
       }
     }
     .padding(.vertical, 4)
-    .accessibilityElement(children: .contain)
+    .accessibilityElement(children: .combine)
   }
 
   private var decisionNote: String? {
@@ -384,7 +385,7 @@ struct FieldDiffRow: View {
 
   private func value(_ title: String, _ text: String?, removed: Bool) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
-      Text(title).font(.caption).foregroundStyle(APColor.sub).frame(width: 36, alignment: .leading)
+      Text(title).font(.caption).foregroundStyle(APColor.sub).frame(minWidth: 36, alignment: .leading)
       if let text, !text.isEmpty {
         Text(text.count > 400 ? "\(text.prefix(400))…" : text)
           .font(.subheadline)

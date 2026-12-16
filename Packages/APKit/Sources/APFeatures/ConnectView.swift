@@ -50,7 +50,7 @@ struct ConnectView: View {
     }
     .background(APColor.bg)
     .foregroundStyle(APColor.ink)
-    .animation(.snappy, value: step)
+    .motionSafeAnimation(.snappy, value: step)
     .sheet(isPresented: $scanning) {
       QRScannerSheet { code in Task { await use(code: code) } }
     }

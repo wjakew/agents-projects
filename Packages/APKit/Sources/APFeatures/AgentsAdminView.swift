@@ -200,15 +200,15 @@ struct AgentAdminRow: View {
       Avatar(agentNamed: agent.name, size: 32)
       VStack(alignment: .leading, spacing: 4) {
         HStack(spacing: 6) {
-          SwiftUI.Text(agent.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+          SwiftUI.Text(agent.name).font(.subheadline.weight(.semibold)).adaptiveLineLimit(1)
           Spacer(minLength: 4)
           AgentStateLozenge(agent: agent)
         }
         SwiftUI.Text(agent.description.isEmpty ? (agent.owner.map { "Właściciel: \($0.name)" } ?? "Bez opisu") : agent.description)
-          .font(.caption).foregroundStyle(APColor.sub).lineLimit(1)
-        SwiftUI.Text(agent.permissions.summary).font(.caption).lineLimit(2)
+          .font(.caption).foregroundStyle(APColor.sub).adaptiveLineLimit(1)
+        SwiftUI.Text(agent.permissions.summary).font(.caption).adaptiveLineLimit(2)
         SwiftUI.Text(agent.scope.summary + (agent.mode == .draft ? " · tryb draft" : ""))
-          .font(.caption).foregroundStyle(APColor.sub).lineLimit(1)
+          .font(.caption).foregroundStyle(APColor.sub).adaptiveLineLimit(1)
         HStack(spacing: 10) {
           AgentSparkline(data: agent.calls7d)
           if agent.errors24h > 0 {
@@ -220,7 +220,7 @@ struct AgentAdminRow: View {
         SwiftUI.Text(
           "Zmiany 24 h: \(agent.changes24h) · \(active) \(active == 1 ? "aktywny klucz" : "aktywne klucze") · \(agent.lastSeenAt.map { "aktywny \(AdminDate.relative($0))" } ?? "nigdy aktywny")"
         )
-        .font(.caption).foregroundStyle(APColor.sub).lineLimit(2)
+        .font(.caption).foregroundStyle(APColor.sub).adaptiveLineLimit(2)
       }
     }
     .padding(.vertical, 2)
@@ -430,7 +430,7 @@ struct AgentAdminView: View {
         ForEach(a.activeKeys) { k in
           HStack(spacing: 8) {
             SwiftUI.Text("\(k.prefix)…").font(.caption.monospaced())
-            SwiftUI.Text(k.displayName).lineLimit(1)
+            SwiftUI.Text(k.displayName).adaptiveLineLimit(1)
             Spacer()
             if k.expiringSoon() {
               Lozenge(Text.plural(max(k.daysLeft() ?? 0, 0), ("dzień", "dni", "dni")), tone: .amber)

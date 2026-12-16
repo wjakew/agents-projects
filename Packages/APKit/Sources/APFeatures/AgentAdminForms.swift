@@ -271,10 +271,10 @@ struct AgentAdminTile: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
-      SwiftUI.Text(label).font(.caption).foregroundStyle(APColor.sub).lineLimit(1)
+      SwiftUI.Text(label).font(.caption).foregroundStyle(APColor.sub).adaptiveLineLimit(1)
       SwiftUI.Text(value).font(.title2.weight(.semibold).monospacedDigit()).foregroundStyle(APColor.ink)
       // Wiersz podpisu zawsze zajmuje miejsce: kafelki w rzędzie mają tę samą wysokość.
-      SwiftUI.Text(sub ?? " ").font(.caption).foregroundStyle(APColor.sub).lineLimit(1)
+      SwiftUI.Text(sub ?? " ").font(.caption).foregroundStyle(APColor.sub).adaptiveLineLimit(1)
         .accessibilityHidden(sub == nil)
     }
     .frame(maxWidth: .infinity, alignment: .leading)

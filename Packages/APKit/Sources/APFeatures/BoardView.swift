@@ -50,7 +50,7 @@ struct BoardView: View {
   private var filters: some View {
     HStack(spacing: 8) {
       HStack {
-        Image(systemName: "magnifyingglass").foregroundStyle(APColor.sub)
+        Image(systemName: "magnifyingglass").foregroundStyle(APColor.sub).accessibilityHidden(true)
         TextField("Filtruj karty", text: $query)
       }
       .padding(.horizontal, 10)
@@ -88,7 +88,9 @@ struct BoardView: View {
     return VStack(alignment: .leading, spacing: 8) {
       HStack {
         StatusLozenge(status)
-        Text("\(items.count)").font(.caption).foregroundStyle(APColor.sub)
+          .accessibilityLabel("\(status.label), \(Text.plural(items.count, ("karta", "karty", "kart")))")
+          .accessibilityHeading()
+        Text("\(items.count)").font(.caption).foregroundStyle(APColor.sub).accessibilityHidden(true)
         Spacer()
         if data.canWrite {
           Button {
@@ -110,6 +112,14 @@ struct BoardView: View {
                 }
               }
               .onTapGesture { router.open(.task(task.key), compact: sizeClass == .compact) }
+              .accessibilityAddTraits(.isButton)
+              .accessibilityActions {
+                if data.canWrite {
+                  ForEach(TaskStatus.allCases.filter { $0 != status }, id: \.self) { s in
+                    Button("Przenieś do: \(s.label)") { move(task.key, to: s, before: nil) }
+                  }
+                }
+              }
               .draggable(task.key)
               .dropDestination(for: String.self) { keys, _ in
                 guard let key = keys.first else { return false }
@@ -172,15 +182,16 @@ struct BoardView: View {
 struct BoardCard: View {
   let task: TaskItem
   let today: String
+  @Environment(\.colorSchemeContrast) private var contrast
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text(task.title).font(.subheadline).foregroundStyle(APColor.ink).lineLimit(3)
+      Text(task.title).font(.subheadline).foregroundStyle(APColor.ink).adaptiveLineLimit(3)
         .frame(maxWidth: .infinity, alignment: .leading)
       if let labels = task.labels, !labels.isEmpty {
-        HStack(spacing: 4) { ForEach(labels.prefix(3)) { LabelChip($0.name, color: $0.color) } }
+        AdaptiveStack(spacing: 4) { ForEach(labels.prefix(3)) { LabelChip($0.name, color: $0.color) } }
       }
-      HStack(spacing: 6) {
+      AdaptiveStack(spacing: 6) {
         PriorityIcon(task.priority)
         TaskKey(task.key)
         if let due = task.dueDate {
@@ -201,9 +212,11 @@ struct BoardCard: View {
     }
     .padding(10)
     .background(APColor.bg, in: .rect(cornerRadius: 8))
-    .overlay(RoundedRectangle(cornerRadius: 8).stroke(APColor.line))
+    .overlay(RoundedRectangle(cornerRadius: 8).stroke(APColor.line, lineWidth: contrast == .increased ? 2 : 1))
     .contentShape(.rect)
-    .accessibilityElement(children: .combine)
-    .accessibilityHint("Przeciągnij, aby zmienić status albo kolejność")
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(A11yText.task(task, today: today))
+    .accessibilityValue(A11yText.taskValue(task))
+    .accessibilityHint("Otwiera zadanie")
   }
 }

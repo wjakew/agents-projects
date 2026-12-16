@@ -45,6 +45,8 @@ struct TasksView: View {
               StatusLozenge(status)
               Text("\(items.count)").foregroundStyle(APColor.sub)
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityHeading()
           }
         }
       }
@@ -273,6 +275,7 @@ struct TaskListRow: View {
         .tint(APColor.blue)
       }
     }
+    .accessibilityActions { TaskRowAccessibility.actions(task, data: data) }
     .contextMenu {
       if data.canWrite {
         Menu("Status") {
@@ -302,11 +305,11 @@ struct TaskRow: View {
           .font(.body)
           .foregroundStyle(task.status == .done ? APColor.sub : APColor.ink)
           .strikethrough(task.status == .done)
-          .lineLimit(2)
-        HStack(spacing: 8) {
+          .adaptiveLineLimit(2)
+        AdaptiveStack(spacing: 8) {
           TaskKey(task.key)
           if let project = task.project {
-            Text(project.name).font(.caption).foregroundStyle(APColor.sub).lineLimit(1)
+            Text(project.name).font(.caption).foregroundStyle(APColor.sub).adaptiveLineLimit(1)
           }
           if let due = task.dueDate {
             Label(DateText.dueLabel(due, today: today), systemImage: "calendar")
@@ -322,7 +325,7 @@ struct TaskRow: View {
           }
         }
         if let labels = task.labels, !labels.isEmpty {
-          HStack(spacing: 4) { ForEach(labels.prefix(4)) { LabelChip($0.name, color: $0.color) } }
+          AdaptiveStack(spacing: 4) { ForEach(labels.prefix(4)) { LabelChip($0.name, color: $0.color) } }
         }
       }
       Spacer(minLength: 0)
@@ -336,7 +339,8 @@ struct TaskRow: View {
     }
     .padding(.vertical, 2)
     .contentShape(.rect)
-    .accessibilityElement(children: .combine)
-    .accessibilityValue(task.status.label)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(A11yText.task(task, today: today, showsAssignee: showsAssignee))
+    .accessibilityValue(A11yText.taskValue(task))
   }
 }

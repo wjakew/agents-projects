@@ -1,3 +1,4 @@
+import APDesign
 import CoreImage
 import SwiftUI
 import Vision
@@ -90,7 +91,7 @@ struct QRScannerSheet: View {
           .multilineTextAlignment(.center)
           .padding(.horizontal, 16)
           .padding(.vertical, 12)
-          .glassEffect(.regular, in: .rect(cornerRadius: 16))
+          .apGlass(in: .rect(cornerRadius: 16))
           .padding(24)
       }
       .navigationTitle("Kod QR")
