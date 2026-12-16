@@ -19,6 +19,7 @@ struct NotesListView: View {
   @State private var error: String?
   @State private var creating = false
   @State private var deleting: NoteListItem?
+  @FocusState private var searchFocused: Bool
 
   var body: some View {
     List {
@@ -41,6 +42,8 @@ struct NotesListView: View {
     .listStyle(.insetGrouped)
     .navigationTitle(project == nil ? "Notatki" : "")
     .searchable(text: $query, prompt: "Szukaj w notatkach")
+    .searchFocused($searchFocused)
+    .onChange(of: router.filterRequest) { if router.tab == .notes { searchFocused = true } }
     .toolbar {
       if project == nil {
         ToolbarItem(placement: .primaryAction) {
@@ -55,7 +58,7 @@ struct NotesListView: View {
     }
     .overlay { if !loaded && error == nil { ProgressView() } }
     .refreshable { await load() }
-    .task(id: "\(filter ?? "")|\(query)|\(data.revision(of: .note))") {
+    .task(id: "\(filter ?? "")|\(query)|\(data.revision(of: .note))|\(router.refreshRequest)") {
       if !query.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
       await load()
     }
@@ -79,6 +82,8 @@ struct NotesListView: View {
       NoteRow(note: note, showsProject: project == nil)
     }
     .splitSelected(.note(note.key))
+    .draggableLink(data.webURL(for: .note(note.key)), title: "\(note.key) \(note.title)")
+    .contextMenu { OpenInWindowButton(route: .note(note.key)) }
     .swipeActions(edge: .leading) {
       if data.canWrite {
         Button(note.pinned ? "Odepnij" : "Przypnij", systemImage: note.pinned ? "pin.slash" : "pin") {
@@ -482,6 +487,7 @@ struct NoteView: View {
     if let note = doc.note {
       ToolbarItem(placement: .primaryAction) {
         Menu("Więcej", systemImage: "ellipsis") {
+          OpenInWindowButton(route: .note(key))
           if data.canWrite {
             Button(note.pinned ? "Odepnij" : "Przypnij", systemImage: note.pinned ? "pin.slash" : "pin") {
               Task { await doc.update(NoteChange(pinned: !note.pinned)) }

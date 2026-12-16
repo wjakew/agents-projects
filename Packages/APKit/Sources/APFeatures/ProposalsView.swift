@@ -66,6 +66,7 @@ struct ProposalsView: View {
     .navigationTitle("Propozycje")
     .overlay { if !loaded && error == nil { ProgressView() } }
     .refreshable { await load() }
+    .onChange(of: router.refreshRequest) { Task { await load() } }
     .task(id: "\(filter.rawValue)-\(data.proposalRevision)") { await load() }
     .sheet(item: $selected) { item in
       ProposalDetailView(proposal: item) { updated in replace(updated) }

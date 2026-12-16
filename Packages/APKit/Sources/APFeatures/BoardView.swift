@@ -15,6 +15,7 @@ struct BoardView: View {
   @State private var query = ""
   @State private var person: String?
   @State private var target: DropTarget?
+  @FocusState private var focused: String?
 
   struct DropTarget: Hashable {
     let status: TaskStatus
@@ -38,6 +39,9 @@ struct BoardView: View {
         }
         .scrollTargetBehavior(.viewAligned)
       }
+    }
+    .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .space, .return]) { press in
+      handleKey(press.key)
     }
     .task(id: data.revision(of: .task)) { tasks = await data.tasks(project: project) }
   }
@@ -110,9 +114,13 @@ struct BoardView: View {
                 }
               }
               .onTapGesture { router.open(.task(task.key), compact: sizeClass == .compact) }
-              .draggable(task.key)
-              .dropDestination(for: String.self) { keys, _ in
-                guard let key = keys.first else { return false }
+              .hoverEffect(.highlight)
+              .focusable()
+              .focused($focused, equals: task.key)
+              .contextMenu { OpenInWindowButton(route: .task(task.key)) }
+              .draggableLink(data.webURL(for: .task(task.key)), title: "\(task.key) \(task.title)")
+              .dropDestination(for: ObjectLink.self) { links, _ in
+                guard let key = taskKey(links) else { return false }
                 move(key, to: status, before: task.key)
                 return true
               } isTargeted: { on in
@@ -125,13 +133,46 @@ struct BoardView: View {
     }
     .padding(8)
     .background(APColor.soft, in: .rect(cornerRadius: 10))
-    .dropDestination(for: String.self) { keys, _ in
-      guard let key = keys.first else { return false }
+    .dropDestination(for: ObjectLink.self) { links, _ in
+      guard let key = taskKey(links) else { return false }
       move(key, to: status, before: nil)
       return true
     } isTargeted: { on in
       if on && target?.status != status { target = DropTarget(status: status, before: nil) }
     }
+  }
+
+  /// Zadanie z upuszczonego odnośnika (karta z tej tablicy, z innego okna albo link do webu).
+  private func taskKey(_ links: [ObjectLink]) -> String? {
+    guard case .task(let key) = links.first?.route(server: data.server) else { return nil }
+    return key
+  }
+
+  /// Klawiatura: strzałki przenoszą wyróżnienie między kartami i kolumnami, spacja i Enter otwierają zadanie.
+  private func handleKey(_ key: KeyEquivalent) -> KeyPress.Result {
+    let columns = TaskStatus.allCases.map { cards($0).map(\.key) }
+    guard let current = focused,
+      let col = columns.firstIndex(where: { $0.contains(current) }),
+      let row = columns[col].firstIndex(of: current)
+    else {
+      focused = columns.first { !$0.isEmpty }?.first
+      return .handled
+    }
+    switch key {
+    case .upArrow: focused = columns[col][max(row - 1, 0)]
+    case .downArrow: focused = columns[col][min(row + 1, columns[col].count - 1)]
+    case .leftArrow, .rightArrow:
+      let step = key == .leftArrow ? -1 : 1
+      var next = col + step
+      while columns.indices.contains(next), columns[next].isEmpty { next += step }
+      guard columns.indices.contains(next) else { return .handled }
+      focused = columns[next][min(row, columns[next].count - 1)]
+    case .space, .return:
+      router.open(.task(current), compact: sizeClass == .compact)
+    default:
+      return .ignored
+    }
+    return .handled
   }
 
   /// Przeniesienie karty przed `before` (nil = na koniec kolumny).

@@ -147,6 +147,7 @@ struct ShellView: View {
         router.paths[.more] = [route]
       }
     }
+    .focusedSceneValue(\.shellActions, ShellActions(router: router, data: data, compact: sizeClass == .compact))
     .onOpenURL { url in router.open(url: url, server: data.server, compact: sizeClass == .compact) }
     .sheet(isPresented: consent) {
       PushConsentView(
@@ -232,7 +233,6 @@ struct ShellToolbar: ToolbarContent {
         } primaryAction: {
           router.create = .task(NewTaskDefaults())
         }
-        .keyboardShortcut("n", modifiers: .command)
       }
       Button {
         router.showsSearch = true
@@ -243,7 +243,6 @@ struct ShellToolbar: ToolbarContent {
           APIcon.search.templateImage(size: 20)
         }
       }
-      .keyboardShortcut("k", modifiers: .command)
       Button {
         router.showsNotifications = true
       } label: {

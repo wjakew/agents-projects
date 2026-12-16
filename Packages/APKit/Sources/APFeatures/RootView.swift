@@ -9,16 +9,26 @@ import SwiftUI
 /// Face ID i arkusz step-up. Główne karty (Mój dzień, Projekty, Szukaj, Powiadomienia) dochodzą w I2.
 public struct RootView: View {
   @State private var model: AppModel
+  @State private var sceneID = UUID()
   @Environment(\.scenePhase) private var scenePhase
 
   public init(keychain: Keychain = Keychain()) {
+    if let shared = AppModel.shared {
+      _model = State(initialValue: shared)
+      return
+    }
+    let model: AppModel
     #if DEBUG
       if let demo = DemoScenario.current {
-        _model = State(initialValue: demo.model())
-        return
+        model = demo.model()
+      } else {
+        model = AppModel(keychain: keychain)
       }
+    #else
+      model = AppModel(keychain: keychain)
     #endif
-    _model = State(initialValue: AppModel(keychain: keychain))
+    AppModel.shared = model
+    _model = State(initialValue: model)
   }
 
   public var body: some View {
@@ -37,7 +47,7 @@ public struct RootView: View {
       .task { await model.checkServer() }
       .onChange(of: scenePhase) { _, phase in
         model.lock.sceneChanged(to: phase)
-        if phase != .inactive { model.scene(active: phase == .active) }
+        if phase != .inactive { model.scene(sceneID, active: phase == .active) }
       }
   }
 

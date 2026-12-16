@@ -44,6 +44,10 @@ final class Router {
   var create: CreateRequest?
   /// Szeroki układ: obiekt otwarty w kolumnie szczegółów obok listy (notatki, diagramy, artefakty, agenci).
   var details: [AppTab: Route] = [:]
+  /// ⌘F: ekran z polem filtra/wyszukiwania ustawia na nim kursor.
+  var filterRequest = 0
+  /// ⌘R: ekrany ładujące dane z serwera wczytują je ponownie.
+  var refreshRequest = 0
   /// Szeroki układ: lista schowana, szczegóły na całą szerokość (np. duży diagram).
   var listHidden: Set<AppTab> = []
 

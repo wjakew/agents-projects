@@ -9,6 +9,8 @@ import WebKit
 
 struct ArtifactsListView: View {
   @Environment(AppData.self) private var data
+  @Environment(Router.self) private var router
+  @FocusState private var searchFocused: Bool
   @State private var filter: String?
   @State private var query = ""
   @State private var items: [ArtifactListItem] = []
@@ -29,11 +31,15 @@ struct ArtifactsListView: View {
       ForEach(items) { item in
         NavigationLink(value: Route.artifact(item.key)) { ArtifactRow(item: item) }
           .splitSelected(.artifact(item.key))
+          .draggableLink(data.webURL(for: .artifact(item.key)), title: "\(item.key) \(item.title)")
+          .contextMenu { OpenInWindowButton(route: .artifact(item.key)) }
       }
     }
     .listStyle(.insetGrouped)
     .navigationTitle("Artefakty")
     .searchable(text: $query, prompt: "Szukaj artefaktów")
+    .searchFocused($searchFocused)
+    .onChange(of: router.filterRequest) { if router.tab == .artifacts { searchFocused = true } }
     .toolbar {
       ToolbarItem(placement: .primaryAction) { ProjectFilterMenu(selection: $filter) }
       if data.canWrite {
@@ -44,7 +50,7 @@ struct ArtifactsListView: View {
     }
     .overlay { if !loaded && error == nil { ProgressView() } }
     .refreshable { await load() }
-    .task(id: "\(filter ?? "")|\(query)|\(data.revision(of: .artifact))") {
+    .task(id: "\(filter ?? "")|\(query)|\(data.revision(of: .artifact))|\(router.refreshRequest)") {
       if !query.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
       await load()
     }
@@ -249,6 +255,7 @@ struct ArtifactView: View {
     if let artifact {
       ToolbarItem(placement: .primaryAction) {
         Menu("Więcej", systemImage: "ellipsis") {
+          OpenInWindowButton(route: .artifact(key))
           if let shareFile {
             ShareLink(item: shareFile) { Label("Pobierz plik HTML", systemImage: "square.and.arrow.up") }
           }

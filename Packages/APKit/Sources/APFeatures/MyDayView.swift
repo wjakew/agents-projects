@@ -67,6 +67,7 @@ struct MyDayView: View {
     .navigationTitle("Mój dzień")
     .navigationBarTitleDisplayMode(sizeClass == .compact ? .inline : .large)
     .refreshable { await load() }
+    .onChange(of: router.refreshRequest) { Task { await load() } }
     .task(id: data.revision(of: .task)) {
       if dashboard != nil, (try? await Task.sleep(for: .milliseconds(400))) == nil { return }
       await load()

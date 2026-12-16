@@ -12,6 +12,7 @@ struct DiagramsListView: View {
   @State private var filter: String?
   @State private var query = ""
   @State private var items: [DiagramListItem] = []
+  @FocusState private var searchFocused: Bool
   @State private var loaded = false
   @State private var error: String?
   @State private var creating = false
@@ -44,11 +45,15 @@ struct DiagramsListView: View {
           }
         }
         .splitSelected(.diagram(item.key))
+        .draggableLink(data.webURL(for: .diagram(item.key)), title: "\(item.key) \(item.title)")
+        .contextMenu { OpenInWindowButton(route: .diagram(item.key)) }
       }
     }
     .listStyle(.insetGrouped)
     .navigationTitle("Diagramy")
     .searchable(text: $query, prompt: "Szukaj diagramów")
+    .searchFocused($searchFocused)
+    .onChange(of: router.filterRequest) { if router.tab == .diagrams { searchFocused = true } }
     .toolbar {
       ToolbarItem(placement: .primaryAction) { ProjectFilterMenu(selection: $filter) }
       if data.canWrite {
@@ -59,7 +64,7 @@ struct DiagramsListView: View {
     }
     .overlay { if !loaded && error == nil { ProgressView() } }
     .refreshable { await load() }
-    .task(id: "\(filter ?? "")|\(query)|\(data.revision(of: .diagram))") {
+    .task(id: "\(filter ?? "")|\(query)|\(data.revision(of: .diagram))|\(router.refreshRequest)") {
       if !query.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
       await load()
     }
@@ -464,6 +469,7 @@ struct DiagramView: View {
     if let diagram = doc.diagram {
       ToolbarItem(placement: .primaryAction) {
         Menu("Więcej", systemImage: "ellipsis") {
+          OpenInWindowButton(route: .diagram(key))
           if data.canWrite {
             Button("Auto-układ", systemImage: "wand.and.stars") { doc.layout() }
             Menu("Kierunek", systemImage: "arrow.triangle.swap") {

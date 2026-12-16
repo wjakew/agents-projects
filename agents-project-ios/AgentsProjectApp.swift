@@ -10,5 +10,8 @@ struct AgentsProjectApp: App {
     WindowGroup {
       RootView()
     }
+    .commands { AppCommands() }
+    // Zadanie, notatka, diagram albo artefakt w osobnym oknie (iPad, Stage Manager).
+    ObjectWindows()
   }
 }

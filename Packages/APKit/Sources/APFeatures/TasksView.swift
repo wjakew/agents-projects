@@ -20,6 +20,9 @@ struct TasksView: View {
   @State private var filterName = ""
   @State private var picking: Chip?
   @State private var loaded = false
+  /// Szeroki układ: zadanie wyróżnione klawiaturą (strzałki); spacja albo Enter otwiera je obok.
+  @State private var selected: String?
+  @FocusState private var searchFocused: Bool
 
   enum Chip: String, Identifiable {
     case person
@@ -27,7 +30,7 @@ struct TasksView: View {
   }
 
   var body: some View {
-    List {
+    List(selection: sizeClass == .compact ? nil : $selected) {
       Section {
         chips
           .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -39,6 +42,7 @@ struct TasksView: View {
           Section {
             ForEach(items) { task in
               TaskListRow(task: task, today: data.today)
+                .tag(task.key)
             }
           } header: {
             HStack {
@@ -61,6 +65,17 @@ struct TasksView: View {
     .listStyle(.insetGrouped)
     .navigationTitle("Zadania")
     .searchable(text: Binding(get: { filter.q ?? "" }, set: { filter.q = $0.isEmpty ? nil : $0 }), prompt: "Filtruj zadania")
+    .searchFocused($searchFocused)
+    .onChange(of: router.filterRequest) { if router.tab == .tasks { searchFocused = true } }
+    // Inspektor otwarty: strzałki od razu pokazują w nim wyróżnione zadanie.
+    .onChange(of: selected) { _, key in
+      if let key, router.taskSheet != nil { router.taskSheet = key }
+    }
+    .onKeyPress(keys: [.space, .return]) { _ in
+      guard let selected else { return .ignored }
+      router.open(.task(selected), compact: false)
+      return .handled
+    }
     .toolbar {
       ToolbarItem(placement: .secondaryAction) { savedMenu }
     }
@@ -273,7 +288,10 @@ struct TaskListRow: View {
         .tint(APColor.blue)
       }
     }
+    .hoverEffect(.highlight)
+    .draggableLink(data.webURL(for: .task(task.key)), title: "\(task.key) \(task.title)")
     .contextMenu {
+      OpenInWindowButton(route: .task(task.key))
       if data.canWrite {
         Menu("Status") {
           ForEach(TaskStatus.allCases, id: \.self) { s in

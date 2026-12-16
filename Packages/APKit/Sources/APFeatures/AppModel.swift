@@ -221,9 +221,27 @@ final class AppModel {
   }
 
   /// Pierwszy plan: strumień zmian połączony; tło: rozłączony (zdarzenia dociągnie powrót).
+  /// Aktywne okna (sceny). Synchronizacja działa, dopóki aktywne jest choć jedno.
+  @ObservationIgnored private var activeScenes: Set<UUID> = []
+
   func scene(active: Bool) {
     if active { data?.start() } else { data?.stop() }
   }
+
+  /// Zmiana stanu jednego okna; przy kilku oknach (iPad) zatrzymuje synchronizację dopiero z ostatnim.
+  func scene(_ id: UUID, active: Bool) {
+    if active {
+      activeScenes.insert(id)
+      scene(active: true)
+    } else {
+      activeScenes.remove(id)
+      if activeScenes.isEmpty { scene(active: false) }
+    }
+  }
+
+  /// Jeden model na proces: wszystkie okna dzielą sesję, synchronizację i kolejkę zapisów.
+  /// Osobne modele odświeżałyby ten sam token nawzajem (rotacja refresh tokenu).
+  static var shared: AppModel?
 
   private func handle(_ event: SessionEvent) {
     switch event {
