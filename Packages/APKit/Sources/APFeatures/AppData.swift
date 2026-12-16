@@ -23,7 +23,16 @@ final class AppData {
   /// Licznik zmian w pamięci podręcznej według rodzaju obiektu.
   private(set) var revision: [ObjectKind: Int] = [:]
   /// Komunikat odrzuconego zapisu z kolejki (baner na górze ekranu).
-  var banner: String?
+  var banner: String? {
+    didSet { bannerIsSuccess = false }
+  }
+  /// Baner potwierdza udane działanie (ikona „ok” zamiast ostrzeżenia).
+  private(set) var bannerIsSuccess = false
+  /// Potwierdzenie udanego działania w banerze.
+  func confirm(_ message: String) {
+    banner = message
+    bannerIsSuccess = true
+  }
   /// Ostatnie działanie do cofnięcia (baner z przyciskiem „Cofnij”).
   var undo: UndoAction?
   /// Aktywne projekty do paska bocznego na iPadzie.

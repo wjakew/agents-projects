@@ -103,7 +103,7 @@ struct ProposalsView: View {
       defer { deciding.remove(item.id) }
       do {
         replace(try await client.acceptProposal(item.id))
-        data.banner = "Propozycja zaakceptowana."
+        data.confirm("Propozycja zaakceptowana.")
       } catch {
         data.banner = TaskEditor.message(error)
       }
@@ -114,7 +114,7 @@ struct ProposalsView: View {
     guard let client = data.client else { return false }
     do {
       replace(try await client.rejectProposal(item.id, reason: reason))
-      data.banner = "Propozycja odrzucona."
+      data.confirm("Propozycja odrzucona.")
       return true
     } catch {
       data.banner = TaskEditor.message(error)
@@ -151,7 +151,7 @@ struct ProposalCard: View {
           .font(.caption)
           .foregroundStyle(APColor.sub)
         Spacer(minLength: 4)
-        Lozenge(proposal.status.label, tone: proposal.status.tone)
+        Lozenge(proposal.status.label, tone: proposal.status.tone).fixedSize().layoutPriority(1)
       }
       Text("\(proposal.actionLabel): \(proposal.summary)")
         .font(.subheadline.weight(.semibold))
@@ -241,7 +241,7 @@ struct ProposalDetailView: View {
         }
         if !proposal.changes.isEmpty {
           Section("Zmiany") {
-            ForEach(proposal.changes, id: \.field) { FieldDiffRow(field: $0) }
+            ForEach(proposal.changes, id: \.field) { FieldDiffRow(field: $0, showsBefore: proposal.action != "create") }
           }
         }
       }
@@ -361,7 +361,7 @@ struct ProposalDetailView: View {
   private func finish(_ updated: ChangeRequest, message: String) {
     proposal = updated
     changed(updated)
-    data.banner = message
+    data.confirm(message)
     dismiss()
   }
 }
@@ -369,11 +369,13 @@ struct ProposalDetailView: View {
 /// Pole przed i po zmianie; długie wartości skrócone jak w webie (400 znaków).
 struct FieldDiffRow: View {
   let field: ChangeRequest.Field
+  /// Przy utworzeniu nie ma wartości „przed”.
+  var showsBefore = true
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       Text(field.label).font(.caption.weight(.semibold)).foregroundStyle(APColor.sub)
-      value("Przed", field.before, removed: true)
+      if showsBefore { value("Przed", field.before, removed: true) }
       value("Po", field.after, removed: false)
     }
     .padding(.vertical, 2)

@@ -226,7 +226,7 @@ struct BannerView: View {
         if data.undo?.id == undo.id { data.undo = nil }
       }
     } else if let message = data.banner {
-      Label(message, systemImage: "exclamationmark.triangle")
+      Label(message, systemImage: data.bannerIsSuccess ? "checkmark.circle" : "exclamationmark.triangle")
         .font(.subheadline)
         .foregroundStyle(APColor.ink)
         .padding(12)

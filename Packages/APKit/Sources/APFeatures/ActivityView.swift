@@ -148,7 +148,7 @@ struct ActivityView: View {
       do {
         let result = try await client.revertEvent(event.seq)
         reverted[event.seq] = result.message
-        data.banner = result.message
+        data.confirm(result.message)
         if let key = result.objectKey, let kind = ObjectKind(rawValue: result.objectType) {
           await data.reload(kind, key: key)
         }
@@ -325,7 +325,7 @@ struct TrashView: View {
       do {
         try await client.restoreFromTrash(type: item.type.rawValue, id: item.id)
         restored.insert(item.id)
-        data.banner = "Przywrócono: \(item.key ?? item.title)"
+        data.confirm("Przywrócono: \(item.key ?? item.title)")
         if item.type == .project { try? await data.engine.fullRefresh() }
         if let key = item.key, let kind = ObjectKind(rawValue: item.type.rawValue) {
           await data.reload(kind, key: key)
