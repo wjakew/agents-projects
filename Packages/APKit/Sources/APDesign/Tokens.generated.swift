@@ -22,7 +22,7 @@ extension APColor {
   public static let greenbg = Color("greenbg", bundle: .module)
   /// `--hover`: jasny #e9ebee, ciemny #2c333a.
   public static let hover = Color("hover", bundle: .module)
-  /// `--ink`: jasny #172b4d, ciemny #c7d1db.
+  /// `--ink`: jasny #172b4d, ciemny #c7d1db. Wysoki kontrast: #091e42, #e2e8ee.
   public static let ink = Color("ink", bundle: .module)
   /// `--lbl-blue`: jasny #0055cc, ciemny #85b8ff.
   public static let lblBlue = Color("lbl-blue", bundle: .module)
@@ -52,7 +52,7 @@ extension APColor {
   public static let lblTeal = Color("lbl-teal", bundle: .module)
   /// `--lbl-teal-bg`: jasny #e7f9ff, ciemny #1e3137.
   public static let lblTealBg = Color("lbl-teal-bg", bundle: .module)
-  /// `--line`: jasny #dfe1e6, ciemny #38414a.
+  /// `--line`: jasny #dfe1e6, ciemny #38414a. Wysoki kontrast: #8590a2, #6b7785.
   public static let line = Color("line", bundle: .module)
   /// `--on-accent`: jasny #ffffff, ciemny #1d2125.
   public static let onAccent = Color("on-accent", bundle: .module)
@@ -64,7 +64,7 @@ extension APColor {
   public static let side = Color("side", bundle: .module)
   /// `--soft`: jasny #f1f2f4, ciemny #22272b.
   public static let soft = Color("soft", bundle: .module)
-  /// `--sub`: jasny #5b6880, ciemny #96a3b2.
+  /// `--sub`: jasny #5b6880, ciemny #96a3b2. Wysoki kontrast: #3b4659, #c3ccd6.
   public static let sub = Color("sub", bundle: .module)
   /// `--viz-1`: jasny #257de0, ciemny #338ced.
   public static let viz1 = Color("viz-1", bundle: .module)
