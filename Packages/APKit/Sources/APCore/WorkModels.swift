@@ -316,9 +316,38 @@ public enum DateText {
   }
 
   public static func days(from a: String, to b: String) -> Int {
-    guard let x = date(a), let y = date(b) else { return 0 }
-    return Int((y.timeIntervalSince(x) / 86_400).rounded())
+    guard let x = dayNumber(a), let y = dayNumber(b) else { return 0 }
+    return y - x
   }
+
+  /// Numer dnia od 1970-01-01 dla `YYYY-MM-DD` (kalendarz gregoriański) bez parsera dat Foundation:
+  /// wiersze list liczą termin przy każdym rysowaniu, a parser ISO 8601 był tu najdroższy.
+  static func dayNumber(_ text: String) -> Int? {
+    let u = Array(text.utf8)
+    guard u.count == 10, u[4] == UInt8(ascii: "-"), u[7] == UInt8(ascii: "-") else { return nil }
+    func number(_ range: Range<Int>) -> Int? {
+      var value = 0
+      for i in range {
+        let digit = Int(u[i]) - 48
+        guard (0...9).contains(digit) else { return nil }
+        value = value * 10 + digit
+      }
+      return value
+    }
+    guard var y = number(0..<4), let m = number(5..<7), let d = number(8..<10), (1...12).contains(m), (1...31).contains(d)
+    else { return nil }
+    // Algorytm „days from civil” (H. Hinnant): rok zaczyna się w marcu, ery po 400 lat.
+    if m <= 2 { y -= 1 }
+    let era = (y >= 0 ? y : y - 399) / 400
+    let yoe = y - era * 400
+    let doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    return era * 146_097 + doe - 719_468
+  }
+
+  /// „pt 18 gru”: styl tworzony raz (lokalizacja i strefa nie zmieniają się).
+  private static let dueStyle = Date.FormatStyle(locale: Locale(identifier: "pl_PL"), timeZone: TimeZone(identifier: "UTC")!)
+    .weekday(.abbreviated).day().month(.abbreviated)
 
   /// „dziś”, „jutro”, „wczoraj”, „3 dni temu” albo „pt 18 gru” (`dueLabel` w webie).
   public static func dueLabel(_ due: String, today: String) -> String {
@@ -329,10 +358,8 @@ public enum DateText {
     case -1: return "wczoraj"
     case ..<0: return "\(-n) dni temu"
     default:
-      guard let d = date(due) else { return due }
-      var style = Date.FormatStyle(locale: Locale(identifier: "pl_PL"), timeZone: TimeZone(identifier: "UTC")!)
-      style = style.weekday(.abbreviated).day().month(.abbreviated)
-      return d.formatted(style)
+      guard let day = dayNumber(due) else { return due }
+      return Date(timeIntervalSince1970: Double(day) * 86_400).formatted(dueStyle)
     }
   }
 }

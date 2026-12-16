@@ -11,12 +11,16 @@
   enum DemoScenario: String {
     case login, totp, setupPassword = "setup-password", keyRevoked = "key-revoked"
     case instanceChanged = "instance-changed", stepUp = "step-up", locked
+    /// Zalogowana powłoka z danymi pokazowymi (`-APDemo`, zob. `DemoMode`).
+    case app
 
     static var current: DemoScenario? {
-      ProcessInfo.processInfo.environment["AP_DEMO"].flatMap(DemoScenario.init(rawValue:))
+      if DemoMode.isEnabled { return .app }
+      return ProcessInfo.processInfo.environment["AP_DEMO"].flatMap(DemoScenario.init(rawValue:))
     }
 
     @MainActor func model() -> AppModel {
+      if self == .app { return DemoMode.model() }
       let storage = MemoryStorage()
       let store = ConnectionStore(keychain: storage)
       try? store.save(Connection(server: URL(string: "https://projekty.firma.pl")!, appKey: "ap_app_demo"))
@@ -45,6 +49,7 @@
       case .locked:
         model.lock.required = true
         model.lock.lockIfNeeded()
+      case .app: break
       }
       return model
     }

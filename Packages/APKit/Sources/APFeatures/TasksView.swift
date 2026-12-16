@@ -30,6 +30,9 @@ struct TasksView: View {
   }
 
   var body: some View {
+    // Filtr raz na przebieg `body` (wcześniej sześć przejść po wszystkich zadaniach: po jednym na status
+    // i dwa na sprawdzenie pustej listy).
+    let groups = Dictionary(grouping: visible, by: \.status)
     List(selection: sizeClass == .compact ? nil : $selected) {
       Section {
         chips
@@ -37,8 +40,7 @@ struct TasksView: View {
           .listRowBackground(Color.clear)
       }
       ForEach(TaskStatus.allCases, id: \.self) { status in
-        let items = visible.filter { $0.status == status }
-        if !items.isEmpty {
+        if let items = groups[status], !items.isEmpty {
           Section {
             ForEach(items) { task in
               TaskListRow(task: task, today: data.today)
@@ -54,7 +56,7 @@ struct TasksView: View {
           }
         }
       }
-      if loaded && visible.isEmpty {
+      if loaded && groups.isEmpty {
         ContentUnavailableView {
           Label(filter.isEmpty ? "Nie ma jeszcze zadań" : "Brak zadań dla tych filtrów", systemImage: "line.3.horizontal.decrease.circle")
         } description: {
@@ -149,9 +151,15 @@ struct TasksView: View {
           }
         }
         if !filter.isEmpty {
-          Button("Wyczyść") { filter = TaskFilter() }
-            .font(.subheadline)
-            .foregroundStyle(APColor.blue)
+          Button {
+            filter = TaskFilter()
+          } label: {
+            // Obszar dotyku 44 pt bez podnoszenia paska chipów.
+            Text("Wyczyść").padding(.vertical, 13).contentShape(.rect)
+          }
+          .font(.subheadline)
+          .foregroundStyle(APColor.blue)
+          .padding(.vertical, -13)
         }
       }
       .padding(.horizontal, 16)
@@ -314,6 +322,7 @@ struct TaskRow: View {
   let task: TaskItem
   var today: String = DateText.today()
   var showsAssignee = true
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     HStack(alignment: .top, spacing: 10) {
@@ -324,23 +333,11 @@ struct TaskRow: View {
           .foregroundStyle(task.status == .done ? APColor.sub : APColor.ink)
           .strikethrough(task.status == .done)
           .adaptiveLineLimit(2)
-        AdaptiveStack(spacing: 8) {
-          TaskKey(task.key)
-          if let project = task.project {
-            Text(project.name).font(.caption).foregroundStyle(APColor.sub).adaptiveLineLimit(1)
-          }
-          if let due = task.dueDate {
-            Label(DateText.dueLabel(due, today: today), systemImage: "calendar")
-              .font(.caption)
-              .labelStyle(.titleAndIcon)
-              .foregroundStyle(due < today && task.status != .done ? APColor.red : APColor.sub)
-          }
-          if let sub = task.subtasks, sub.total > 0 {
-            Label("\(sub.done)/\(sub.total)", systemImage: "checklist").font(.caption).foregroundStyle(APColor.sub)
-          }
-          if let comments = task.comments, comments > 0 {
-            Label("\(comments)", systemImage: "bubble.left").font(.caption).foregroundStyle(APColor.sub)
-          }
+        // W jednej linii (skraca się nazwa projektu); przy dużym tekście jedno pod drugim zamiast ucinania.
+        if typeSize >= .xxLarge {
+          VStack(alignment: .leading, spacing: 2) { meta }
+        } else {
+          HStack(spacing: 8) { meta }
         }
         if let labels = task.labels, !labels.isEmpty {
           AdaptiveStack(spacing: 4) { ForEach(labels.prefix(4)) { LabelChip($0.name, color: $0.color) } }
@@ -360,5 +357,26 @@ struct TaskRow: View {
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(A11yText.task(task, today: today, showsAssignee: showsAssignee))
     .accessibilityValue(A11yText.taskValue(task))
+  }
+
+  @ViewBuilder private var meta: some View {
+    TaskKey(task.key).fixedSize()
+    if let project = task.project {
+      Text(project.name).font(.caption).foregroundStyle(APColor.sub).adaptiveLineLimit(1)
+    }
+    if let due = task.dueDate {
+      Label(DateText.dueLabel(due, today: today), systemImage: "calendar")
+        .font(.caption)
+        .labelStyle(.titleAndIcon)
+        .foregroundStyle(due < today && task.status != .done ? APColor.red : APColor.sub)
+        .fixedSize()
+    }
+    if let sub = task.subtasks, sub.total > 0 {
+      Label("\(sub.done)/\(sub.total)", systemImage: "checklist").font(.caption).foregroundStyle(APColor.sub)
+        .fixedSize()
+    }
+    if let comments = task.comments, comments > 0 {
+      Label("\(comments)", systemImage: "bubble.left").font(.caption).foregroundStyle(APColor.sub).fixedSize()
+    }
   }
 }

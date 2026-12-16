@@ -128,6 +128,8 @@ struct MyDayView: View {
         Text(bottom).font(.headline).foregroundStyle(tone)
         Circle().fill(badge > 0 ? APColor.blue : .clear).frame(width: 5, height: 5)
       }
+      // Minimalny, nie stały rozmiar: przy dużym tekście kafelek rośnie zamiast ucinać dzień.
+      .padding(.horizontal, 4)
       .frame(minWidth: 52, minHeight: 64)
       .background(day == id ? APColor.bluebg : APColor.bg, in: .rect(cornerRadius: 10))
       .overlay(RoundedRectangle(cornerRadius: 10).stroke(day == id ? APColor.blue : APColor.line))
@@ -249,10 +251,7 @@ struct MyDayView: View {
             }
             Text(p.summary).font(.subheadline)
             if let key = p.objectKey {
-              Button(key) { router.open(Route(objectType: p.objectType, key: key) ?? .proposals, compact: sizeClass == .compact) }
-                .font(.caption.monospaced())
-                .buttonStyle(.plain)
-                .foregroundStyle(APColor.blue)
+              KeyLink(key) { router.open(Route(objectType: p.objectType, key: key) ?? .proposals, compact: sizeClass == .compact) }
             }
             if data.canWrite {
               HStack {
@@ -395,10 +394,7 @@ struct ChangeRow: View {
         }
         HStack(spacing: 6) {
           if let key = first.objectKey, !first.isDeletion, let route = Route(objectType: first.objectType.rawValue, key: key) {
-            Button(key) { open(route) }
-              .font(.caption.monospaced())
-              .buttonStyle(.plain)
-              .foregroundStyle(APColor.blue)
+            KeyLink(key) { open(route) }
           }
           Text(first.summary).font(.subheadline).foregroundStyle(APColor.sub).adaptiveLineLimit(2)
         }
