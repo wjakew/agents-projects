@@ -165,6 +165,14 @@ public enum AgentScopeMode: String, Sendable, Hashable, Codable, CaseIterable {
     case .all: "Wszystkie projekty"
     }
   }
+  /// Krótka nazwa do przełącznika segmentowego na telefonie.
+  public var shortLabel: String {
+    switch self {
+    case .projects: "Wybrane"
+    case .lead: "Lidera"
+    case .all: "Wszystkie"
+    }
+  }
   public var hint: String {
     switch self {
     case .projects: "Plus projekty, które agent sam założy."

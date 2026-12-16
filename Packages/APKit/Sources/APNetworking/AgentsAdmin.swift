@@ -1,5 +1,5 @@
 public import APCore
-public import Foundation
+import Foundation
 
 // Agenci i klucze API w administracji (faza I7): `/agents`, `/webhooks`, dziennik zmian agenta.
 // Tylko dla administratora; zapisy mogą wymagać step-up, o który prosi pośrednik sesji.

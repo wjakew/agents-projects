@@ -488,7 +488,7 @@ struct AgentAdminView: View {
         Button {
           connect = AgentAdminConnectTarget(agent: a)
         } label: {
-          Label("Połącz agenta", systemImage: "terminal").frame(maxWidth: .infinity)
+          Label("Połącz", systemImage: "terminal").lineLimit(1).frame(maxWidth: .infinity)
         }
         .buttonStyle(.glass)
         AgentAdminSuspendButton(store: store, compact: true)
@@ -554,7 +554,7 @@ struct AgentAdminSuspendButton: View {
     } label: {
       HStack {
         if working { ProgressView() }
-        SwiftUI.Text(suspended ? (compact ? "Wznów agenta" : "Wznów") : "Wstrzymaj")
+        SwiftUI.Text(suspended ? "Wznów" : "Wstrzymaj").lineLimit(1)
       }
       .frame(maxWidth: compact ? .infinity : nil)
     }

@@ -102,7 +102,7 @@ struct AgentScopeEditor: View {
 
   var body: some View {
     Picker("Tryb zakresu", selection: $value.mode) {
-      ForEach(AgentScopeMode.allCases, id: \.self) { m in SwiftUI.Text(m.label).tag(m) }
+      ForEach(AgentScopeMode.allCases, id: \.self) { m in SwiftUI.Text(m.shortLabel).tag(m) }
     }
     .pickerStyle(.segmented)
     SwiftUI.Text(value.mode.hint).font(.footnote).foregroundStyle(APColor.sub)
@@ -273,7 +273,9 @@ struct AgentAdminTile: View {
     VStack(alignment: .leading, spacing: 2) {
       SwiftUI.Text(label).font(.caption).foregroundStyle(APColor.sub).lineLimit(1)
       SwiftUI.Text(value).font(.title2.weight(.semibold).monospacedDigit()).foregroundStyle(APColor.ink)
-      if let sub { SwiftUI.Text(sub).font(.caption).foregroundStyle(APColor.sub).lineLimit(1) }
+      // Wiersz podpisu zawsze zajmuje miejsce: kafelki w rzędzie mają tę samą wysokość.
+      SwiftUI.Text(sub ?? " ").font(.caption).foregroundStyle(APColor.sub).lineLimit(1)
+        .accessibilityHidden(sub == nil)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(12)
