@@ -27,6 +27,9 @@ struct TasksView: View {
   }
 
   var body: some View {
+    // Filtr raz na przebieg `body` (wcześniej sześć przejść po wszystkich zadaniach: po jednym na status
+    // i dwa na sprawdzenie pustej listy).
+    let groups = Dictionary(grouping: visible, by: \.status)
     List {
       Section {
         chips
@@ -34,8 +37,7 @@ struct TasksView: View {
           .listRowBackground(Color.clear)
       }
       ForEach(TaskStatus.allCases, id: \.self) { status in
-        let items = visible.filter { $0.status == status }
-        if !items.isEmpty {
+        if let items = groups[status], !items.isEmpty {
           Section {
             ForEach(items) { task in
               TaskListRow(task: task, today: data.today)
@@ -48,7 +50,7 @@ struct TasksView: View {
           }
         }
       }
-      if loaded && visible.isEmpty {
+      if loaded && groups.isEmpty {
         ContentUnavailableView {
           Label("Brak zadań", systemImage: "line.3.horizontal.decrease.circle")
         } description: {

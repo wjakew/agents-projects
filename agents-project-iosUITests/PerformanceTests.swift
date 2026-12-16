@@ -19,15 +19,19 @@ final class PerformanceTests: XCTestCase {
   func testPrzewijanieListyZadan() {
     let app = DemoApp.launch(route: "/tasks", scale: "large")
     XCTAssertTrue(DemoApp.wait(for: "Osoba: Moje", in: app))
-    app.buttons["Osoba: Moje"].firstMatch.tap()
-    app.buttons["Wszyscy"].firstMatch.tap()
+    // Chip filtra jest menu: w drzewie dostępności nie zawsze jako przycisk.
+    app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Osoba: Moje")).firstMatch.tap()
+    let everyone = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Wszyscy")).firstMatch
+    XCTAssertTrue(everyone.waitForExistence(timeout: 5))
+    everyone.tap()
     XCTAssertTrue(DemoApp.wait(for: "Osoba, dowolny", in: app))
     let list = app.collectionViews.firstMatch
     XCTAssertTrue(list.waitForExistence(timeout: 10))
 
     let options = XCTMeasureOptions()
     options.invocationOptions = [.manuallyStop]
-    measure(metrics: [XCTOSSignpostMetric.scrollingAndDecelerationMetric], options: options) {
+    // Czas gestu jest prawie stały; CPU aplikacji w trakcie przewijania pokazuje koszt wierszy.
+    measure(metrics: [XCTOSSignpostMetric.scrollingAndDecelerationMetric, XCTCPUMetric(application: app)], options: options) {
       list.swipeUp(velocity: .fast)
       list.swipeUp(velocity: .fast)
       stopMeasuring()

@@ -109,6 +109,18 @@ struct DashboardTests {
     #expect(DateText.dueLabel("2026-12-18", today: today).contains("18"))
     #expect(DateText.adding(days: 7, to: "2026-12-28") == "2027-01-04")
     #expect(DateText.days(from: "2026-03-28", to: "2026-03-30") == 2, "zmiana czasu nie psuje liczenia dni")
+    #expect(DateText.dueLabel("2027-02-28", today: today) == "niedz., 28 lut")
+  }
+
+  @Test func numerDniaZgodnyZKalendarzem() {
+    #expect(DateText.dayNumber("1970-01-01") == 0)
+    #expect(DateText.dayNumber("2024-02-29") == 19_782)
+    #expect(DateText.dayNumber("2026-13-01") == nil)
+    #expect(DateText.dayNumber("2026-1-01") == nil)
+    for text in ["1999-12-31", "2000-02-29", "2026-12-16", "2100-03-01"] {
+      let date = DateText.date(text)!
+      #expect(DateText.dayNumber(text) == Int(date.timeIntervalSince1970 / 86_400), "\(text)")
+    }
   }
 
   @Test func opisZmianJakWWebie() {
