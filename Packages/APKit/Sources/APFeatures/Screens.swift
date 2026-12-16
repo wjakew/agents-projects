@@ -63,6 +63,13 @@ struct MoreView: View {
           ForEach(Route.AdminSection.allCases, id: \.self) { row($0.title, $0.icon, .admin($0)) }
         }
       }
+      Section("Ustawienia") {
+        NavigationLink {
+          NotificationSettingsView()
+        } label: {
+          Label { Text("Powiadomienia") } icon: { Icon(.bell, size: 18).foregroundStyle(APColor.sub) }
+        }
+      }
       Section("Serwer") {
         LabeledContent("Serwer", value: model.profile?.name ?? "")
         LabeledContent("Adres", value: model.connection?.server.host() ?? "")

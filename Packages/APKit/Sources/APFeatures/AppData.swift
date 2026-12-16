@@ -206,6 +206,12 @@ final class AppData {
     setUnread(try await client.markNotificationsRead(all: true))
   }
 
+  /// Akcja z powiadomienia (przeczytane, akceptacja, odpowiedź): liczniki i listy od serwera.
+  func refreshAfterPushAction() async {
+    proposalRevision += 1
+    await engine.refreshCounts()
+  }
+
   /// Propozycja rozpatrzona w aplikacji: licznik od razu, potem dokładna wartość z serwera.
   func proposalDecided() {
     pendingProposals = max(0, pendingProposals - 1)

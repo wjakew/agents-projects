@@ -148,6 +148,28 @@ struct ShellView: View {
       }
     }
     .onOpenURL { url in router.open(url: url, server: data.server, compact: sizeClass == .compact) }
+    .sheet(isPresented: consent) {
+      PushConsentView(
+        push: push, serverName: model.profile?.name ?? "Agents Project",
+        privateContent: (model.profile?.policy.pushContentMode ?? "private") == "private")
+    }
+    .onChange(of: push.pendingRoute, initial: true) { _, route in
+      guard let route else { return }
+      push.pendingRoute = nil
+      if route == .notifications {
+        router.showsNotifications = true
+      } else {
+        router.open(route, compact: sizeClass == .compact)
+      }
+    }
+    .onChange(of: push.actionRevision) { Task { await data.refreshAfterPushAction() } }
+  }
+
+  private var push: PushCenter { .shared }
+
+  /// Ekran zgody po pierwszym logowaniu (raz; potem tylko przełącznik w ustawieniach).
+  private var consent: Binding<Bool> {
+    Binding(get: { push.offersConsent }, set: { if !$0 { push.declineConsent() } })
   }
 
   /// Zadanie jako arkusz tylko w wąskim układzie; w szerokim jako inspektor obok listy.

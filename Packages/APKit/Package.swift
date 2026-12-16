@@ -2,13 +2,15 @@
 import PackageDescription
 
 /// Logika aplikacji Agents Project w modułach. Zależności tylko w dół listy:
-/// APCore ← APDesign, APSecurity ← APNetworking ← APSession ← APSync ← APFeatures.
+/// APCore ← APDesign, APSecurity ← APNetworking ← APSession ← APSync, APPush ← APFeatures.
 let package = Package(
   name: "APKit",
   defaultLocalization: "pl",
   platforms: [.iOS("27.0")],
   products: [
-    .library(name: "APFeatures", targets: ["APFeatures"])
+    .library(name: "APFeatures", targets: ["APFeatures"]),
+    // Rozszerzenie powiadomień linkuje tylko to (bez SwiftUI i ekranów).
+    .library(name: "APPush", targets: ["APPush"]),
   ],
   dependencies: [
     .package(url: "https://github.com/apple/swift-openapi-generator", from: "1.10.0"),
@@ -32,8 +34,10 @@ let package = Package(
     ),
     .target(name: "APSession", dependencies: ["APCore", "APSecurity", "APNetworking"]),
     .target(name: "APSync", dependencies: ["APCore", "APNetworking", "APSession"]),
+    .target(name: "APPush", dependencies: ["APCore", "APSecurity", "APNetworking", "APSession"]),
     .target(
-      name: "APFeatures", dependencies: ["APCore", "APDesign", "APSecurity", "APNetworking", "APSession", "APSync"]),
+      name: "APFeatures",
+      dependencies: ["APCore", "APDesign", "APSecurity", "APNetworking", "APSession", "APSync", "APPush"]),
     .testTarget(name: "APCoreTests", dependencies: ["APCore"]),
     .testTarget(
       name: "APDesignTests",
@@ -54,6 +58,7 @@ let package = Package(
     ),
     .testTarget(name: "APSecurityTests", dependencies: ["APSecurity"]),
     .testTarget(name: "APSyncTests", dependencies: ["APSync", "APNetworking", "APCore"]),
+    .testTarget(name: "APPushTests", dependencies: ["APPush", "APSession", "APNetworking", "APSecurity", "APCore"]),
     .testTarget(name: "APSessionTests", dependencies: ["APSession", "APNetworking", "APSecurity", "APCore"]),
   ]
 )

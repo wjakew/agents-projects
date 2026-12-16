@@ -69,15 +69,16 @@ public struct RootView: View {
     }
   }
 
+  /// Katalog komponentów tylko w Debug; w Release pusty element (pusty `#if` nie kompiluje się w builderze).
   @ToolbarContentBuilder private var catalogLink: some ToolbarContent {
-    #if DEBUG
-      ToolbarItem(placement: .topBarTrailing) {
+    ToolbarItem(placement: .topBarTrailing) {
+      #if DEBUG
         NavigationLink {
           DesignCatalog()
         } label: {
           Label("Katalog", systemImage: "square.grid.2x2")
         }
-      }
-    #endif
+      #endif
+    }
   }
 }

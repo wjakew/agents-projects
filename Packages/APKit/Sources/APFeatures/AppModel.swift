@@ -1,5 +1,6 @@
 import APCore
 import APNetworking
+import APPush
 import APSecurity
 import APSession
 import Foundation
@@ -133,6 +134,7 @@ final class AppModel {
       try? store.save(updated)
       self.profile = updated
       lock.required = updated.policy.requireBiometric
+      if phase == .ready, data != nil { PushCenter.shared.attach(environment, available: updated.pushAvailable) }
     } catch let error where APIProblem.from(error) != nil {
       block(APIProblem.from(error)!)
     } catch {
@@ -150,6 +152,7 @@ final class AppModel {
   private func updateClock(serverTime: Date) {
     let offset = serverTime.timeIntervalSinceNow
     environment?.identity.clockOffset = offset
+    SharedState.clockOffset = offset
     clockSkew = abs(offset) > 60 ? Int(offset.rounded()) : nil
   }
 
@@ -206,10 +209,12 @@ final class AppModel {
     }
     self.data = data
     data.start()
+    PushCenter.shared.attach(environment, available: profile.pushAvailable)
   }
 
   /// Koniec sesji albo zmiana serwera: pamięć podręczna i kolejka zapisów znikają z telefonu.
   private func dropData() {
+    PushCenter.shared.detach()
     guard let data else { return }
     self.data = nil
     Task { await data.reset() }
