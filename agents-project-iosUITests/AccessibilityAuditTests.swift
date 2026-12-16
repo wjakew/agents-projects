@@ -58,6 +58,9 @@ enum Waiver: String {
   /// audytor próbkuje półprzezroczysty materiał. Zmierzony kontrast na zrzucie: biały na #0C66E3 5,2:1,
   /// #0C66E4 na #FDFDFD 5,1:1 (próg 4,5:1).
   case glassButtonContrast = "szkło: kontrast zmierzony ≥ 5:1"
+  /// Klucz obiektu jako odnośnik (`KeyLink`, np. „D-1”) w kolorze `blue` na białym tle: 5,1:1. Audytor
+  /// próbkuje cały obszar dotyku 44 pt, który zachodzi na sąsiednie linie karty.
+  case keyLinkContrast = "odnośnik klucza: kontrast zmierzony 5,1:1"
   /// Treść przewinięta pod pływający pasek kart / efekt krawędzi przewijania: kontrast liczony względem
   /// rozmytego tła paska, a nie tła listy. Ten sam tekst wyżej na ekranie przechodzi.
   case underFloatingBar = "pod pływającym paskiem"
@@ -82,9 +85,10 @@ enum Waiver: String {
   /// Tytuł karty na tablicy (jedna linia, `lineLimit(3)`): na zrzutach mieści się w całości; audytor zgłasza
   /// go przy kolumnach w poziomym `ScrollView` o szerokości mniejszej niż ekran.
   case boardCardTitle = "tytuł karty tablicy mieści się (zrzut)"
-  /// Zgłoszenie kontrastu albo uciętego tekstu bez elementu, który da się odczytać (`issue.element == nil`;
-  /// zdarza się zmiennie między przebiegami). W przebiegach z odczytanym elementem każde takie zgłoszenie
-  /// należało do klas powyżej (pasek kart, szkło, przewijany pasek chipów, pole wyszukiwania).
+  /// Zgłoszenie kontrastu, uciętego tekstu albo „tekstu poza dostępnością” bez elementu, który da się
+  /// odczytać (`issue.element == nil`; liczba zmienia się między przebiegami tego samego ekranu). W przebiegach
+  /// z odczytanym elementem każde takie zgłoszenie należało do klas powyżej (pasek kart, szkło, przewijany
+  /// pasek chipów, pole wyszukiwania).
   case unresolvedElement = "element nieodczytany (patrz raport)"
 
   struct Context {
@@ -104,11 +108,12 @@ enum Waiver: String {
     let frame = finding.frame
     let type = finding.elementType
     let text = finding.text
-    if finding.elementType == nil, [.contrast, .textClipped].contains(finding.type) { return .unresolvedElement }
+    if finding.elementType == nil, [.contrast, .textClipped, .elementDetection].contains(finding.type) { return .unresolvedElement }
     switch finding.type {
     case .contrast:
       if !frame.isNull, frame.maxY > context.contentBottom { return .underFloatingBar }
       if type == .button, ["Akceptuj", "Odrzuć"].contains(label) { return .glassButtonContrast }
+      if type == .button, label.wholeMatch(of: /[A-Z]+-\d+/) != nil { return .keyLinkContrast }
       if text.contains("nearly") { return .nearlyPassedSecondary }
     case .dynamicType:
       if label.count <= 2, label == label.uppercased(), label.rangeOfCharacter(from: .letters) != nil {

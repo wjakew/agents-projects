@@ -5,13 +5,17 @@
   import APSession
   import APSync
   import Foundation
+  #if canImport(UIKit)
+    import UIKit
+  #endif
 
   /// Tryb pokazowy bez serwera (tylko Debug): aplikacja startuje od razu w zalogowanej powłoce z polskimi
   /// danymi w pamięci. Do testów UI, zrzutów ekranu i pomiarów wydajności.
   ///
   /// Uruchomienie: argument `-APDemo`, opcjonalnie `-APDemoScale small|large|<liczba zadań>`
   /// (domyślnie około 40 zadań; `large`: 1000 zadań, tablica WEB z 300 kartami, diagram ze 160 węzłami)
-  /// i `-APDemoRoute <ścieżka webu>` (ekran otwarty od razu, np. `/projects/WEB`, `/tasks?task=WEB-1`, `/account`).
+  /// i `-APDemoRoute <ścieżka webu>` (ekran otwarty od razu, np. `/projects/WEB`, `/tasks?task=WEB-1`, `/account`),
+  /// `-APDemoAppearance dark|light` (wygląd okien niezależnie od ustawienia symulatora).
   ///
   /// Klient API jest prawdziwy (`APIClient` z wygenerowanym kodem i pośrednikami), tylko jego `URLSession`
   /// zamiast sieci używa `DemoURLProtocol`, który odpowiada z `DemoServer`. Dzięki temu działają wszystkie
@@ -45,7 +49,30 @@
       if let path = UserDefaults.standard.string(forKey: "APDemoRoute") {
         PushCenter.shared.pendingRoute = path == "/account" ? .account : Route(path: path)
       }
+      applyAppearance()
       return model
+    }
+
+    /// `XCUIDevice.appearance` nie zawsze przełącza symulator przed startem aplikacji, więc testy podają
+    /// wygląd argumentem, a tryb ustawia go każdemu oknu, które staje się główne.
+    @MainActor private static func applyAppearance() {
+      #if canImport(UIKit)
+        let style: UIUserInterfaceStyle
+        switch UserDefaults.standard.string(forKey: "APDemoAppearance") {
+        case "dark": style = .dark
+        case "light": style = .light
+        default: return
+        }
+        NotificationCenter.default.addObserver(
+          forName: UIWindow.didBecomeKeyNotification, object: nil, queue: .main
+        ) { _ in
+          Task { @MainActor in
+            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+              for window in scene.windows { window.overrideUserInterfaceStyle = style }
+            }
+          }
+        }
+      #endif
     }
 
     /// Klient API rozmawiający z serwerem pokazowym.

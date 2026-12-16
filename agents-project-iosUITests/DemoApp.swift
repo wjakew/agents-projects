@@ -17,7 +17,7 @@ struct DemoScreen: Sendable {
     DemoScreen(name: "01-moj-dzien", route: "/", marker: "Dzień dobry, Anna"),
     DemoScreen(name: "02-zadania", route: "/tasks", marker: "Osoba: Moje"),
     DemoScreen(name: "03-tablica", route: "/projects/WEB", marker: "Tablica"),
-    DemoScreen(name: "04-zadanie", route: "/tasks?task=WEB-1", marker: "Kryteria akceptacji", largeTextMarker: "Etykiety"),
+    DemoScreen(name: "04-zadanie", route: "/tasks?task=WEB-1", marker: "Kryteria akceptacji", largeTextMarker: "nav:WEB-1"),
     DemoScreen(name: "05-propozycje", route: "/proposals", marker: "Podniesienie priorytetu i nowy termin"),
     DemoScreen(name: "06-notatki", route: "/notes", marker: "Plan wdrożenia strony"),
     DemoScreen(name: "07-diagram", route: "/diagrams/D-1", marker: "Architektura systemu"),
@@ -44,6 +44,7 @@ enum DemoApp {
     if let route { app.launchArguments += ["-APDemoRoute", route] }
     if let scale { app.launchArguments += ["-APDemoScale", scale] }
     XCUIDevice.shared.appearance = look == .dark ? .dark : .light
+    app.launchArguments += ["-APDemoAppearance", look == .dark ? "dark" : "light"]
     if look == .largestText {
       app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
     }
@@ -51,9 +52,13 @@ enum DemoApp {
     return app
   }
 
-  /// Czeka, aż na ekranie pojawi się element z tekstem `marker` (etykieta albo wartość).
+  /// Czeka, aż na ekranie pojawi się element z tekstem `marker` (etykieta albo wartość) albo pasek `nav:…`.
   @discardableResult
   static func wait(for marker: String, in app: XCUIApplication, timeout: TimeInterval = 15) -> Bool {
+    // „nav:Tytuł”: pasek nawigacji arkusza, gdy tekst treści jest też w wierszu listy pod spodem.
+    if marker.hasPrefix("nav:") {
+      return app.navigationBars[String(marker.dropFirst(4))].waitForExistence(timeout: timeout)
+    }
     let predicate = NSPredicate(format: "label CONTAINS %@ OR identifier == %@ OR value == %@", marker, marker, marker)
     let element = app.descendants(matching: .any).matching(predicate).firstMatch
     return element.waitForExistence(timeout: timeout)
