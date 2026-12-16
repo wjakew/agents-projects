@@ -93,7 +93,7 @@ struct MobileAdminLinkRow<Accessory: View>: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      Icon(icon, size: 20).foregroundStyle(APColor.blue).frame(width: 28)
+      Icon(icon, size: 20).foregroundStyle(APColor.blue).frame(minWidth: 28)
       VStack(alignment: .leading, spacing: 2) {
         Text(title).font(.body.weight(.medium))
         Text(detail).font(.footnote).foregroundStyle(APColor.sub)

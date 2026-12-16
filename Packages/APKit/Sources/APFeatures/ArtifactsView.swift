@@ -25,8 +25,8 @@ struct ArtifactsListView: View {
         Label(error, systemImage: "wifi.slash").foregroundStyle(APColor.sub)
       } else if loaded && items.isEmpty {
         ContentUnavailableView(
-          query.isEmpty ? "Brak artefaktów" : "Nic nie znaleziono", systemImage: "macwindow",
-          description: Text(query.isEmpty ? "Strony HTML od agentów i ludzi pojawią się tutaj." : "Spróbuj innego słowa."))
+          query.isEmpty ? "Nie ma jeszcze artefaktów" : "Brak wyników", systemImage: "macwindow",
+          description: Text(query.isEmpty ? "Strony HTML od agentów i ludzi pojawią się tutaj." : "Zmień wyszukiwanie."))
       }
       ForEach(items) { item in
         NavigationLink(value: Route.artifact(item.key)) { ArtifactRow(item: item) }
@@ -84,9 +84,9 @@ struct ArtifactRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(item.title).font(.body.weight(.semibold)).foregroundStyle(APColor.ink).lineLimit(2)
+      Text(item.title).font(.body.weight(.semibold)).foregroundStyle(APColor.ink).adaptiveLineLimit(2)
       if !item.description.isEmpty {
-        Text(item.description).font(.subheadline).foregroundStyle(APColor.sub).lineLimit(2)
+        Text(item.description).font(.subheadline).foregroundStyle(APColor.sub).adaptiveLineLimit(2)
       }
       HStack(spacing: 6) {
         Text(item.key).font(.caption.monospaced())
@@ -97,7 +97,7 @@ struct ArtifactRow: View {
       }
       .font(.caption)
       .foregroundStyle(APColor.sub)
-      .lineLimit(1)
+      .adaptiveLineLimit(1)
     }
     .padding(.vertical, 2)
   }
@@ -180,7 +180,7 @@ private struct NewArtifactSheet: View {
     do {
       let artifact = try await client.createArtifact(
         title: String(title.trimmingCharacters(in: .whitespaces).prefix(120)), html: file.html, projectKey: projectKey)
-      data.confirm("Utworzono artefakt \(artifact.key).")
+      data.confirm("Utworzono artefakt \(artifact.key)")
       dismiss()
       await created()
       router.open(.artifact(artifact.key))
@@ -210,7 +210,7 @@ struct ArtifactView: View {
     Group {
       if missing {
         ContentUnavailableView(
-          "Artefaktu nie ma", systemImage: "macwindow",
+          "Nie znaleziono artefaktu", systemImage: "macwindow",
           description: Text("Mógł zostać usunięty albo nie masz do niego dostępu."))
       } else if let page {
         ArtifactWebView(page: page)
@@ -232,7 +232,7 @@ struct ArtifactView: View {
       guard let file = ImportedHTML.read(result, failed: { data.banner = $0 }) else { return }
       Task { await upload(file) }
     }
-    .confirmationDialog("Usunąć artefakt?", isPresented: $deleting, titleVisibility: .visible) {
+    .confirmationDialog("Przenieść artefakt do kosza?", isPresented: $deleting, titleVisibility: .visible) {
       Button("Przenieś do kosza", role: .destructive) { Task { await delete() } }
     }
   }
@@ -313,7 +313,7 @@ struct ArtifactView: View {
       self.artifact = fresh
       version = nil
       await loadPage()
-      data.confirm("Dodano wersję v\(fresh.version).")
+      data.confirm("Dodano wersję v\(fresh.version)")
     } catch {
       data.banner = TaskEditor.message(error)
     }
@@ -322,7 +322,7 @@ struct ArtifactView: View {
   private func delete() async {
     do {
       try await data.client?.deleteArtifact(key)
-      data.confirm("Artefakt \(key) jest w koszu.")
+      data.confirm("Artefakt \(key) jest w koszu")
       if let closeObject { closeObject() } else { dismiss() }
     } catch {
       data.banner = TaskEditor.message(error)

@@ -40,7 +40,7 @@ struct SearchView: View {
               ForEach(recents) { hit in hitRow(hit) }
             } header: {
               HStack {
-                Text("Ostatnio otwierane")
+                Text("Ostatnio otwierane").accessibilityHeading()
                 Spacer()
                 Button("Wyczyść") {
                   recents = []
@@ -95,13 +95,16 @@ struct SearchView: View {
       HStack(spacing: 10) {
         Icon(hit.type.icon, size: 16).foregroundStyle(APColor.sub)
         VStack(alignment: .leading, spacing: 2) {
-          Text(hit.title).foregroundStyle(APColor.ink).lineLimit(1)
+          Text(hit.title).foregroundStyle(APColor.ink).adaptiveLineLimit(1)
           Text([hit.key, hit.subtitle].filter { !$0.isEmpty }.joined(separator: " · "))
             .font(.caption)
             .foregroundStyle(APColor.sub)
-            .lineLimit(1)
+            .adaptiveLineLimit(1)
         }
       }
+      .accessibilityElement(children: .combine)
+      .accessibilityLabel("\(hit.type.singularTitle): \(hit.title)")
+      .accessibilityValue([hit.key, hit.subtitle].filter { !$0.isEmpty }.joined(separator: ", "))
     }
   }
 
@@ -132,6 +135,16 @@ protocol SearchProvider: Sendable {
 }
 
 extension SearchHit.Kind {
+  /// Rodzaj wyniku dla VoiceOver (ikona obok tytułu jest ozdobą).
+  var singularTitle: String {
+    switch self {
+    case .task: "Zadanie"
+    case .note: "Notatka"
+    case .project: "Projekt"
+    case .diagram: "Diagram"
+    }
+  }
+
   var sectionTitle: String {
     switch self {
     case .task: "Zadania"
@@ -204,13 +217,16 @@ struct NotificationsView: View {
               Button("Przeczytane", systemImage: "envelope.open") { read(item) }.tint(APColor.blue)
             }
           }
+          .accessibilityActions {
+            if item.readAt == nil { Button("Oznacz jako przeczytane") { read(item) } }
+          }
         }
         if let error {
           Label(error, systemImage: "wifi.slash").foregroundStyle(APColor.sub)
         } else if !loading && visible.isEmpty {
           ContentUnavailableView(
             unreadOnly ? "Wszystko przeczytane" : "Brak powiadomień", systemImage: "bell",
-            description: Text(unreadOnly ? "Nowe wzmianki i przypisania pojawią się tutaj." : "Jeszcze nic nie przyszło."))
+            description: Text(unreadOnly ? "Nowe wzmianki i przypisania pojawią się tutaj." : "Nic nowego. Tu pojawią się @wzmianki, przypisania, komentarze i propozycje agentów."))
         }
       }
       .listStyle(.plain)
@@ -282,9 +298,9 @@ struct NotificationRow: View {
         }
       }
       VStack(alignment: .leading, spacing: 3) {
-        Text(item.title).foregroundStyle(APColor.ink).font(.subheadline.weight(.semibold)).lineLimit(2)
+        Text(item.title).foregroundStyle(APColor.ink).font(.subheadline.weight(.semibold)).adaptiveLineLimit(2)
         if !item.excerpt.isEmpty {
-          Text(item.excerpt).font(.subheadline).foregroundStyle(APColor.sub).lineLimit(2)
+          Text(item.excerpt).font(.subheadline).foregroundStyle(APColor.sub).adaptiveLineLimit(2)
         }
         Text(item.createdAt.relativeText)
           .font(.caption)
@@ -292,6 +308,8 @@ struct NotificationRow: View {
       }
     }
     .padding(.vertical, 4)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(NotificationAccessibility.label(item))
   }
 }
 

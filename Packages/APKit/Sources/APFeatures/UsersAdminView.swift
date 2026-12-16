@@ -83,7 +83,7 @@ struct UsersAdminView: View {
           Text(user.name).font(.body.weight(.semibold))
           if isMe { Text("(Ty)").foregroundStyle(APColor.sub) }
         }
-        Text(user.email).font(.caption).foregroundStyle(APColor.sub).lineLimit(1)
+        Text(user.email).font(.caption).foregroundStyle(APColor.sub).adaptiveLineLimit(1)
         HStack(spacing: 4) {
           if user.status == .disabled { Lozenge("Zablokowany", tone: .red) }
           twoFactor(user)
@@ -148,7 +148,7 @@ struct UsersAdminView: View {
   private func invitationRow(_ inv: Invitation) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack {
-        Text(inv.email).font(.body.weight(.medium)).lineLimit(1)
+        Text(inv.email).font(.body.weight(.medium)).adaptiveLineLimit(1)
         Spacer()
         Lozenge(inv.status == .pending ? "Zaproszony" : "Wygasło", tone: inv.status == .pending ? .amber : .grey)
       }
@@ -291,7 +291,7 @@ struct InviteUserSheet: View {
               "Na ten adres czeka już zaproszenie z rolą \(pending.role.label). Nowe zaproszenie unieważni poprzedni link."
             )
           } else {
-            Text("Osoba dostanie e-mail z linkiem ważnym 72 h. Po ustawieniu hasła konto będzie aktywne.")
+            Text("Osoba dostanie e-mail z linkiem ważnym 72 h. Po ustawieniu hasła konto będzie od razu aktywne z wybraną rolą.")
           }
         }
         RolePickerSection(role: $role)
@@ -305,7 +305,7 @@ struct InviteUserSheet: View {
           if working {
             ProgressView()
           } else {
-            Button(pending == nil ? "Wyślij" : "Wyślij nowe", action: submit)
+            Button(pending == nil ? "Wyślij zaproszenie" : "Wyślij nowe zaproszenie", action: submit)
               .disabled(norm.isEmpty || existing != nil)
           }
         }

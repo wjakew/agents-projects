@@ -64,7 +64,7 @@ private struct TaskDetailContent: View {
       Group {
         if editor.missing {
           ContentUnavailableView(
-            "Brak zadania", systemImage: "questionmark.square.dashed",
+            "Nie znaleziono zadania", systemImage: "questionmark.square.dashed",
             description: Text("Zadanie \(editor.key) nie istnieje albo nie masz do niego dostępu."))
         } else if let detail = editor.detail {
           form(detail)
@@ -82,12 +82,12 @@ private struct TaskDetailContent: View {
       } message: {
         Text(editor.error ?? "")
       }
-      .confirmationDialog("Przenieść zadanie do Kosza?", isPresented: $confirmDelete, titleVisibility: .visible) {
-        Button("Przenieś do Kosza", role: .destructive) {
+      .confirmationDialog("Przenieść zadanie do kosza?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        Button("Przenieś do kosza", role: .destructive) {
           Task { if await editor.delete() { close() } }
         }
       } message: {
-        Text("Zadanie można przywrócić z Kosza przez 30 dni.")
+        Text("Zadanie można przywrócić z kosza przez 30 dni.")
       }
       .sheet(item: $sheet) { sheetView($0) }
       .quickLookPreview($preview)
@@ -119,7 +119,7 @@ private struct TaskDetailContent: View {
             Button {
               router.open(.task(parent.key), compact: sizeClass == .compact)
             } label: {
-              Text("\(parent.key) · \(parent.title)").font(.caption).lineLimit(1)
+              Text("\(parent.key) · \(parent.title)").font(.caption).adaptiveLineLimit(1)
             }
             .buttonStyle(.plain)
             .foregroundStyle(APColor.blue)
@@ -181,7 +181,7 @@ private struct TaskDetailContent: View {
               Text(DateText.dueLabel(due, today: data.today))
                 .foregroundStyle(due < data.today && task.status != .done ? APColor.red : APColor.ink)
             } else {
-              Text("Brak").foregroundStyle(APColor.sub)
+              Text("Brak terminu").foregroundStyle(APColor.sub)
             }
           }
         }
@@ -347,11 +347,11 @@ private struct TaskDetailContent: View {
           ShareLink(item: url) { Label("Udostępnij link", systemImage: "square.and.arrow.up") }
           Link(destination: url) { Label("Otwórz w przeglądarce", systemImage: "safari") }
         }
-        Button("Historia zmian", systemImage: "clock.arrow.circlepath") { sheet = .history }
+        Button("Historia", systemImage: "clock.arrow.circlepath") { sheet = .history }
           .disabled(editor.offline)
         if data.canWrite {
           Divider()
-          Button("Przenieś do Kosza", systemImage: "trash", role: .destructive) { confirmDelete = true }
+          Button("Przenieś do kosza", systemImage: "trash", role: .destructive) { confirmDelete = true }
             .disabled(editor.offline)
         }
       }
@@ -414,9 +414,9 @@ struct AttachmentRow: View {
     HStack(spacing: 10) {
       Image(systemName: file.isImage ? "photo" : "doc")
         .foregroundStyle(APColor.sub)
-        .frame(width: 24)
+        .frame(minWidth: 24)
       VStack(alignment: .leading, spacing: 2) {
-        Text(file.fileName).lineLimit(1).foregroundStyle(APColor.ink)
+        Text(file.fileName).adaptiveLineLimit(1).foregroundStyle(APColor.ink)
         Text(
           [
             file.size.formatted(.byteCount(style: .file)), file.uploadedBy?.name,

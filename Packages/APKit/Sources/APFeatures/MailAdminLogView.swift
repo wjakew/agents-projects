@@ -145,7 +145,7 @@ struct MailAdminDeliveryRow: View {
       Button(action: toggle) {
         HStack(alignment: .top, spacing: 8) {
           VStack(alignment: .leading, spacing: 3) {
-            Text(delivery.to).font(.subheadline.weight(.medium)).foregroundStyle(APColor.ink).lineLimit(1)
+            Text(delivery.to).font(.subheadline.weight(.medium)).foregroundStyle(APColor.ink).adaptiveLineLimit(1)
             Text(delivery.subject).font(.footnote).foregroundStyle(APColor.ink).lineLimit(open ? nil : 1)
             Text("\(MailAdminDate.when(delivery.createdAt)) · \(delivery.kind.label)")
               .font(.footnote)

@@ -60,7 +60,7 @@ struct PushConsentView: View {
 
   private func point(_ icon: APIcon, _ title: String, _ detail: String) -> some View {
     HStack(alignment: .top, spacing: 14) {
-      Icon(icon, size: 20).foregroundStyle(APColor.blue).frame(width: 28)
+      Icon(icon, size: 20).foregroundStyle(APColor.blue).frame(minWidth: 28)
       VStack(alignment: .leading, spacing: 2) {
         Text(title).font(.headline)
         Text(detail).font(.subheadline).foregroundStyle(APColor.sub)

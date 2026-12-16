@@ -85,7 +85,7 @@ struct AgentAdminWebhooksView: View {
             }
           } label: {
             VStack(alignment: .leading, spacing: 4) {
-              SwiftUI.Text(h.shortURL).font(.subheadline.monospaced()).lineLimit(1)
+              SwiftUI.Text(h.shortURL).font(.subheadline.monospaced()).adaptiveLineLimit(1)
               HStack(spacing: 6) {
                 if !h.active { Lozenge("Wyłączony") }
                 if let last = h.lastDelivery {
@@ -240,7 +240,7 @@ struct AgentAdminWebhookDetail: View {
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 6) {
         Lozenge(d.status.label, tone: d.status.tone)
-        SwiftUI.Text(AgentWebhookEvents.label(d.eventType)).font(.subheadline).lineLimit(1)
+        SwiftUI.Text(AgentWebhookEvents.label(d.eventType)).font(.subheadline).adaptiveLineLimit(1)
         if let key = d.objectKey { SwiftUI.Text(key).font(.caption.monospaced()).foregroundStyle(APColor.sub) }
         Spacer()
         if d.status != .pending {

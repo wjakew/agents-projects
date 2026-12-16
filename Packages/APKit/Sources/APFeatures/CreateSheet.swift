@@ -79,7 +79,7 @@ struct NewTaskSheet: View {
             sheet = .due
           } label: {
             LabeledContent("Termin") {
-              Text(due.map { DateText.dueLabel($0, today: data.today) } ?? "Brak")
+              Text(due.map { DateText.dueLabel($0, today: data.today) } ?? "Brak terminu")
                 .foregroundStyle(due == nil ? APColor.sub : APColor.ink)
             }
           }

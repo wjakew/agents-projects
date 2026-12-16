@@ -173,13 +173,13 @@ struct ActivityRow: View {
   var body: some View {
     HStack(alignment: .top, spacing: 10) {
       if let actor = event.actor {
-        if actor.kind == .agent { Avatar(agentNamed: actor.name, size: 24) } else {
-          Avatar(name: actor.name, colorHex: actor.avatarColor, size: 24)
+        if actor.kind == .agent { Avatar(agentNamed: actor.name, size: 24).accessibilityHidden(true) } else {
+          Avatar(name: actor.name, colorHex: actor.avatarColor, size: 24).accessibilityHidden(true)
         }
       }
       VStack(alignment: .leading, spacing: 3) {
-        HStack(spacing: 6) {
-          Text(event.actor?.name ?? "System").font(.subheadline.weight(.semibold)).lineLimit(1)
+        AdaptiveStack(spacing: 6) {
+          Text(event.actor?.name ?? "System").font(.subheadline.weight(.semibold)).adaptiveLineLimit(1)
           if event.actor?.kind == .agent { Lozenge("Agent", tone: .agent) }
           Spacer(minLength: 4)
           Text(event.at.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(APColor.sub)
@@ -191,7 +191,7 @@ struct ActivityRow: View {
               .foregroundStyle(APColor.blue)
               .buttonStyle(.borderless)
           }
-          Text(event.summary).font(.subheadline).foregroundStyle(APColor.ink).lineLimit(3)
+          Text(event.summary).font(.subheadline).foregroundStyle(APColor.ink).adaptiveLineLimit(3)
         }
         if let project = event.project, event.objectType != .project {
           Text(event.revertOf != nil ? "\(project.name) · cofnięcie zmiany" : project.name)
@@ -220,6 +220,7 @@ struct ActivityRow: View {
       }
     }
     .padding(.vertical, 2)
+    .accessibilityElement(children: .combine)
     .listRowBackground(event.actor?.kind == .agent ? APColor.agentbg.opacity(0.4) : nil)
   }
 }
@@ -267,7 +268,7 @@ struct TrashView: View {
       VStack(alignment: .leading, spacing: 3) {
         HStack(spacing: 6) {
           if let key = item.key { TaskKey(key) }
-          Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+          Text(item.title).font(.subheadline.weight(.semibold)).adaptiveLineLimit(2)
         }
         Text(note(item)).font(.caption).foregroundStyle(APColor.sub)
       }

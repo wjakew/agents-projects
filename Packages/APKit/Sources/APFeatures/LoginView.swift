@@ -125,15 +125,15 @@ struct TotpView: View {
     VStack(alignment: .leading, spacing: 20) {
       SwiftUI.Text(
         useRecovery
-          ? "Wpisz jeden z kodów zapasowych, które zapisałeś przy włączaniu weryfikacji dwuetapowej."
-          : "Wpisz sześciocyfrowy kod z aplikacji uwierzytelniającej dla konta \(ticket.email)."
+          ? "Wpisz jeden z kodów zapasowych. Każdy działa tylko raz."
+          : "Wpisz 6-cyfrowy kod z aplikacji uwierzytelniającej dla konta \(ticket.email)."
       )
       .font(.subheadline)
       .foregroundStyle(APColor.sub)
       if useRecovery {
         VStack(alignment: .leading, spacing: 6) {
           FieldLabel("Kod zapasowy")
-          TextField("xxxx-xxxx", text: $recovery)
+          TextField("abcde-fgh23", text: $recovery)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .submitLabel(.go)
@@ -144,7 +144,7 @@ struct TotpView: View {
         CodeField(code: $code) { Task { await verify() } }
       }
       if let error { ErrorLine(message: error) }
-      PrimaryButton("Potwierdź", working: working) { Task { await verify() } }
+      PrimaryButton("Zweryfikuj", working: working) { Task { await verify() } }
         .disabled(working || (useRecovery ? recovery.isEmpty : code.count != CodeField.length))
       Button(useRecovery ? "Użyj kodu z aplikacji" : "Użyj kodu zapasowego") {
         useRecovery.toggle()
@@ -199,7 +199,7 @@ struct PasswordResetSheet: View {
       VStack(alignment: .leading, spacing: 16) {
         if sent {
           NoticeBox(
-            message: "Jeśli konto \(email) istnieje, wysłaliśmy na ten adres link do ustawienia nowego hasła.",
+            message: "Jeśli konto \(email) istnieje, wysłaliśmy na ten adres link do ustawienia nowego hasła. Link jest ważny 1 godzinę.",
             systemImage: "envelope", tint: APColor.green)
         } else {
           SwiftUI.Text("Podaj e-mail konta. Wyślemy link do ustawienia nowego hasła.")

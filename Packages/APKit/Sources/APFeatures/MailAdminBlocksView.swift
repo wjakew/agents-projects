@@ -129,7 +129,7 @@ struct MailAdminSuppressionRow: View {
       Text(item.email).font(.body).textSelection(.enabled)
       HStack(spacing: 6) {
         Lozenge(item.reason.label, tone: item.reason.tone)
-        if let detail = item.detail { Text(detail).font(.footnote).foregroundStyle(APColor.sub).lineLimit(2) }
+        if let detail = item.detail { Text(detail).font(.footnote).foregroundStyle(APColor.sub).adaptiveLineLimit(2) }
       }
       Text("Od \(MailAdminDate.when(item.createdAt))").font(.footnote).foregroundStyle(APColor.sub)
     }

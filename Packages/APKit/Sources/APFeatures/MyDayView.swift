@@ -128,12 +128,13 @@ struct MyDayView: View {
         Text(bottom).font(.headline).foregroundStyle(tone)
         Circle().fill(badge > 0 ? APColor.blue : .clear).frame(width: 5, height: 5)
       }
-      .frame(width: 52, height: 64)
+      .frame(minWidth: 52, minHeight: 64)
       .background(day == id ? APColor.bluebg : APColor.bg, in: .rect(cornerRadius: 10))
       .overlay(RoundedRectangle(cornerRadius: 10).stroke(day == id ? APColor.blue : APColor.line))
     }
     .buttonStyle(.plain)
     .accessibilityLabel(badge > 0 ? "\(top) \(bottom), \(badge) z terminem" : "\(top) \(bottom)")
+    .accessibilityAddTraits(day == id ? .isSelected : [])
   }
 
   // MARK: Do zrobienia
@@ -164,7 +165,7 @@ struct MyDayView: View {
         groups = [("Najbliższe 7 dni, według terminu", mine, false)]
         empty = "Brak Twoich zadań z terminem w najbliższych 7 dniach."
       case .review:
-        groups = [("Twoje i z projektów, które prowadzisz", all.filter { $0.status == .inReview }, false)]
+        groups = [("Czekają na przegląd: Twoje i z projektów, które prowadzisz", all.filter { $0.status == .inReview }, false)]
         empty = "Nic nie czeka na przegląd."
       }
     }
@@ -184,6 +185,8 @@ struct MyDayView: View {
         Text(group.0.uppercased())
           .font(.caption.weight(.semibold))
           .foregroundStyle(group.2 ? APColor.red : APColor.sub)
+          .accessibilityLabel(group.0)
+          .accessibilityHeading()
         ForEach(group.1) { task in todoRow(task, today: d.today) }
       }
     } header: {
@@ -237,8 +240,8 @@ struct MyDayView: View {
       Section {
         ForEach(proposals) { p in
           VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-              Avatar(agentNamed: p.agent.name, size: 22)
+            AdaptiveStack(spacing: 8) {
+              Avatar(agentNamed: p.agent.name, size: 22).accessibilityHidden(true)
               Text(p.agent.name).font(.subheadline.weight(.semibold))
               Lozenge("Agent", tone: .agent)
               Spacer()
@@ -260,6 +263,7 @@ struct MyDayView: View {
             }
           }
           .padding(.vertical, 4)
+          .accessibilityElement(children: .combine)
         }
         ForEach(d.mentions) { n in
           Button {
@@ -284,7 +288,7 @@ struct MyDayView: View {
       do {
         if accept { try await client.acceptProposal(p.id) } else { try await client.rejectProposal(p.id) }
         dashboard?.proposals.removeAll { $0.id == p.id }
-        data.banner = accept ? "Propozycja zaakceptowana." : "Propozycja odrzucona."
+        data.banner = accept ? "Propozycja zaakceptowana" : "Propozycja odrzucona"
         data.proposalDecided()
       } catch {
         data.banner = TaskEditor.message(error)
@@ -308,7 +312,7 @@ struct MyDayView: View {
       }
       .pickerStyle(.segmented)
       if list.isEmpty {
-        Text(who == .agents ? "Agenci nic nie zmienili od Twojej ostatniej wizyty." : "Nic się nie zmieniło od Twojej ostatniej wizyty.")
+        Text(who == .agents ? "Agenci nic nie zmienili od Twojej ostatniej wizyty." : "Od Twojej ostatniej wizyty nikt nic nie zmienił.")
           .font(.subheadline)
           .foregroundStyle(APColor.sub)
       }
@@ -378,12 +382,12 @@ struct ChangeRow: View {
     let first = change.events[0]
     HStack(alignment: .top, spacing: 10) {
       if let actor = change.actor {
-        if actor.kind == .agent { Avatar(agentNamed: actor.name, size: 24) } else {
-          Avatar(name: actor.name, colorHex: actor.avatarColor, size: 24)
+        if actor.kind == .agent { Avatar(agentNamed: actor.name, size: 24).accessibilityHidden(true) } else {
+          Avatar(name: actor.name, colorHex: actor.avatarColor, size: 24).accessibilityHidden(true)
         }
       }
       VStack(alignment: .leading, spacing: 3) {
-        HStack(spacing: 6) {
+        AdaptiveStack(spacing: 6) {
           Text(change.actor?.name ?? "System").font(.subheadline.weight(.semibold))
           if let project = change.project { Text(project.name).font(.caption).foregroundStyle(APColor.sub) }
           Spacer()
@@ -396,7 +400,7 @@ struct ChangeRow: View {
               .buttonStyle(.plain)
               .foregroundStyle(APColor.blue)
           }
-          Text(first.summary).font(.subheadline).foregroundStyle(APColor.sub).lineLimit(2)
+          Text(first.summary).font(.subheadline).foregroundStyle(APColor.sub).adaptiveLineLimit(2)
         }
         if change.events.count > 1 {
           Text("i \(Text.plural(change.events.count - 1, ("inna zmiana", "inne zmiany", "innych zmian")))")
@@ -406,6 +410,7 @@ struct ChangeRow: View {
       }
     }
     .padding(.vertical, 2)
+    .accessibilityElement(children: .combine)
   }
 }
 
@@ -423,7 +428,7 @@ struct HeatmapView: View {
               RoundedRectangle(cornerRadius: 2)
                 .fill(color(day.count))
                 .frame(width: 11, height: 11)
-                .accessibilityLabel("\(day.date): \(day.count) zmian")
+                .accessibilityLabel("\(day.date): \(Text.plural(day.count, ("zmiana", "zmiany", "zmian")))")
             }
           }
         }
@@ -433,7 +438,7 @@ struct HeatmapView: View {
         .foregroundStyle(APColor.sub)
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel("Mapa aktywności: \(map.total) zmian")
+    .accessibilityLabel("Mapa aktywności: \(Text.plural(map.total, ("zmiana", "zmiany", "zmian"))) w ostatnich tygodniach")
   }
 
   private func color(_ count: Int) -> Color {

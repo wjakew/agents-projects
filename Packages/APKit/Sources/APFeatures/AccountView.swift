@@ -94,7 +94,7 @@ struct AccountView: View {
               VStack(alignment: .leading, spacing: 2) {
                 Text(pref.type.settingName)
                 if pref.locked {
-                  Text("Obowiązkowe w zasadach organizacji").font(.caption).foregroundStyle(APColor.sub)
+                  Text("Wymagane przez administratora").font(.caption).foregroundStyle(APColor.sub)
                 }
               }
             }
@@ -246,7 +246,7 @@ struct DeviceRow: View {
       Image(systemName: device.model?.lowercased().contains("ipad") == true ? "ipad" : "iphone")
         .font(.title2)
         .foregroundStyle(APColor.sub)
-        .frame(width: 28)
+        .frame(minWidth: 28)
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 6) {
           Text(device.name).font(.body.weight(.medium))

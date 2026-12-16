@@ -62,11 +62,11 @@ private struct PasswordStep: View {
 
   private func save() async {
     guard password.count >= 12 else {
-      error = "Hasło musi mieć co najmniej 12 znaków."
+      error = "Hasło musi mieć co najmniej 12 znaków"
       return
     }
     guard password == repeated else {
-      error = "Hasła się różnią."
+      error = "Hasła się różnią"
       return
     }
     guard let environment = model.environment else { return }

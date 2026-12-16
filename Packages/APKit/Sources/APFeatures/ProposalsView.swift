@@ -58,12 +58,13 @@ struct ProposalsView: View {
             open: { open(item) }, accept: { accept(item) }, reject: { rejecting = item })
           .contentShape(.rect)
           .onTapGesture { selected = item }
+          .accessibilityAction(named: "Pokaż szczegóły") { selected = item }
         }
       }
     }
     .listStyle(.insetGrouped)
     .listSectionSpacing(12)
-    .navigationTitle("Propozycje")
+    .navigationTitle("Propozycje agentów")
     .overlay { if !loaded && error == nil { ProgressView() } }
     .refreshable { await load() }
     .onChange(of: router.refreshRequest) { Task { await load() } }
@@ -104,7 +105,7 @@ struct ProposalsView: View {
       defer { deciding.remove(item.id) }
       do {
         replace(try await client.acceptProposal(item.id))
-        data.confirm("Propozycja zaakceptowana.")
+        data.confirm("Propozycja zaakceptowana")
       } catch {
         data.banner = TaskEditor.message(error)
       }
@@ -115,7 +116,7 @@ struct ProposalsView: View {
     guard let client = data.client else { return false }
     do {
       replace(try await client.rejectProposal(item.id, reason: reason))
-      data.confirm("Propozycja odrzucona.")
+      data.confirm("Propozycja odrzucona")
       return true
     } catch {
       data.banner = TaskEditor.message(error)
@@ -145,9 +146,9 @@ struct ProposalCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 8) {
-        Avatar(agentNamed: proposal.agent.name, size: 22)
-        Text(proposal.agent.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+      AdaptiveStack(spacing: 8) {
+        Avatar(agentNamed: proposal.agent.name, size: 22).accessibilityHidden(true)
+        Text(proposal.agent.name).font(.subheadline.weight(.semibold)).adaptiveLineLimit(1)
         Text(proposal.createdAt.relativeText)
           .font(.caption)
           .foregroundStyle(APColor.sub)
@@ -157,7 +158,7 @@ struct ProposalCard: View {
       Text("\(proposal.actionLabel): \(proposal.summary)")
         .font(.subheadline.weight(.semibold))
         .foregroundStyle(APColor.ink)
-      HStack(spacing: 6) {
+      AdaptiveStack(spacing: 6) {
         if let key = proposal.targetKey {
           Button(key, action: open)
             .font(.caption.monospaced())
@@ -194,7 +195,7 @@ struct ProposalCard: View {
       }
     }
     .padding(.vertical, 4)
-    .accessibilityElement(children: .contain)
+    .accessibilityElement(children: .combine)
   }
 
   private var decisionNote: String? {
@@ -341,7 +342,7 @@ struct ProposalDetailView: View {
       defer { busy = false }
       do {
         let updated = try await client.acceptProposal(proposal.id)
-        finish(updated, message: "Propozycja zaakceptowana.")
+        finish(updated, message: "Propozycja zaakceptowana")
       } catch {
         data.banner = TaskEditor.message(error)
       }
@@ -351,7 +352,7 @@ struct ProposalDetailView: View {
   private func reject(_ reason: String) async -> Bool {
     guard let client = data.client else { return false }
     do {
-      finish(try await client.rejectProposal(proposal.id, reason: reason), message: "Propozycja odrzucona.")
+      finish(try await client.rejectProposal(proposal.id, reason: reason), message: "Propozycja odrzucona")
       return true
     } catch {
       data.banner = TaskEditor.message(error)
@@ -385,7 +386,7 @@ struct FieldDiffRow: View {
 
   private func value(_ title: String, _ text: String?, removed: Bool) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
-      Text(title).font(.caption).foregroundStyle(APColor.sub).frame(width: 36, alignment: .leading)
+      Text(title).font(.caption).foregroundStyle(APColor.sub).frame(minWidth: 36, alignment: .leading)
       if let text, !text.isEmpty {
         Text(text.count > 400 ? "\(text.prefix(400))…" : text)
           .font(.subheadline)

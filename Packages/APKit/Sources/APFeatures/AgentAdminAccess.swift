@@ -88,7 +88,7 @@ struct AgentAdminAccessView: View {
             Label {
               VStack(alignment: .leading, spacing: 1) {
                 SwiftUI.Text(c.summary).font(.subheadline)
-                SwiftUI.Text(c.call).font(.caption2.monospaced()).foregroundStyle(APColor.sub).lineLimit(1)
+                SwiftUI.Text(c.call).font(.caption2.monospaced()).foregroundStyle(APColor.sub).adaptiveLineLimit(1)
               }
             } icon: {
               Image(systemName: "checkmark").foregroundStyle(APColor.green)
