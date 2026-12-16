@@ -96,8 +96,16 @@ final class AppLock {
   var preferred = UserDefaults.standard.bool(forKey: "biometricLock") {
     didSet { UserDefaults.standard.set(preferred, forKey: "biometricLock") }
   }
+  /// Czas w tle, po którym aplikacja się blokuje (sekundy; 0 = od razu).
+  var delay = UserDefaults.standard.integer(forKey: "biometricLockDelay") {
+    didSet { UserDefaults.standard.set(delay, forKey: "biometricLockDelay") }
+  }
+  static let delays: [(seconds: Int, label: String)] = [
+    (0, "Od razu"), (60, "Po 1 minucie"), (300, "Po 5 minutach"), (900, "Po 15 minutach"), (3600, "Po godzinie"),
+  ]
   private(set) var locked = false
   private(set) var failure: String?
+  @ObservationIgnored private var backgroundedAt: Date?
   @ObservationIgnored private var evaluating = false
   /// Prośba bez dotknięcia tylko raz na zablokowanie (po anulowaniu użytkownik klika „Odblokuj”).
   @ObservationIgnored private var prompted = false
@@ -118,8 +126,16 @@ final class AppLock {
     await unlock()
   }
 
-  func sceneChanged(to phase: ScenePhase) {
-    if phase == .background { lockIfNeeded() }
+  func sceneChanged(to phase: ScenePhase, now: Date = .now) {
+    switch phase {
+    case .background:
+      if delay <= 0 { lockIfNeeded() } else if backgroundedAt == nil { backgroundedAt = now }
+    case .active:
+      if let since = backgroundedAt, now.timeIntervalSince(since) >= Double(delay) { lockIfNeeded() }
+      backgroundedAt = nil
+    default:
+      break
+    }
   }
 
   /// Po zalogowaniu hasłem nie pytamy od razu o Face ID.

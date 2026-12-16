@@ -73,6 +73,13 @@ public struct MobileDevice: Sendable, Hashable, Codable, Identifiable {
   public var name: String
   public var current: Bool
   public var push: DevicePush
+  public var model: String?
+  public var osVersion: String?
+  public var appVersion: String?
+  /// App Attest przy logowaniu: `production`, `development` (build z Xcode) albo brak.
+  public var attest: String?
+  public var lastSeenAt: Date?
+  public var createdAt: Date?
 
   public init(id: String, name: String, current: Bool = true, push: DevicePush = DevicePush()) {
     self.id = id

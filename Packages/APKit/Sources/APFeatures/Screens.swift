@@ -47,11 +47,13 @@ struct MoreView: View {
     List {
       if let me = data.me ?? model.me {
         Section {
-          HStack(spacing: 12) {
-            Avatar(name: me.name, colorHex: me.avatarColor, size: 44)
-            VStack(alignment: .leading, spacing: 2) {
-              Text(me.name).font(.headline)
-              Text(me.email).font(.subheadline).foregroundStyle(APColor.sub)
+          NavigationLink(value: Route.account) {
+            HStack(spacing: 12) {
+              Avatar(name: me.name, colorHex: me.avatarColor, size: 44)
+              VStack(alignment: .leading, spacing: 2) {
+                Text(me.name).font(.headline)
+                Text("Konto i bezpieczeństwo").font(.subheadline).foregroundStyle(APColor.sub)
+              }
             }
           }
         }
