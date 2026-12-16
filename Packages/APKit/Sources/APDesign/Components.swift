@@ -8,6 +8,7 @@ import SwiftUI
 public struct Lozenge: View {
   let text: String
   let tone: Tone
+  @ScaledMetric(relativeTo: .caption2) private var fontSize: CGFloat = 11
 
   public init(_ text: String, tone: Tone = .grey) {
     self.text = text
@@ -17,10 +18,10 @@ public struct Lozenge: View {
   public var body: some View {
     let colors = APColor.lozenge(tone)
     SwiftUI.Text(text.uppercased())
-      .font(.system(size: 11, weight: .bold))
+      .font(.system(size: fontSize, weight: .bold))
       .lineLimit(1)
       .padding(.horizontal, 6)
-      .frame(minHeight: 18)
+      .frame(minHeight: 18 * fontSize / 11)
       .foregroundStyle(colors.foreground)
       .background(colors.background, in: .rect(cornerRadius: 3))
       .accessibilityLabel(text)
@@ -35,7 +36,7 @@ public struct StatusLozenge: View {
 
   public var body: some View {
     Lozenge(status.label, tone: status.tone)
-      .accessibilityLabel("Status: \(status.label)")
+      .accessibilityLabel(A11yText.status(status))
   }
 }
 
@@ -43,6 +44,7 @@ public struct StatusLozenge: View {
 public struct PriorityIcon: View {
   let priority: TaskPriority
   let size: CGFloat
+  @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
   public init(_ priority: TaskPriority, size: CGFloat = 14) {
     self.priority = priority
@@ -71,9 +73,9 @@ public struct PriorityIcon: View {
       context.scaleBy(x: s, y: s)
       context.stroke(p, with: .color(APColor.priority(priority)), lineWidth: 2)
     }
-    .frame(width: size, height: size)
+    .frame(width: size * scale, height: size * scale)
     .accessibilityElement()
-    .accessibilityLabel("Priorytet: \(priority.label)")
+    .accessibilityLabel(A11yText.priority(priority))
   }
 }
 
@@ -82,6 +84,8 @@ public struct Avatar: View {
   let name: String
   let color: Color
   let size: CGFloat
+  /// Rośnie z tekstem, najwyżej dwukrotnie, żeby przy największych rozmiarach nie zabierał wiersza.
+  @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
   public init(name: String, colorHex: String, size: CGFloat = 28) {
     self.name = name
@@ -96,6 +100,7 @@ public struct Avatar: View {
   }
 
   public var body: some View {
+    let size = size * min(scale, 2)
     Circle()
       .fill(color)
       .frame(width: size, height: size)
@@ -113,6 +118,7 @@ public struct Avatar: View {
 public struct LabelChip: View {
   let name: String
   let color: LabelColor
+  @ScaledMetric(relativeTo: .caption) private var fontSize: CGFloat = 12
 
   public init(_ name: String, color: LabelColor) {
     self.name = name
@@ -122,10 +128,10 @@ public struct LabelChip: View {
   public var body: some View {
     let colors = APColor.label(color)
     SwiftUI.Text(name)
-      .font(.system(size: 12, weight: .medium))
+      .font(.system(size: fontSize, weight: .medium))
       .lineLimit(1)
       .padding(.horizontal, 6)
-      .frame(minHeight: 20)
+      .frame(minHeight: 20 * fontSize / 12)
       .foregroundStyle(colors.foreground)
       .background(colors.background, in: .rect(cornerRadius: 3))
       .accessibilityLabel("Etykieta: \(name)")
@@ -135,12 +141,14 @@ public struct LabelChip: View {
 /// Klucz zadania (np. WEB-12) czcionką o stałej szerokości, w kolorze pomocniczym.
 public struct TaskKey: View {
   let key: String
+  @ScaledMetric(relativeTo: .caption) private var fontSize: CGFloat = 12
 
   public init(_ key: String) { self.key = key }
 
   public var body: some View {
     SwiftUI.Text(key)
-      .font(.system(size: 12, weight: .medium).monospaced())
+      .font(.system(size: fontSize, weight: .medium).monospaced())
       .foregroundStyle(APColor.sub)
+      .accessibilityLabel(A11yText.key(key))
   }
 }

@@ -27,6 +27,8 @@ struct IconShape: Sendable {
 public struct Icon: View {
   let icon: APIcon
   let size: CGFloat
+  /// Ikona rośnie razem z tekstem obok (Dynamic Type); w obrazach-szablonach zostaje rozmiar bazowy.
+  @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
   public init(_ icon: APIcon, size: CGFloat = 16) {
     self.icon = icon
@@ -48,7 +50,7 @@ public struct Icon: View {
         }
       }
     }
-    .frame(width: size, height: size)
+    .frame(width: size * scale, height: size * scale)
     .accessibilityHidden(true)
   }
 }
