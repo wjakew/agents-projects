@@ -41,7 +41,7 @@ final class TaskEditor {
       missing = false
       await data.store(fresh.task)
       comments = (try? await client.comments(task: key)) ?? comments
-    } catch let problem as APIProblem where problem.kind == .notFound || problem.kind == .forbidden {
+    } catch where APIProblem.from(error)?.isGone == true {
       missing = true
       detail = nil
       await data.forget(key)

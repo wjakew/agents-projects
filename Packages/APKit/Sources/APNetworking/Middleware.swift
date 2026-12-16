@@ -123,4 +123,7 @@ extension APIProblem {
     if let client = error as? ClientError { return from(client.underlyingError) }
     return nil
   }
+
+  /// Obiekt nie istnieje (usunięty, w koszu) albo nie mamy już do niego dostępu.
+  public var isGone: Bool { kind == .notFound || kind == .forbidden }
 }

@@ -147,7 +147,7 @@ private struct ProjectNotes: View {
             if !note.excerpt.isEmpty {
               Text(note.excerpt).font(.caption).foregroundStyle(APColor.sub).lineLimit(2)
             }
-            Text(note.updatedAt.formatted(.relative(presentation: .named))).font(.caption2).foregroundStyle(APColor.sub)
+            Text(note.updatedAt.relativeText).font(.caption2).foregroundStyle(APColor.sub)
           }
         }
       }

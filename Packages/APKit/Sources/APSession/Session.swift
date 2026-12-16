@@ -121,7 +121,8 @@ public actor Session: RequestAuthorizer {
       try store.save(new)  // przed użyciem: po zerwaniu połączenia nowa para musi przetrwać
       if tokens != nil { tokens = new }
       return new
-    } catch let problem as APIProblem where problem.kind == .sessionExpired || problem.kind == .dpopInvalid {
+    } catch let error where [.sessionExpired, .dpopInvalid].contains(APIProblem.from(error)?.kind) {
+      let problem = APIProblem.from(error)!
       // Ponowienie tym samym refresh tokenem w ciągu 30 s: nowa para mogła się już zapisać.
       if let saved = store.loadTokens(), saved.refreshToken != old.refreshToken {
         tokens = saved

@@ -164,7 +164,7 @@ extension APIClient {
   public func task(_ key: String) async throws -> TaskItem? {
     do {
       return try Convert.value(try await client.getTask(path: .init(key: key)).ok.body.json)
-    } catch let problem as APIProblem where problem.kind == .notFound || problem.kind == .forbidden {
+    } catch where APIProblem.from(error)?.isGone == true {
       return nil
     }
   }
@@ -176,7 +176,7 @@ extension APIClient {
   public func project(_ key: String) async throws -> ProjectItem? {
     do {
       return try Convert.value(try await client.getProject(path: .init(key: key)).ok.body.json)
-    } catch let problem as APIProblem where problem.kind == .notFound || problem.kind == .forbidden {
+    } catch where APIProblem.from(error)?.isGone == true {
       return nil
     }
   }

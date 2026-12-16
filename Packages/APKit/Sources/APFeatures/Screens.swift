@@ -24,34 +24,14 @@ struct RouteView: View {
     case .diagram(let key): WebOnlyView(route: route, title: key, icon: .diagram)
     case .artifacts: WebOnlyView(route: route, title: "Artefakty", icon: .artifact)
     case .artifact(let key): WebOnlyView(route: route, title: key, icon: .artifact)
-    case .activity: WebOnlyView(route: route, title: "Aktywność", icon: .pulse)
-    case .trash: WebOnlyView(route: route, title: "Kosz", icon: .trash)
+    case .activity: ActivityView()
+    case .trash: TrashView()
     case .admin(let section): WebOnlyView(route: route, title: section.title, icon: section.icon)
     }
   }
 }
 
-// MARK: Propozycje, Więcej, ekrany z webu
-
-struct ProposalsView: View {
-  @Environment(AppData.self) private var data
-
-  var body: some View {
-    List {
-      Section {
-        LabeledContent("Oczekujące propozycje", value: "\(data.pendingProposals)")
-      } footer: {
-        Text("Propozycje agentów rozpatrzysz na razie w przeglądarce.")
-      }
-      if let url = data.webURL(for: .proposals) {
-        Link("Otwórz propozycje w przeglądarce", destination: url)
-      }
-    }
-    .listStyle(.insetGrouped)
-    .navigationTitle("Propozycje")
-    .refreshable { await data.engine.refreshCounts() }
-  }
-}
+// MARK: Więcej, ekrany z webu
 
 struct MoreView: View {
   @Environment(AppData.self) private var data

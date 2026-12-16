@@ -339,32 +339,6 @@ public enum DateText {
 
 // MARK: Pulpit
 
-/// Propozycja agenta (`ChangeRequest`), w zakresie potrzebnym na pulpicie.
-public struct ChangeRequest: Sendable, Hashable, Codable, Identifiable {
-  public let id: String
-  public let agent: Principal
-  public let action: String
-  public let objectType: String
-  public let objectKey: String?
-  public let project: ProjectRef?
-  public let summary: String
-  public let createdAt: Date
-
-  public init(
-    id: String, agent: Principal, action: String = "update", objectType: String = "task", objectKey: String? = nil,
-    project: ProjectRef? = nil, summary: String, createdAt: Date = Date()
-  ) {
-    self.id = id
-    self.agent = agent
-    self.action = action
-    self.objectType = objectType
-    self.objectKey = objectKey
-    self.project = project
-    self.summary = summary
-    self.createdAt = createdAt
-  }
-}
-
 /// Pulpit „Mój dzień” (`GET /dashboard`).
 public struct Dashboard: Sendable, Hashable, Codable {
   public var today: String

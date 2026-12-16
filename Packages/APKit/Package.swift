@@ -44,6 +44,14 @@ let package = Package(
       exclude: ["__Snapshots__"]
     ),
     .testTarget(name: "APNetworkingTests", dependencies: ["APNetworking"]),
+    .testTarget(
+      name: "APFeaturesTests",
+      dependencies: [
+        "APFeatures", "APCore", "APDesign",
+        .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
+      ],
+      exclude: ["__Snapshots__"]
+    ),
     .testTarget(name: "APSecurityTests", dependencies: ["APSecurity"]),
     .testTarget(name: "APSyncTests", dependencies: ["APSync", "APNetworking", "APCore"]),
     .testTarget(name: "APSessionTests", dependencies: ["APSession", "APNetworking", "APSecurity", "APCore"]),

@@ -241,7 +241,7 @@ struct MyDayView: View {
               Text(p.agent.name).font(.subheadline.weight(.semibold))
               Lozenge("Agent", tone: .agent)
               Spacer()
-              Text(p.createdAt.formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(APColor.sub)
+              Text(p.createdAt.relativeText).font(.caption).foregroundStyle(APColor.sub)
             }
             Text(p.summary).font(.subheadline)
             if let key = p.objectKey {
@@ -284,7 +284,7 @@ struct MyDayView: View {
         if accept { try await client.acceptProposal(p.id) } else { try await client.rejectProposal(p.id) }
         dashboard?.proposals.removeAll { $0.id == p.id }
         data.banner = accept ? "Propozycja zaakceptowana." : "Propozycja odrzucona."
-        await data.engine.refreshCounts()
+        data.proposalDecided()
       } catch {
         data.banner = TaskEditor.message(error)
       }
@@ -386,7 +386,7 @@ struct ChangeRow: View {
           Text(change.actor?.name ?? "System").font(.subheadline.weight(.semibold))
           if let project = change.project { Text(project.name).font(.caption).foregroundStyle(APColor.sub) }
           Spacer()
-          Text(change.at.formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(APColor.sub)
+          Text(change.at.relativeText).font(.caption).foregroundStyle(APColor.sub)
         }
         HStack(spacing: 6) {
           if let key = first.objectKey, !first.isDeletion, let route = Route(objectType: first.objectType.rawValue, key: key) {

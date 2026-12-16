@@ -240,7 +240,7 @@ private struct TaskDetailContent: View {
 
       if let by = detail.updatedBy {
         Section {
-          Text("Ostatnia zmiana: \(by.name), \(task.updatedAt.formatted(.relative(presentation: .named)))")
+          Text("Ostatnia zmiana: \(by.name), \(task.updatedAt.relativeText)")
             .font(.caption)
             .foregroundStyle(APColor.sub)
         }
@@ -419,7 +419,7 @@ struct AttachmentRow: View {
         Text(
           [
             file.size.formatted(.byteCount(style: .file)), file.uploadedBy?.name,
-            file.createdAt.formatted(.relative(presentation: .named)),
+            file.createdAt.relativeText,
           ].compactMap { $0 }.joined(separator: " · ")
         )
         .font(.caption)

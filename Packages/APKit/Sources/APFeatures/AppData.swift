@@ -5,6 +5,7 @@ import APSync
 import Foundation
 import Observation
 import OSLog
+import UserNotifications
 
 private let log = Logger(subsystem: "pl.pakumi.agents-project", category: "data")
 
@@ -16,6 +17,8 @@ final class AppData {
   private(set) var bootstrap: Bootstrap?
   private(set) var unreadNotifications = 0
   private(set) var pendingProposals = 0
+  /// Rośnie przy każdej zmianie propozycji (licznik z serwera albo decyzja w aplikacji): listy się odświeżają.
+  private(set) var proposalRevision = 0
   private(set) var syncState: SyncState = .connecting
   /// Licznik zmian w pamięci podręcznej według rodzaju obiektu.
   private(set) var revision: [ObjectKind: Int] = [:]
@@ -118,7 +121,8 @@ final class AppData {
       bootstrap = b
       onBootstrap(b)
     case .counts(let unread, let proposals):
-      unreadNotifications = unread
+      setUnread(unread)
+      if proposals != pendingProposals { proposalRevision += 1 }
       pendingProposals = proposals
     case .changed(let kinds):
       for kind in kinds { revision[kind, default: 0] += 1 }
@@ -176,8 +180,27 @@ final class AppData {
 
   func markRead(_ notification: NotificationItem) {
     guard notification.readAt == nil else { return }
-    unreadNotifications = max(0, unreadNotifications - 1)
+    setUnread(max(0, unreadNotifications - 1))
     Task { try? await engine.enqueue(.markNotificationsRead(ids: [notification.id])) }
+  }
+
+  /// Wszystkie powiadomienia przeczytane (wymaga sieci: serwer zwraca nowy licznik).
+  func markAllRead() async throws {
+    guard let client else { return }
+    setUnread(try await client.markNotificationsRead(all: true))
+  }
+
+  /// Propozycja rozpatrzona w aplikacji: licznik od razu, potem dokładna wartość z serwera.
+  func proposalDecided() {
+    pendingProposals = max(0, pendingProposals - 1)
+    proposalRevision += 1
+    Task { await engine.refreshCounts() }
+  }
+
+  /// Licznik na dzwonku i na ikonie aplikacji (ikona tylko po zgodzie na powiadomienia).
+  private func setUnread(_ count: Int) {
+    unreadNotifications = count
+    UNUserNotificationCenter.current().setBadgeCount(count) { _ in }
   }
 
   /// Adres obiektu w webie (otwieranie w przeglądarce, udostępnianie).

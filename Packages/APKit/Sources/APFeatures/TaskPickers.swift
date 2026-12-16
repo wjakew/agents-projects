@@ -429,7 +429,7 @@ struct CommentRow: View {
         HStack(spacing: 6) {
           Text(comment.author?.name ?? "Usunięty użytkownik").font(.subheadline.weight(.semibold))
           if comment.author?.kind == .agent { Lozenge("Agent", tone: .agent) }
-          Text(comment.createdAt.formatted(.relative(presentation: .named)))
+          Text(comment.createdAt.relativeText)
             .font(.caption)
             .foregroundStyle(APColor.sub)
           if comment.editedAt != nil { Text("(edytowany)").font(.caption).foregroundStyle(APColor.sub) }

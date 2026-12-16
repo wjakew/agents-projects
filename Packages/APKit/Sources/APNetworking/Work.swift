@@ -390,16 +390,6 @@ extension APIClient {
 }
 
 extension APIClient {
-  /// Akceptacja propozycji agenta (zmiana zostaje wykonana).
-  public func acceptProposal(_ id: String) async throws {
-    _ = try await send(.post, "/proposals/\(Self.enc(id))/accept")
-  }
-
-  /// Odrzucenie propozycji z opcjonalnym powodem dla agenta.
-  public func rejectProposal(_ id: String, reason: String? = nil) async throws {
-    struct Body: Encodable { let reason: String? }
-    _ = try await send(.post, "/proposals/\(Self.enc(id))/reject", body: try Self.encode(Body(reason: reason)))
-  }
 }
 
 extension Error {

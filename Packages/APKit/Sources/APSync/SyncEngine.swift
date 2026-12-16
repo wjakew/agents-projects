@@ -149,7 +149,8 @@ public actor SyncEngine {
       } catch is CancellationError {
         streamLive = false
         return
-      } catch let problem as APIProblem where Self.stopsSync(problem) {
+      } catch let error where APIProblem.from(error).map(Self.stopsSync) == true {
+        let problem = APIProblem.from(error)!
         // Sesja albo klucz aplikacji przestały działać: decyduje o tym aplikacja (ekran logowania, blokada).
         log.info("Synchronizacja zatrzymana: \(problem.type, privacy: .public)")
         loop = nil
@@ -287,7 +288,8 @@ public actor SyncEngine {
         try await source.perform(item.operation, idempotencyKey: item.idempotencyKey)
         try? await cache.completed(item.id)
         if let key = item.operation.taskKey { try? await refresh(.task, key: key) }
-      } catch let problem as APIProblem where Self.rejects(problem) {
+      } catch let error where APIProblem.from(error).map(Self.rejects) == true {
+        let problem = APIProblem.from(error)!
         try? await cache.completed(item.id)
         await emit(.rejected(problem.message))
         if let key = item.operation.taskKey { try? await refresh(.task, key: key) }

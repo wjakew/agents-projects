@@ -170,31 +170,47 @@ enum RecentSearches {
   }
 }
 
-/// Powiadomienia: lista z serwera, dotknięcie otwiera obiekt i oznacza powiadomienie jako przeczytane.
+/// Powiadomienia (arkusz z dzwonka): nieprzeczytane albo wszystkie, oznaczanie pojedyncze (gest)
+/// i wszystkich naraz, dotknięcie otwiera obiekt i oznacza powiadomienie jako przeczytane.
 struct NotificationsView: View {
   @Environment(AppData.self) private var data
   @Environment(Router.self) private var router
   @Environment(\.dismiss) private var dismiss
   @Environment(\.horizontalSizeClass) private var sizeClass
+  @AppStorage("notifications.unreadOnly") private var unreadOnly = false
   @State private var items: [NotificationItem] = []
   @State private var loading = true
   @State private var error: String?
+  @State private var markingAll = false
 
   var body: some View {
     NavigationStack {
       List {
-        ForEach(items) { item in
+        Picker("Pokaż", selection: $unreadOnly) {
+          Text("Nieprzeczytane").tag(true)
+          Text("Wszystkie").tag(false)
+        }
+        .pickerStyle(.segmented)
+        .listRowSeparator(.hidden)
+        ForEach(visible) { item in
           Button {
-            data.markRead(item)
+            read(item)
             if let route = item.route { router.open(route, compact: sizeClass == .compact) } else { dismiss() }
           } label: {
             NotificationRow(item: item)
           }
+          .swipeActions(edge: .leading) {
+            if item.readAt == nil {
+              Button("Przeczytane", systemImage: "envelope.open") { read(item) }.tint(APColor.blue)
+            }
+          }
         }
         if let error {
           Label(error, systemImage: "wifi.slash").foregroundStyle(APColor.sub)
-        } else if !loading && items.isEmpty {
-          ContentUnavailableView("Brak powiadomień", systemImage: "bell", description: Text("Wszystko przeczytane."))
+        } else if !loading && visible.isEmpty {
+          ContentUnavailableView(
+            unreadOnly ? "Wszystko przeczytane" : "Brak powiadomień", systemImage: "bell",
+            description: Text(unreadOnly ? "Nowe wzmianki i przypisania pojawią się tutaj." : "Jeszcze nic nie przyszło."))
         }
       }
       .listStyle(.plain)
@@ -202,10 +218,38 @@ struct NotificationsView: View {
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Zamknij") { dismiss() } }
+        ToolbarItem(placement: .primaryAction) {
+          Button("Przeczytane wszystkie", systemImage: "checkmark.circle") { markAll() }
+            .labelStyle(.iconOnly)
+            .disabled(data.unreadNotifications == 0 || markingAll)
+            .accessibilityLabel("Oznacz wszystkie jako przeczytane")
+        }
       }
       .overlay { if loading && items.isEmpty { ProgressView() } }
       .refreshable { await load() }
-      .task { await load() }
+      .task(id: unreadOnly) { await load() }
+    }
+  }
+
+  /// Przeczytane zostają na liście do następnego wczytania, żeby wiersz nie znikał spod palca.
+  private var visible: [NotificationItem] { items }
+
+  private func read(_ item: NotificationItem) {
+    guard item.readAt == nil else { return }
+    data.markRead(item)
+    if let index = items.firstIndex(of: item) { items[index].readAt = Date() }
+  }
+
+  private func markAll() {
+    markingAll = true
+    Task {
+      defer { markingAll = false }
+      do {
+        try await data.markAllRead()
+        for index in items.indices where items[index].readAt == nil { items[index].readAt = Date() }
+      } catch {
+        data.banner = TaskEditor.message(error)
+      }
     }
   }
 
@@ -214,8 +258,9 @@ struct NotificationsView: View {
     loading = true
     defer { loading = false }
     do {
-      items = try await api.notifications(unreadOnly: false, limit: 50).items
+      items = try await api.notifications(unreadOnly: unreadOnly, limit: 50).items
       error = nil
+    } catch where error.isCancellation {
     } catch {
       self.error = "Powiadomienia wymagają połączenia z serwerem."
     }
@@ -232,14 +277,16 @@ struct NotificationRow: View {
         .frame(width: 8, height: 8)
         .padding(.top, 8)
       if let actor = item.actor {
-        Avatar(name: actor.name, colorHex: actor.avatarColor, size: 28)
+        if actor.kind == .agent { Avatar(agentNamed: actor.name, size: 28) } else {
+          Avatar(name: actor.name, colorHex: actor.avatarColor, size: 28)
+        }
       }
       VStack(alignment: .leading, spacing: 3) {
         Text(item.title).foregroundStyle(APColor.ink).font(.subheadline.weight(.semibold)).lineLimit(2)
         if !item.excerpt.isEmpty {
           Text(item.excerpt).font(.subheadline).foregroundStyle(APColor.sub).lineLimit(2)
         }
-        Text(item.createdAt.formatted(.relative(presentation: .named)))
+        Text(item.createdAt.relativeText)
           .font(.caption)
           .foregroundStyle(APColor.sub)
       }
