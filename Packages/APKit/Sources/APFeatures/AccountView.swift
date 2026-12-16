@@ -327,6 +327,7 @@ struct ChangePasswordSheet: View {
               .foregroundStyle(next.isEmpty ? APColor.sub : Self.levels[level].1)
               .frame(minWidth: 90, alignment: .trailing)
           }
+          .listRowSeparator(.hidden)
           ForEach(rules, id: \.0) { rule in
             Label(rule.0, systemImage: rule.1 ? "checkmark.circle.fill" : "circle")
               .foregroundStyle(rule.1 ? APColor.green : APColor.sub)

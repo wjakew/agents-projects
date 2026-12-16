@@ -87,8 +87,9 @@ struct UsersAdminView: View {
         HStack(spacing: 4) {
           if user.status == .disabled { Lozenge("Zablokowany", tone: .red) }
           twoFactor(user)
-          Text("· \(lastLogin(user))").font(.caption2).foregroundStyle(APColor.sub)
         }
+        .fixedSize()
+        Text(lastLogin(user)).font(.caption2).foregroundStyle(APColor.sub)
       }
       Spacer(minLength: 8)
       Menu {
@@ -141,7 +142,7 @@ struct UsersAdminView: View {
   }
 
   private func lastLogin(_ user: AdminUser) -> String {
-    user.lastLoginAt.map { "logowanie \(AdminDate.relative($0))" } ?? "bez logowania"
+    user.lastLoginAt.map { "Ostatnie logowanie \(AdminDate.relative($0))" } ?? "Jeszcze się nie logował(a)"
   }
 
   private func invitationRow(_ inv: Invitation) -> some View {
