@@ -31,7 +31,11 @@ final class AppModel {
     case instanceChanged
   }
 
-  private(set) var phase: Phase = .connect
+  private(set) var phase: Phase = .connect {
+    didSet { if phase != oldValue { syncData() } }
+  }
+  /// Dane i synchronizacja zalogowanej osoby (tylko w fazie `.ready`).
+  private(set) var data: AppData?
   private(set) var issue: Issue?
   private(set) var environment: ServerEnvironment?
   private(set) var profile: ServerProfile?
@@ -84,6 +88,7 @@ final class AppModel {
 
   /// Zapomina serwer bez rozmowy z nim (inna instancja pod tym adresem: tokeny nie mogą tam trafić).
   func forget() {
+    dropData()
     store.clear()
     environment = nil
     stepUp.environment = nil
@@ -189,9 +194,36 @@ final class AppModel {
     await environment.session.end()
   }
 
+  /// Synchronizacja działa tylko po zalogowaniu; powstaje przy wejściu w fazę `.ready`.
+  private func syncData() {
+    guard phase == .ready, data == nil, checksServer, let environment, let profile else { return }
+    let data = AppData.make(environment: environment, instanceId: profile.instanceId)
+    data.onBootstrap = { [weak self] b in
+      guard let self else { return }
+      me = b.me
+      lock.required = b.policy.requireBiometric
+      if let step = b.me.setup { phase = .setup(step) }
+    }
+    self.data = data
+    data.start()
+  }
+
+  /// Koniec sesji albo zmiana serwera: pamięć podręczna i kolejka zapisów znikają z telefonu.
+  private func dropData() {
+    guard let data else { return }
+    self.data = nil
+    Task { await data.reset() }
+  }
+
+  /// Pierwszy plan: strumień zmian połączony; tło: rozłączony (zdarzenia dociągnie powrót).
+  func scene(active: Bool) {
+    if active { data?.start() } else { data?.stop() }
+  }
+
   private func handle(_ event: SessionEvent) {
     switch event {
     case .ended(let message):
+      dropData()
       me = nil
       notice = message
       if phase != .connect { phase = .login }
@@ -223,6 +255,11 @@ final class AppModel {
   extension AppModel {
     func demoPhase(_ phase: Phase) { self.phase = phase }
     func demoIssue(_ issue: Issue) { self.issue = issue }
+    func demoData(_ data: AppData) {
+      self.data = data
+      phase = .ready
+      data.start()
+    }
   }
 #endif
 

@@ -37,6 +37,7 @@ public struct RootView: View {
       .task { await model.checkServer() }
       .onChange(of: scenePhase) { _, phase in
         model.lock.sceneChanged(to: phase)
+        if phase != .inactive { model.scene(active: phase == .active) }
       }
   }
 
@@ -59,8 +60,10 @@ public struct RootView: View {
       case .setup(let step):
         NavigationStack { AccountSetupView(model: model, step: step) }
       case .ready:
-        NavigationStack {
-          SignedInView(model: model).toolbar { catalogLink }
+        if let data = model.data {
+          ShellView(model: model, data: data)
+        } else {
+          ProgressView()
         }
       }
     }
@@ -76,42 +79,5 @@ public struct RootView: View {
         }
       }
     #endif
-  }
-}
-
-/// Ekran po zalogowaniu do czasu szkieletu aplikacji z I2: kto jest zalogowany, na jakim serwerze,
-/// do kiedy trwa sesja, wylogowanie.
-struct SignedInView: View {
-  let model: AppModel
-  @State private var session: SessionTokens?
-  @State private var confirming = false
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 20) {
-      HStack(spacing: 12) {
-        Avatar(name: model.me?.name ?? "?", colorHex: model.me?.avatarColor ?? "#6b778c", size: 48)
-        VStack(alignment: .leading, spacing: 2) {
-          SwiftUI.Text(model.me?.name ?? "Zalogowano").font(.title3.bold())
-          SwiftUI.Text(model.me?.email ?? "").font(.subheadline).foregroundStyle(APColor.sub)
-        }
-      }
-      ServerCard(model: model)
-      if let session {
-        NoticeBox(
-          message:
-            "Urządzenie „\(session.deviceName)” jest zalogowane do \(session.refreshExpiresAt.formatted(date: .abbreviated, time: .shortened)). Każde otwarcie aplikacji przedłuża sesję.",
-          systemImage: "iphone")
-      }
-      Button("Wyloguj", role: .destructive) { confirming = true }
-        .buttonStyle(.glass)
-        .frame(maxWidth: .infinity)
-    }
-    .formScreen()
-    .navigationTitle("Agents Project")
-    .navigationBarTitleDisplayMode(.inline)
-    .task(id: model.me) { session = await model.environment?.session.current }
-    .confirmationDialog("Wylogować to urządzenie?", isPresented: $confirming, titleVisibility: .visible) {
-      Button("Wyloguj", role: .destructive) { Task { await model.signOut() } }
-    }
   }
 }

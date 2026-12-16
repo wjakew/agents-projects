@@ -1,0 +1,251 @@
+import APCore
+import APDesign
+import APNetworking
+import SwiftUI
+
+/// Wyszukiwanie jak paleta ⌘K w webie: zakresy, wyniki według typu z `/search`, ostatnio otwierane
+/// zapamiętane na telefonie.
+struct SearchView: View {
+  @Environment(AppData.self) private var data
+  @Environment(Router.self) private var router
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.horizontalSizeClass) private var sizeClass
+  @State private var query = ""
+  @State private var scope: Scope = .all
+  @State private var results: [SearchHit] = []
+  @State private var searching = false
+  @State private var error: String?
+  @State private var recents = RecentSearches.load()
+  @FocusState private var fieldFocused: Bool
+
+  enum Scope: String, CaseIterable, Hashable {
+    case all, task, note, project, diagram
+    var title: String {
+      switch self {
+      case .all: "Wszystko"
+      case .task: "Zadania"
+      case .note: "Notatki"
+      case .project: "Projekty"
+      case .diagram: "Diagramy"
+      }
+    }
+  }
+
+  var body: some View {
+    NavigationStack {
+      List {
+        if query.trimmingCharacters(in: .whitespaces).isEmpty {
+          if !recents.isEmpty {
+            Section {
+              ForEach(recents) { hit in hitRow(hit) }
+            } header: {
+              HStack {
+                Text("Ostatnio otwierane")
+                Spacer()
+                Button("Wyczyść") {
+                  recents = []
+                  RecentSearches.save([])
+                }
+                .font(.caption)
+              }
+            }
+          }
+        } else {
+          ForEach(SearchHit.Kind.allCases, id: \.self) { kind in
+            let hits = filtered.filter { $0.type == kind }
+            if !hits.isEmpty {
+              Section(kind.sectionTitle) { ForEach(hits) { hitRow($0) } }
+            }
+          }
+          if let error {
+            Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(APColor.red)
+          } else if !searching && filtered.isEmpty {
+            ContentUnavailableView.search(text: query)
+          }
+        }
+      }
+      .listStyle(.insetGrouped)
+      .navigationTitle("Szukaj")
+      .navigationBarTitleDisplayMode(.inline)
+      .searchable(
+        text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Zadania, notatki, projekty")
+      .searchScopes($scope, activation: .onSearchPresentation) {
+        ForEach(Scope.allCases, id: \.self) { Text($0.title).tag($0) }
+      }
+      .searchFocused($fieldFocused)
+      .searchPresentationToolbarBehavior(.avoidHidingContent)
+      .onAppear { fieldFocused = true }
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Zamknij") { dismiss() } }
+      }
+      .overlay { if searching && results.isEmpty { ProgressView() } }
+      .task(id: query) { await search() }
+    }
+  }
+
+  private var filtered: [SearchHit] {
+    scope == .all ? results : results.filter { $0.type.rawValue == scope.rawValue }
+  }
+
+  private func hitRow(_ hit: SearchHit) -> some View {
+    Button {
+      recents = RecentSearches.add(hit, to: recents)
+      router.open(hit.route, compact: sizeClass == .compact)
+    } label: {
+      HStack(spacing: 10) {
+        Icon(hit.type.icon, size: 16).foregroundStyle(APColor.sub)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(hit.title).foregroundStyle(APColor.ink).lineLimit(1)
+          Text([hit.key, hit.subtitle].filter { !$0.isEmpty }.joined(separator: " · "))
+            .font(.caption)
+            .foregroundStyle(APColor.sub)
+            .lineLimit(1)
+        }
+      }
+    }
+  }
+
+  private func search() async {
+    let text = query.trimmingCharacters(in: .whitespaces)
+    error = nil
+    guard text.count >= 2, let api = data.api as? SearchProvider else {
+      results = []
+      return
+    }
+    try? await Task.sleep(for: .milliseconds(250))
+    guard !Task.isCancelled else { return }
+    searching = true
+    defer { searching = false }
+    do {
+      results = try await api.search(text, limit: 30)
+    } catch is CancellationError {
+    } catch {
+      if Task.isCancelled { return }
+      self.error = "Wyszukiwanie wymaga połączenia z serwerem."
+    }
+  }
+}
+
+/// Wyszukiwanie po stronie serwera (klient API; w scenariuszach pokazowych atrapa).
+protocol SearchProvider: Sendable {
+  func search(_ query: String, limit: Int) async throws -> [SearchHit]
+}
+
+extension SearchHit.Kind {
+  var sectionTitle: String {
+    switch self {
+    case .task: "Zadania"
+    case .note: "Notatki"
+    case .project: "Projekty"
+    case .diagram: "Diagramy"
+    }
+  }
+
+  var icon: APIcon {
+    switch self {
+    case .task: .list
+    case .note: .note
+    case .project: .folder
+    case .diagram: .diagram
+    }
+  }
+}
+
+/// Ostatnio otwierane wyniki (do 10), zapisane lokalnie.
+enum RecentSearches {
+  static let key = "search.recent"
+
+  static func load() -> [SearchHit] {
+    UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([SearchHit].self, from: $0) } ?? []
+  }
+
+  static func save(_ hits: [SearchHit]) {
+    UserDefaults.standard.set(try? JSONEncoder().encode(hits), forKey: key)
+  }
+
+  static func add(_ hit: SearchHit, to hits: [SearchHit]) -> [SearchHit] {
+    let updated = Array(([hit] + hits.filter { $0.id != hit.id }).prefix(10))
+    save(updated)
+    return updated
+  }
+}
+
+/// Powiadomienia: lista z serwera, dotknięcie otwiera obiekt i oznacza powiadomienie jako przeczytane.
+struct NotificationsView: View {
+  @Environment(AppData.self) private var data
+  @Environment(Router.self) private var router
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.horizontalSizeClass) private var sizeClass
+  @State private var items: [NotificationItem] = []
+  @State private var loading = true
+  @State private var error: String?
+
+  var body: some View {
+    NavigationStack {
+      List {
+        ForEach(items) { item in
+          Button {
+            data.markRead(item)
+            if let route = item.route { router.open(route, compact: sizeClass == .compact) } else { dismiss() }
+          } label: {
+            NotificationRow(item: item)
+          }
+        }
+        if let error {
+          Label(error, systemImage: "wifi.slash").foregroundStyle(APColor.sub)
+        } else if !loading && items.isEmpty {
+          ContentUnavailableView("Brak powiadomień", systemImage: "bell", description: Text("Wszystko przeczytane."))
+        }
+      }
+      .listStyle(.plain)
+      .navigationTitle("Powiadomienia")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Zamknij") { dismiss() } }
+      }
+      .overlay { if loading && items.isEmpty { ProgressView() } }
+      .refreshable { await load() }
+      .task { await load() }
+    }
+  }
+
+  private func load() async {
+    guard let api = data.api else { return }
+    loading = true
+    defer { loading = false }
+    do {
+      items = try await api.notifications(unreadOnly: false, limit: 50).items
+      error = nil
+    } catch {
+      self.error = "Powiadomienia wymagają połączenia z serwerem."
+    }
+  }
+}
+
+struct NotificationRow: View {
+  let item: NotificationItem
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 10) {
+      Circle()
+        .fill(item.readAt == nil ? APColor.blue : .clear)
+        .frame(width: 8, height: 8)
+        .padding(.top, 8)
+      if let actor = item.actor {
+        Avatar(name: actor.name, colorHex: actor.avatarColor, size: 28)
+      }
+      VStack(alignment: .leading, spacing: 3) {
+        Text(item.title).foregroundStyle(APColor.ink).font(.subheadline.weight(.semibold)).lineLimit(2)
+        if !item.excerpt.isEmpty {
+          Text(item.excerpt).font(.subheadline).foregroundStyle(APColor.sub).lineLimit(2)
+        }
+        Text(item.createdAt.formatted(.relative(presentation: .named)))
+          .font(.caption)
+          .foregroundStyle(APColor.sub)
+      }
+    }
+    .padding(.vertical, 4)
+  }
+}
+
+extension APIClient: SearchProvider {}

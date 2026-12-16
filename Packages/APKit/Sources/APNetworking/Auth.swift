@@ -98,7 +98,7 @@ public struct DeviceInfo: Sendable, Equatable {
 }
 
 /// Zalogowana osoba (`GET /auth/me`).
-public struct Me: Sendable, Equatable {
+public struct Me: Sendable, Equatable, Codable {
   public let id: String
   public let email: String
   public let name: String
@@ -107,6 +107,20 @@ public struct Me: Sendable, Equatable {
   public let totpEnabled: Bool
   public let setup: AccountSetup?
   public let recoveryCodesLeft: Int
+
+  public init(
+    id: String, email: String, name: String, role: Role, avatarColor: String = "#6b778c",
+    totpEnabled: Bool = true, setup: AccountSetup? = nil, recoveryCodesLeft: Int = 10
+  ) {
+    self.id = id
+    self.email = email
+    self.name = name
+    self.role = role
+    self.avatarColor = avatarColor
+    self.totpEnabled = totpEnabled
+    self.setup = setup
+    self.recoveryCodesLeft = recoveryCodesLeft
+  }
 }
 
 /// Sekret TOTP do dodania w aplikacji Hasła albo innej aplikacji uwierzytelniającej.

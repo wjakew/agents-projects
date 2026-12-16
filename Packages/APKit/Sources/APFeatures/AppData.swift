@@ -1,0 +1,143 @@
+import APCore
+import APNetworking
+import APSession
+import APSync
+import Foundation
+import Observation
+import OSLog
+
+private let log = Logger(subsystem: "pl.pakumi.agents-project", category: "data")
+
+/// Dane zalogowanej osoby dla wszystkich ekranów (MeStore z planu): bootstrap, liczniki, stan
+/// synchronizacji, pamięć podręczna i kolejka zapisów. Ekrany czytają listy z pamięci podręcznej
+/// i odczytują je ponownie, gdy zmieni się `revision` danego rodzaju.
+@MainActor @Observable
+final class AppData {
+  private(set) var bootstrap: Bootstrap?
+  private(set) var unreadNotifications = 0
+  private(set) var pendingProposals = 0
+  private(set) var syncState: SyncState = .connecting
+  /// Licznik zmian w pamięci podręcznej według rodzaju obiektu.
+  private(set) var revision: [ObjectKind: Int] = [:]
+  /// Komunikat odrzuconego zapisu z kolejki (baner na górze ekranu).
+  var banner: String?
+  /// Aktywne projekty do paska bocznego na iPadzie.
+  private(set) var activeProjects: [ProjectItem] = []
+
+  let engine: SyncEngine
+  let api: (any SyncSource)?
+  let server: URL?
+  /// Wywoływane po bootstrapie (aktualne dane osoby i zasady w modelu aplikacji).
+  @ObservationIgnored var onBootstrap: (Bootstrap) -> Void = { _ in }
+
+  init(engine: SyncEngine, api: (any SyncSource)?, server: URL?) {
+    self.engine = engine
+    self.api = api
+    self.server = server
+  }
+
+  /// Dane dla serwera: baza na dysku (w razie błędu w pamięci) i kursor osobny dla instancji.
+  static func make(environment: ServerEnvironment, instanceId: String) -> AppData {
+    let cache: CacheStore
+    do {
+      cache = try CacheStore.make()
+    } catch {
+      log.error("Pamięć podręczna: \(String(describing: error), privacy: .public); używam pamięci RAM")
+      try? FileManager.default.removeItem(at: URL.applicationSupportDirectory.appending(path: "ap-cache.store"))
+      cache = (try? CacheStore.make()) ?? (try! CacheStore.make(inMemory: true))
+    }
+    return make(source: environment.api, cache: cache, cursorKey: "sync.cursor.\(instanceId)",
+      server: environment.connection.server)
+  }
+
+  static func make(source: any SyncSource, cache: CacheStore, cursorKey: String, server: URL?) -> AppData {
+    let box = WeakBox()
+    let engine = SyncEngine(source: source, cache: cache, cursorKey: cursorKey) { update in
+      await box.data?.apply(update)
+    }
+    let data = AppData(engine: engine, api: source, server: server)
+    box.data = data
+    return data
+  }
+
+  var me: Me? { bootstrap?.me }
+
+  func start() { Task { await engine.start() } }
+  func stop() { Task { await engine.stop() } }
+
+  /// Wylogowanie: synchronizacja stoi, pamięć podręczna i kolejka są puste.
+  func reset() async { await engine.reset() }
+
+  private func apply(_ update: SyncUpdate) {
+    switch update {
+    case .state(let state): syncState = state
+    case .bootstrap(let b):
+      bootstrap = b
+      onBootstrap(b)
+    case .counts(let unread, let proposals):
+      unreadNotifications = unread
+      pendingProposals = proposals
+    case .changed(let kinds):
+      for kind in kinds { revision[kind, default: 0] += 1 }
+      if kinds.contains(.project) { Task { await loadProjects() } }
+    case .rejected(let message): banner = message
+    }
+  }
+
+  func revision(of kind: ObjectKind) -> Int { revision[kind] ?? 0 }
+
+  private func loadProjects() async {
+    activeProjects = ((try? await engine.cache.projects()) ?? []).filter { $0.status == .active }
+  }
+
+  // MARK: Odczyt z pamięci podręcznej
+
+  func tasks(assignee: String? = nil, project: String? = nil) async -> [TaskItem] {
+    (try? await engine.cache.tasks(assignee: assignee, project: project)) ?? []
+  }
+
+  func projects() async -> [ProjectItem] { (try? await engine.cache.projects()) ?? [] }
+
+  /// Zadanie z pamięci podręcznej, a potem z serwera (gdy jest sieć).
+  func task(_ key: String, refresh: Bool) async -> TaskItem? {
+    if refresh { try? await engine.refresh(.task, key: key) }
+    return try? await engine.cache.task(key)
+  }
+
+  func project(_ key: String, refresh: Bool) async -> ProjectItem? {
+    if refresh { try? await engine.refresh(.project, key: key) }
+    return try? await engine.cache.project(key)
+  }
+
+  // MARK: Zapisy
+
+  /// Zmiana statusu działa też bez sieci: pamięć podręczna od razu, serwer z kolejki.
+  func setStatus(_ status: TaskStatus, of task: TaskItem) async {
+    var changed = task
+    changed.status = status
+    try? await engine.cache.upsert([changed])
+    revision[.task, default: 0] += 1
+    do {
+      try await engine.enqueue(.setTaskStatus(task: task.key, status: status))
+    } catch {
+      banner = "Nie udało się zapisać zmiany na telefonie. Spróbuj ponownie."
+    }
+  }
+
+  func markRead(_ notification: NotificationItem) {
+    guard notification.readAt == nil else { return }
+    unreadNotifications = max(0, unreadNotifications - 1)
+    Task { try? await engine.enqueue(.markNotificationsRead(ids: [notification.id])) }
+  }
+
+  /// Adres obiektu w webie (otwieranie w przeglądarce, udostępnianie).
+  func webURL(for route: Route) -> URL? {
+    guard let server else { return nil }
+    return URL(string: server.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + route.webPath)
+  }
+}
+
+/// Słabe odwołanie dla zamknięcia silnika (silnik żyje w AppData, więc nie może jej trzymać mocno).
+@MainActor private final class WeakBox: Sendable {
+  weak var data: AppData?
+}

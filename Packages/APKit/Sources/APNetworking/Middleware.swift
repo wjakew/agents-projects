@@ -30,6 +30,12 @@ struct AppHeadersMiddleware: ClientMiddleware {
   }
 }
 
+/// Stały klucz idempotencji dla zapisów z kolejki: ta sama operacja wysłana ponownie (po zerwaniu sieci,
+/// po restarcie aplikacji) ma ten sam klucz, więc serwer nie utworzy duplikatu.
+public enum IdempotencyKey {
+  @TaskLocal public static var current: String?
+}
+
 /// `Idempotency-Key` (UUID na operację) w zapisach, żeby ponowienie po zerwanym połączeniu było bezpieczne.
 struct IdempotencyMiddleware: ClientMiddleware {
   let makeKey: @Sendable () -> String
@@ -45,7 +51,7 @@ struct IdempotencyMiddleware: ClientMiddleware {
     var request = request
     let writes: Set<HTTPRequest.Method> = [.post, .patch, .put, .delete]
     if writes.contains(request.method), request.headerFields[.idempotencyKey] == nil {
-      request.headerFields[.idempotencyKey] = makeKey()
+      request.headerFields[.idempotencyKey] = IdempotencyKey.current ?? makeKey()
     }
     return try await next(request, body, baseURL)
   }

@@ -31,7 +31,7 @@ let package = Package(
       plugins: [.plugin(name: "OpenAPIGenerator", package: "swift-openapi-generator")]
     ),
     .target(name: "APSession", dependencies: ["APCore", "APSecurity", "APNetworking"]),
-    .target(name: "APSync", dependencies: ["APSession"]),
+    .target(name: "APSync", dependencies: ["APCore", "APNetworking", "APSession"]),
     .target(
       name: "APFeatures", dependencies: ["APCore", "APDesign", "APSecurity", "APNetworking", "APSession", "APSync"]),
     .testTarget(name: "APCoreTests", dependencies: ["APCore"]),
@@ -45,6 +45,7 @@ let package = Package(
     ),
     .testTarget(name: "APNetworkingTests", dependencies: ["APNetworking"]),
     .testTarget(name: "APSecurityTests", dependencies: ["APSecurity"]),
+    .testTarget(name: "APSyncTests", dependencies: ["APSync", "APNetworking", "APCore"]),
     .testTarget(name: "APSessionTests", dependencies: ["APSession", "APNetworking", "APSecurity", "APCore"]),
   ]
 )
