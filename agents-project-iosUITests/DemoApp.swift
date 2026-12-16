@@ -14,7 +14,7 @@ struct DemoScreen: Sendable {
   }
 
   static let tour: [DemoScreen] = [
-    DemoScreen(name: "01-moj-dzien", route: "/", marker: "Dzień dobry, Anna"),
+    DemoScreen(name: "01-moj-dzien", route: "/", marker: ", Anna"),  // powitanie zależy od pory dnia
     DemoScreen(name: "02-zadania", route: "/tasks", marker: "Osoba: Moje"),
     DemoScreen(name: "03-tablica", route: "/projects/WEB", marker: "Tablica"),
     DemoScreen(name: "04-zadanie", route: "/tasks?task=WEB-1", marker: "Kryteria akceptacji", largeTextMarker: "nav:WEB-1"),

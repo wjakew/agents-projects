@@ -134,9 +134,15 @@ struct TasksView: View {
           }
         }
         if !filter.isEmpty {
-          Button("Wyczyść") { filter = TaskFilter() }
-            .font(.subheadline)
-            .foregroundStyle(APColor.blue)
+          Button {
+            filter = TaskFilter()
+          } label: {
+            // Obszar dotyku 44 pt bez podnoszenia paska chipów.
+            Text("Wyczyść").padding(.vertical, 13).contentShape(.rect)
+          }
+          .font(.subheadline)
+          .foregroundStyle(APColor.blue)
+          .padding(.vertical, -13)
         }
       }
       .padding(.horizontal, 16)
