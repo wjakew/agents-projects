@@ -10,7 +10,8 @@
   /// danymi w pamięci. Do testów UI, zrzutów ekranu i pomiarów wydajności.
   ///
   /// Uruchomienie: argument `-APDemo`, opcjonalnie `-APDemoScale small|large|<liczba zadań>`
-  /// (domyślnie około 40 zadań; `large`: 1000 zadań, tablica WEB z 300 kartami, diagram ze 160 węzłami).
+  /// (domyślnie około 40 zadań; `large`: 1000 zadań, tablica WEB z 300 kartami, diagram ze 160 węzłami)
+  /// i `-APDemoRoute <ścieżka webu>` (ekran otwarty od razu, np. `/projects/WEB`, `/tasks?task=WEB-1`, `/account`).
   ///
   /// Klient API jest prawdziwy (`APIClient` z wygenerowanym kodem i pośrednikami), tylko jego `URLSession`
   /// zamiast sieci używa `DemoURLProtocol`, który odpowiada z `DemoServer`. Dzięki temu działają wszystkie
@@ -40,6 +41,10 @@
       let cache = (try? CacheStore.make(inMemory: true)) ?? { fatalError("Pamięć podręczna w RAM") }()
       let data = AppData.make(source: client(), cache: cache, cursorKey: cursorKey, server: DemoServer.url)
       model.demoData(data)
+      // Ekran startowy przejmuje szkielet aplikacji tak jak trasę z dotkniętego powiadomienia.
+      if let path = UserDefaults.standard.string(forKey: "APDemoRoute") {
+        PushCenter.shared.pendingRoute = path == "/account" ? .account : Route(path: path)
+      }
       return model
     }
 

@@ -20,6 +20,13 @@
 			remoteGlobalIDString = E6E8DD0330D19A8C00D8FD86;
 			remoteInfo = NotificationService;
 		};
+		E6E8DE0730D19A8C00D8FD86 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E6E8DC5030D19A8B00D8FD86 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E6E8DC5730D19A8B00D8FD86;
+			remoteInfo = "agents-project-ios";
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -39,6 +46,7 @@
 /* Begin PBXFileReference section */
 		E6E8DC5830D19A8B00D8FD86 /* agents-project-ios.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "agents-project-ios.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		E6E8DD0030D19A8C00D8FD86 /* NotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		E6E8DE0130D19A8C00D8FD86 /* agents-project-iosUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "agents-project-iosUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -75,6 +83,11 @@
 			path = NotificationService;
 			sourceTree = "<group>";
 		};
+		E6E8DE0230D19A8C00D8FD86 /* agents-project-iosUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "agents-project-iosUITests";
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -90,6 +103,11 @@
 				E6E8DD0B30D19A8C00D8FD86 /* APPush in Frameworks */,
 			);
 		};
+		E6E8DE0530D19A8C00D8FD86 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -98,6 +116,7 @@
 			children = (
 				E6E8DC5A30D19A8B00D8FD86 /* agents-project-ios */,
 				E6E8DD0130D19A8C00D8FD86 /* NotificationService */,
+				E6E8DE0230D19A8C00D8FD86 /* agents-project-iosUITests */,
 				E6E8DC5930D19A8B00D8FD86 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -107,6 +126,7 @@
 			children = (
 				E6E8DC5830D19A8B00D8FD86 /* agents-project-ios.app */,
 				E6E8DD0030D19A8C00D8FD86 /* NotificationService.appex */,
+				E6E8DE0130D19A8C00D8FD86 /* agents-project-iosUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -162,6 +182,29 @@
 			productReference = E6E8DD0030D19A8C00D8FD86 /* NotificationService.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		E6E8DE0330D19A8C00D8FD86 /* agents-project-iosUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E6E8DE0930D19A8C00D8FD86 /* Build configuration list for PBXNativeTarget "agents-project-iosUITests" */;
+			buildPhases = (
+				E6E8DE0430D19A8C00D8FD86 /* Sources */,
+				E6E8DE0530D19A8C00D8FD86 /* Frameworks */,
+				E6E8DE0630D19A8C00D8FD86 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E6E8DE0830D19A8C00D8FD86 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				E6E8DE0230D19A8C00D8FD86 /* agents-project-iosUITests */,
+			);
+			name = "agents-project-iosUITests";
+			packageProductDependencies = (
+			);
+			productName = "agents-project-iosUITests";
+			productReference = E6E8DE0130D19A8C00D8FD86 /* agents-project-iosUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -177,6 +220,10 @@
 					};
 					E6E8DD0330D19A8C00D8FD86 = {
 						CreatedOnToolsVersion = 27.0;
+					};
+					E6E8DE0330D19A8C00D8FD86 = {
+						CreatedOnToolsVersion = 27.0;
+						TestTargetID = E6E8DC5730D19A8B00D8FD86;
 					};
 				};
 			};
@@ -200,6 +247,7 @@
 			targets = (
 				E6E8DC5730D19A8B00D8FD86 /* agents-project-ios */,
 				E6E8DD0330D19A8C00D8FD86 /* NotificationService */,
+				E6E8DE0330D19A8C00D8FD86 /* agents-project-iosUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -211,6 +259,11 @@
 			);
 		};
 		E6E8DD0630D19A8C00D8FD86 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		E6E8DE0630D19A8C00D8FD86 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
 			);
@@ -228,6 +281,11 @@
 			files = (
 			);
 		};
+		E6E8DE0430D19A8C00D8FD86 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -235,6 +293,11 @@
 			isa = PBXTargetDependency;
 			target = E6E8DD0330D19A8C00D8FD86 /* NotificationService */;
 			targetProxy = E6E8DD0F30D19A8C00D8FD86 /* PBXContainerItemProxy */;
+		};
+		E6E8DE0830D19A8C00D8FD86 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E6E8DC5730D19A8B00D8FD86 /* agents-project-ios */;
+			targetProxy = E6E8DE0730D19A8C00D8FD86 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -492,6 +555,43 @@
 			};
 			name = Release;
 		};
+		E6E8DE0A30D19A8C00D8FD86 /* Debug configuration for PBXNativeTarget "agents-project-iosUITests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = VYNB3BFQN9;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "pl.pakumi.agents-project-iosUITests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = "agents-project-ios";
+			};
+			name = Debug;
+		};
+		E6E8DE0B30D19A8C00D8FD86 /* Release configuration for PBXNativeTarget "agents-project-iosUITests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = VYNB3BFQN9;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "pl.pakumi.agents-project-iosUITests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = "agents-project-ios";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -516,6 +616,14 @@
 			buildConfigurations = (
 				E6E8DD0830D19A8C00D8FD86 /* Debug configuration for PBXNativeTarget "NotificationService" */,
 				E6E8DD0930D19A8C00D8FD86 /* Release configuration for PBXNativeTarget "NotificationService" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		E6E8DE0930D19A8C00D8FD86 /* Build configuration list for PBXNativeTarget "agents-project-iosUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E6E8DE0A30D19A8C00D8FD86 /* Debug configuration for PBXNativeTarget "agents-project-iosUITests" */,
+				E6E8DE0B30D19A8C00D8FD86 /* Release configuration for PBXNativeTarget "agents-project-iosUITests" */,
 			);
 			defaultConfigurationName = Release;
 		};
