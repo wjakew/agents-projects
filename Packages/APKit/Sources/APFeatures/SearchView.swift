@@ -226,7 +226,7 @@ struct NotificationsView: View {
         } else if !loading && visible.isEmpty {
           ContentUnavailableView(
             unreadOnly ? "Wszystko przeczytane" : "Brak powiadomień", systemImage: "bell",
-            description: Text(unreadOnly ? "Nowe wzmianki i przypisania pojawią się tutaj." : "Jeszcze nic nie przyszło."))
+            description: Text(unreadOnly ? "Nowe wzmianki i przypisania pojawią się tutaj." : "Nic nowego. Tu pojawią się @wzmianki, przypisania, komentarze i propozycje agentów."))
         }
       }
       .listStyle(.plain)

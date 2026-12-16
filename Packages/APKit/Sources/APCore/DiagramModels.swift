@@ -41,13 +41,13 @@ public struct DiagramNode: Sendable, Hashable, Codable, Identifiable {
       switch self {
       case .rect: "Prostokąt"
       case .rounded: "Zaokrąglony"
-      case .diamond: "Romb (decyzja)"
+      case .diamond: "Decyzja"
       case .ellipse: "Elipsa"
       case .cylinder: "Baza danych"
       case .note: "Karteczka"
       case .text: "Tekst"
       case .task: "Zadanie"
-      case .group: "Grupa"
+      case .group: "Ramka"
       }
     }
 
@@ -204,8 +204,8 @@ public struct DiagramEdge: Sendable, Hashable, Codable, Identifiable {
     case end, both, none
     public var title: String {
       switch self {
-      case .end: "Strzałka na końcu"
-      case .both: "Strzałki z obu stron"
+      case .end: "Na końcu"
+      case .both: "Na obu końcach"
       case .none: "Bez strzałek"
       }
     }

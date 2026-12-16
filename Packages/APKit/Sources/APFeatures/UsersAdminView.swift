@@ -291,7 +291,7 @@ struct InviteUserSheet: View {
               "Na ten adres czeka już zaproszenie z rolą \(pending.role.label). Nowe zaproszenie unieważni poprzedni link."
             )
           } else {
-            Text("Osoba dostanie e-mail z linkiem ważnym 72 h. Po ustawieniu hasła konto będzie aktywne.")
+            Text("Osoba dostanie e-mail z linkiem ważnym 72 h. Po ustawieniu hasła konto będzie od razu aktywne z wybraną rolą.")
           }
         }
         RolePickerSection(role: $role)
@@ -305,7 +305,7 @@ struct InviteUserSheet: View {
           if working {
             ProgressView()
           } else {
-            Button(pending == nil ? "Wyślij" : "Wyślij nowe", action: submit)
+            Button(pending == nil ? "Wyślij zaproszenie" : "Wyślij nowe zaproszenie", action: submit)
               .disabled(norm.isEmpty || existing != nil)
           }
         }

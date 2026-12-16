@@ -346,7 +346,7 @@ struct CommentsSection: View {
         }
       }
       HStack(alignment: .bottom, spacing: 8) {
-        TextField("Dodaj komentarz… (@ wspomina osobę)", text: $draft, axis: .vertical)
+        TextField("Dodaj komentarz… @ wspomina osobę lub agenta", text: $draft, axis: .vertical)
           .lineLimit(1...6)
           .focused($focused)
           .padding(.horizontal, 12)
@@ -432,7 +432,7 @@ struct CommentRow: View {
           Text(comment.createdAt.relativeText)
             .font(.caption)
             .foregroundStyle(APColor.sub)
-          if comment.editedAt != nil { Text("(edytowany)").font(.caption).foregroundStyle(APColor.sub) }
+          if comment.editedAt != nil { Text("(edytowano)").font(.caption).foregroundStyle(APColor.sub) }
         }
         MarkdownText(comment.body)
       }
@@ -462,7 +462,7 @@ struct HistoryView: View {
           VStack(alignment: .leading, spacing: 6) {
             HStack {
               Text(revision.title).font(.subheadline.weight(.semibold)).adaptiveLineLimit(1)
-              if revision.current { Lozenge("Aktualna", tone: .green) }
+              if revision.current { Lozenge("Bieżąca", tone: .green) }
             }
             Text(
               [revision.actor?.name, revision.createdAt.formatted(date: .abbreviated, time: .shortened)].compactMap {
@@ -488,10 +488,10 @@ struct HistoryView: View {
         }
         if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(APColor.red) }
         if !loading && revisions.isEmpty && error == nil {
-          ContentUnavailableView("Brak historii", systemImage: "clock")
+          ContentUnavailableView("Brak zapisanych wersji", systemImage: "clock")
         }
       }
-      .navigationTitle("Historia zmian")
+      .navigationTitle("Historia")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Zamknij") { dismiss() } } }
       .overlay { if loading { ProgressView() } }

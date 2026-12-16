@@ -249,7 +249,7 @@ final class TaskEditor {
       switch try await client.deleteTask(key) {
       case .saved:
         await data.forget(key)
-        data.undo = UndoAction(message: "Zadanie \(key) przeniesione do Kosza") { [data] in
+        data.undo = UndoAction(message: "Zadanie \(key) przeniesione do kosza") { [data] in
           try await client.restoreFromTrash(type: "task", id: task.id)
           await data.reload(.task, key: task.key)
         }

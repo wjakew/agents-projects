@@ -52,9 +52,9 @@ struct TasksView: View {
       }
       if loaded && visible.isEmpty {
         ContentUnavailableView {
-          Label("Brak zadań", systemImage: "line.3.horizontal.decrease.circle")
+          Label(filter.isEmpty ? "Nie ma jeszcze zadań" : "Brak zadań dla tych filtrów", systemImage: "line.3.horizontal.decrease.circle")
         } description: {
-          Text(filter.isEmpty ? "W projektach, do których masz dostęp, nie ma zadań." : "Żadne zadanie nie pasuje do filtrów.")
+          Text(filter.isEmpty ? "W projektach, do których masz dostęp, nie ma zadań." : "Zmień albo wyczyść filtry.")
         } actions: {
           if !filter.isEmpty { Button("Wyczyść filtry") { filter = TaskFilter() } }
         }

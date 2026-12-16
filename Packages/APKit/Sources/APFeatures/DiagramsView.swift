@@ -22,8 +22,8 @@ struct DiagramsListView: View {
         Label(error, systemImage: "wifi.slash").foregroundStyle(APColor.sub)
       } else if loaded && items.isEmpty {
         ContentUnavailableView(
-          query.isEmpty ? "Brak diagramów" : "Nic nie znaleziono", systemImage: "point.3.connected.trianglepath.dotted",
-          description: Text(query.isEmpty ? "Utwórz pusty diagram albo wklej tekst Mermaid." : "Spróbuj innego słowa."))
+          query.isEmpty ? "Nie ma jeszcze diagramów" : "Brak wyników", systemImage: "point.3.connected.trianglepath.dotted",
+          description: Text(query.isEmpty ? "Utwórz pusty diagram albo wklej tekst Mermaid." : "Zmień wyszukiwanie albo filtr projektu."))
       }
       ForEach(items) { item in
         NavigationLink(value: Route.diagram(item.key)) {
@@ -329,7 +329,7 @@ struct DiagramView: View {
   @ViewBuilder private var content: some View {
     if doc.missing {
       ContentUnavailableView(
-        "Diagramu nie ma", systemImage: "point.3.connected.trianglepath.dotted",
+        "Nie znaleziono diagramu", systemImage: "point.3.connected.trianglepath.dotted",
         description: Text("Mógł zostać usunięty albo nie masz do niego dostępu."))
     } else if let diagram = doc.diagram {
       DiagramCanvas(
@@ -370,7 +370,7 @@ struct DiagramView: View {
         if let edge = diagram.doc.edges.first(where: { $0.id == id }) { edgeActions(edge) }
       case nil:
         Button("Dodaj węzeł", systemImage: "plus.square") { addNode(near: nil) }
-        Button("Auto-układ", systemImage: "wand.and.stars") { doc.layout() }
+        Button("Układ automatyczny", systemImage: "wand.and.stars") { doc.layout() }
         Button("Dopasuj", systemImage: "arrow.up.left.and.arrow.down.right") { fitToken += 1 }
       }
     }
@@ -463,7 +463,7 @@ struct DiagramView: View {
       ToolbarItem(placement: .primaryAction) {
         Menu("Więcej", systemImage: "ellipsis") {
           if data.canWrite {
-            Button("Auto-układ", systemImage: "wand.and.stars") { doc.layout() }
+            Button("Układ automatyczny", systemImage: "wand.and.stars") { doc.layout() }
             Menu("Kierunek", systemImage: "arrow.triangle.swap") {
               ForEach(DiagramDoc.Direction.allCases, id: \.self) { d in
                 Button(d.title) { doc.layout(direction: d) }
@@ -479,7 +479,7 @@ struct DiagramView: View {
           Button("Komentarze", systemImage: "bubble.left") { showsComments = true }
           Button("Historia", systemImage: "clock.arrow.circlepath") { showsHistory = true }
           if let url = data.webURL(for: .diagram(key)) {
-            ShareLink(item: url) { Label("Udostępnij odnośnik", systemImage: "square.and.arrow.up") }
+            ShareLink(item: url) { Label("Udostępnij link", systemImage: "square.and.arrow.up") }
           }
           if data.canWrite {
             Divider()
@@ -540,7 +540,7 @@ struct DiagramView: View {
       if case .proposed(let message) = try await data.client?.deleteDiagram(key) {
         data.banner = message
       } else {
-        data.confirm("Diagram \(key) jest w koszu.")
+        data.confirm("Diagram \(key) jest w koszu")
         dismiss()
       }
     } catch {

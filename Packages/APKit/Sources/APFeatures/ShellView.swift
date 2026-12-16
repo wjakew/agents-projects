@@ -50,7 +50,7 @@ struct ShellView: View {
       // Na iPhonie ekrany z paska bocznego otwiera karta Więcej. Gdyby te karty były w TabView,
       // system dodałby własną listę „Więcej” z drugim paskiem nawigacji.
       if sizeClass != .compact {
-        TabSection("Przestrzeń") {
+        TabSection("Praca") {
           Tab(value: AppTab.notes) {
             stack(.notes)
           } label: {

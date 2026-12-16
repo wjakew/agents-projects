@@ -164,7 +164,7 @@ struct MyDayView: View {
         groups = [("Najbliższe 7 dni, według terminu", mine, false)]
         empty = "Brak Twoich zadań z terminem w najbliższych 7 dniach."
       case .review:
-        groups = [("Twoje i z projektów, które prowadzisz", all.filter { $0.status == .inReview }, false)]
+        groups = [("Czekają na przegląd: Twoje i z projektów, które prowadzisz", all.filter { $0.status == .inReview }, false)]
         empty = "Nic nie czeka na przegląd."
       }
     }
@@ -287,7 +287,7 @@ struct MyDayView: View {
       do {
         if accept { try await client.acceptProposal(p.id) } else { try await client.rejectProposal(p.id) }
         dashboard?.proposals.removeAll { $0.id == p.id }
-        data.banner = accept ? "Propozycja zaakceptowana." : "Propozycja odrzucona."
+        data.banner = accept ? "Propozycja zaakceptowana" : "Propozycja odrzucona"
         data.proposalDecided()
       } catch {
         data.banner = TaskEditor.message(error)
@@ -311,7 +311,7 @@ struct MyDayView: View {
       }
       .pickerStyle(.segmented)
       if list.isEmpty {
-        Text(who == .agents ? "Agenci nic nie zmienili od Twojej ostatniej wizyty." : "Nic się nie zmieniło od Twojej ostatniej wizyty.")
+        Text(who == .agents ? "Agenci nic nie zmienili od Twojej ostatniej wizyty." : "Od Twojej ostatniej wizyty nikt nic nie zmienił.")
           .font(.subheadline)
           .foregroundStyle(APColor.sub)
       }

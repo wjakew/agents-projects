@@ -94,7 +94,7 @@ struct AccountView: View {
               VStack(alignment: .leading, spacing: 2) {
                 Text(pref.type.settingName)
                 if pref.locked {
-                  Text("Obowiązkowe w zasadach organizacji").font(.caption).foregroundStyle(APColor.sub)
+                  Text("Wymagane przez administratora").font(.caption).foregroundStyle(APColor.sub)
                 }
               }
             }

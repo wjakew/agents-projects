@@ -334,14 +334,14 @@ public struct MobileAdminSettingsForm: Sendable, Equatable {
     if trimmedName.isEmpty {
       errors["name"] = "Podaj nazwę instancji"
     } else if trimmedName.count > 80 {
-      errors["name"] = "Pole nazwę instancji może mieć najwyżej 80 znaków"
+      errors["name"] = "Nazwa instancji może mieć najwyżej 80 znaków"
     }
     if !Self.matches(minAppVersion.trimmingCharacters(in: .whitespaces), #"^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$"#) {
       errors["minAppVersion"] = "Wersja ma postać 1.2.3"
     }
     let idle = Int(idleDays.trimmingCharacters(in: .whitespaces))
     if let idle {
-      if idle < 1 { errors["idleDays"] = "Najmniej 1 dni" } else if idle > 365 { errors["idleDays"] = "Najwyżej 365 dni" }
+      if idle < 1 { errors["idleDays"] = "Najmniej 1 dzień" } else if idle > 365 { errors["idleDays"] = "Najwyżej 365 dni" }
     } else {
       errors["idleDays"] = "Podaj liczbę dni bezczynności"
     }

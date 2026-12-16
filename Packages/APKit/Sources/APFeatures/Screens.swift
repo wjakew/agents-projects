@@ -58,7 +58,7 @@ struct MoreView: View {
           }
         }
       }
-      Section("Przestrzeń") {
+      Section("Praca") {
         row("Notatki", .note, .notes)
         row("Diagramy", .diagram, .diagrams)
         row("Artefakty", .artifact, .artifacts)
@@ -83,7 +83,7 @@ struct MoreView: View {
         LabeledContent("Synchronizacja") { SyncIndicator(state: data.syncState) }
       }
       Section {
-        Button("Wyloguj", role: .destructive) { confirming = true }
+        Button("Wyloguj się", role: .destructive) { confirming = true }
       }
       #if DEBUG
         Section("Debug") {
@@ -94,7 +94,7 @@ struct MoreView: View {
     .listStyle(.insetGrouped)
     .navigationTitle("Więcej")
     .confirmationDialog("Wylogować to urządzenie?", isPresented: $confirming, titleVisibility: .visible) {
-      Button("Wyloguj", role: .destructive) { Task { await model.signOut() } }
+      Button("Wyloguj się", role: .destructive) { Task { await model.signOut() } }
     }
   }
 

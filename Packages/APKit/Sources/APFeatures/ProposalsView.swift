@@ -64,7 +64,7 @@ struct ProposalsView: View {
     }
     .listStyle(.insetGrouped)
     .listSectionSpacing(12)
-    .navigationTitle("Propozycje")
+    .navigationTitle("Propozycje agentów")
     .overlay { if !loaded && error == nil { ProgressView() } }
     .refreshable { await load() }
     .task(id: "\(filter.rawValue)-\(data.proposalRevision)") { await load() }
@@ -104,7 +104,7 @@ struct ProposalsView: View {
       defer { deciding.remove(item.id) }
       do {
         replace(try await client.acceptProposal(item.id))
-        data.confirm("Propozycja zaakceptowana.")
+        data.confirm("Propozycja zaakceptowana")
       } catch {
         data.banner = TaskEditor.message(error)
       }
@@ -115,7 +115,7 @@ struct ProposalsView: View {
     guard let client = data.client else { return false }
     do {
       replace(try await client.rejectProposal(item.id, reason: reason))
-      data.confirm("Propozycja odrzucona.")
+      data.confirm("Propozycja odrzucona")
       return true
     } catch {
       data.banner = TaskEditor.message(error)
@@ -341,7 +341,7 @@ struct ProposalDetailView: View {
       defer { busy = false }
       do {
         let updated = try await client.acceptProposal(proposal.id)
-        finish(updated, message: "Propozycja zaakceptowana.")
+        finish(updated, message: "Propozycja zaakceptowana")
       } catch {
         data.banner = TaskEditor.message(error)
       }
@@ -351,7 +351,7 @@ struct ProposalDetailView: View {
   private func reject(_ reason: String) async -> Bool {
     guard let client = data.client else { return false }
     do {
-      finish(try await client.rejectProposal(proposal.id, reason: reason), message: "Propozycja odrzucona.")
+      finish(try await client.rejectProposal(proposal.id, reason: reason), message: "Propozycja odrzucona")
       return true
     } catch {
       data.banner = TaskEditor.message(error)

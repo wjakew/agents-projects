@@ -26,8 +26,8 @@ struct NotesListView: View {
         Label(error, systemImage: "wifi.slash").foregroundStyle(APColor.sub)
       } else if loaded && notes.isEmpty {
         ContentUnavailableView(
-          query.isEmpty ? "Brak notatek" : "Nic nie znaleziono", systemImage: "note.text",
-          description: Text(query.isEmpty ? "Notatki od ludzi i agentów pojawią się tutaj." : "Spróbuj innego słowa."))
+          query.isEmpty ? "Nie ma jeszcze notatek" : "Brak wyników", systemImage: "note.text",
+          description: Text(query.isEmpty ? "Notatki od ludzi i agentów pojawią się tutaj." : "Zmień wyszukiwanie albo filtr projektu."))
       }
       let pinned = notes.filter(\.pinned)
       if !pinned.isEmpty {
@@ -124,7 +124,7 @@ struct NotesListView: View {
         data.banner = message
       } else {
         notes.removeAll { $0.id == note.id }
-        data.confirm("Notatka \(note.key) jest w koszu.")
+        data.confirm("Notatka \(note.key) jest w koszu")
       }
     } catch {
       data.banner = TaskEditor.message(error)
@@ -414,7 +414,7 @@ struct NoteView: View {
   @ViewBuilder private var content: some View {
     if doc.missing {
       ContentUnavailableView(
-        "Notatki nie ma", systemImage: "note.text",
+        "Nie znaleziono notatki", systemImage: "note.text",
         description: Text("Mogła zostać usunięta albo nie masz już do niej dostępu."))
     } else if let note = doc.note {
       VStack(spacing: 0) {
@@ -496,7 +496,7 @@ struct NoteView: View {
           }
           Button("Historia", systemImage: "clock.arrow.circlepath") { showsHistory = true }
           if let url = data.webURL(for: .note(key)) {
-            ShareLink(item: url) { Label("Udostępnij odnośnik", systemImage: "square.and.arrow.up") }
+            ShareLink(item: url) { Label("Udostępnij link", systemImage: "square.and.arrow.up") }
           }
           if data.canWrite {
             Divider()
@@ -512,7 +512,7 @@ struct NoteView: View {
       if case .proposed(let message) = try await data.client?.deleteNote(key) {
         data.banner = message
       } else {
-        data.confirm("Notatka \(key) jest w koszu.")
+        data.confirm("Notatka \(key) jest w koszu")
         dismiss()
       }
     } catch {
@@ -567,7 +567,7 @@ private struct NoteSourceEditor: View {
         .padding(.horizontal, 15)
         .clipped()
         .focused($focus, equals: .body)
-        .accessibilityLabel("Treść notatki w markdownie")
+        .accessibilityLabel("Treść notatki (markdown)")
     }
     .frame(maxWidth: 760)
     .frame(maxWidth: .infinity)
@@ -605,12 +605,12 @@ private struct NoteSourceEditor: View {
           } label: {
             Image(systemName: "textformat.size")
           }
-          .accessibilityLabel("Styl akapitu")
+          .accessibilityLabel("Rodzaj bloku")
           tool("bold", "Pogrubienie") { MarkdownEdit.wrap($0, $1, marker: "**") }
           tool("italic", "Kursywa") { MarkdownEdit.wrap($0, $1, marker: "*") }
           tool("strikethrough", "Przekreślenie") { MarkdownEdit.wrap($0, $1, marker: "~~") }
-          tool("chevron.left.forwardslash.chevron.right", "Kod") { MarkdownEdit.wrap($0, $1, marker: "`") }
-          tool("link", "Odnośnik") { MarkdownEdit.link($0, $1) }
+          tool("chevron.left.forwardslash.chevron.right", "Kod w tekście") { MarkdownEdit.wrap($0, $1, marker: "`") }
+          tool("link", "Link") { MarkdownEdit.link($0, $1) }
           tool("list.bullet", "Lista punktowana") { MarkdownEdit.setLineStyle($0, $1, .bullet) }
           tool("list.number", "Lista numerowana") { MarkdownEdit.setLineStyle($0, $1, .numbered) }
           tool("checklist", "Lista zadań") { MarkdownEdit.setLineStyle($0, $1, .task) }

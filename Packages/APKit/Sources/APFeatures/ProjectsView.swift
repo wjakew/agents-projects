@@ -25,9 +25,9 @@ struct ProjectsView: View {
       }
       if projects.filter({ $0.status == scope }).isEmpty {
         ContentUnavailableView {
-          Label(scope == .active ? "Brak projektów" : "Brak zarchiwizowanych", systemImage: "folder")
+          Label(scope == .active ? "Nie ma jeszcze projektów" : "Brak zarchiwizowanych projektów", systemImage: "folder")
         } description: {
-          Text(scope == .active ? "Nie należysz jeszcze do żadnego aktywnego projektu." : "Nic nie trafiło do archiwum.")
+          Text(scope == .active ? "Nie należysz jeszcze do żadnego aktywnego projektu." : "Zarchiwizowane projekty pojawią się tutaj.")
         } actions: {
           if scope == .active && data.canWrite {
             Button("Utwórz projekt") { router.create = .project }
@@ -94,7 +94,7 @@ struct ProjectView: View {
       .padding(.top, 8)
       if missing {
         ContentUnavailableView(
-          "Brak projektu", systemImage: "folder.badge.questionmark",
+          "Nie znaleziono projektu", systemImage: "folder.badge.questionmark",
           description: Text("Projekt \(key) nie istnieje albo nie masz do niego dostępu."))
       } else {
         switch tab {
@@ -271,7 +271,7 @@ private struct ProjectDetails: View {
         LabeledContent("Pliki", value: "\(project.stats.files)")
       }
       Section {
-        Button("Historia zmian", systemImage: "clock.arrow.circlepath") { history = true }
+        Button("Historia", systemImage: "clock.arrow.circlepath") { history = true }
         if let url = data.webURL(for: .project(project.key)) {
           Link(destination: url) { Label("Otwórz w przeglądarce", systemImage: "safari") }
         }
@@ -283,9 +283,9 @@ private struct ProjectDetails: View {
           } else {
             Button("Przywróć z archiwum", systemImage: "arrow.uturn.backward") { save(ProjectInput(status: .active)) }
           }
-          Button("Przenieś do Kosza", systemImage: "trash", role: .destructive) { confirmDelete = true }
+          Button("Przenieś do kosza", systemImage: "trash", role: .destructive) { confirmDelete = true }
         } footer: {
-          Text("Zarchiwizowany projekt znika z list, ale jego zadania zostają. Z Kosza można go przywrócić przez 30 dni.")
+          Text("Zarchiwizowany projekt znika z list, ale jego zadania zostają. Z kosza można go przywrócić przez 30 dni.")
         }
       }
     }
@@ -302,10 +302,10 @@ private struct ProjectDetails: View {
         if let person { save(ProjectInput(leadId: person.id)) }
       }
     }
-    .confirmationDialog("Przenieść projekt do Kosza?", isPresented: $confirmDelete, titleVisibility: .visible) {
-      Button("Przenieś do Kosza", role: .destructive) { Task { await delete() } }
+    .confirmationDialog("Przenieść projekt do kosza?", isPresented: $confirmDelete, titleVisibility: .visible) {
+      Button("Przenieś do kosza", role: .destructive) { Task { await delete() } }
     } message: {
-      Text("Zadania i notatki projektu trafią razem z nim do Kosza.")
+      Text("Zadania i notatki projektu trafią razem z nim do kosza.")
     }
   }
 
@@ -332,7 +332,7 @@ private struct ProjectDetails: View {
         await data.forgetProject(project.key)
         let id = project.id
         let key = project.key
-        data.undo = UndoAction(message: "Projekt \(key) przeniesiony do Kosza") { [data] in
+        data.undo = UndoAction(message: "Projekt \(key) przeniesiony do kosza") { [data] in
           try await client.restoreFromTrash(type: "project", id: id)
           try? await data.engine.fullRefresh()
         }
