@@ -11,6 +11,11 @@
   enum DemoScenario: String {
     case login, totp, setupPassword = "setup-password", keyRevoked = "key-revoked"
     case instanceChanged = "instance-changed", stepUp = "step-up", locked
+    /// Ekran połączenia bez zapamiętanego serwera: pusty, po sprawdzeniu adresu, z ostrzeżeniami, z błędem,
+    /// za stara wersja, po zeskanowaniu kodu i z kodem innego serwera.
+    case connect, connectVerified = "connect-verified", connectWarnings = "connect-warnings"
+    case connectError = "connect-error", connectOutdated = "connect-outdated"
+    case connectScanned = "connect-scanned", connectMismatch = "connect-mismatch"
     /// Zalogowana powłoka z danymi pokazowymi (`-APDemo`, zob. `DemoMode`).
     case app
 
@@ -22,6 +27,7 @@
     @MainActor func model() -> AppModel {
       if self == .app { return DemoMode.model() }
       let storage = MemoryStorage()
+      if rawValue.hasPrefix("connect") { return AppModel(keychain: storage, checksServer: false) }
       let store = ConnectionStore(keychain: storage)
       try? store.save(Connection(server: URL(string: "https://projekty.firma.pl")!, appKey: "ap_app_demo"))
       try? store.save(ServerProfile(ServerHandshake(instanceId: "demo", name: "Projekty Firma")))
@@ -49,7 +55,9 @@
       case .locked:
         model.lock.required = true
         model.lock.lockIfNeeded()
-      case .app: break
+      case .app, .connect, .connectVerified, .connectWarnings, .connectError, .connectOutdated, .connectScanned,
+        .connectMismatch:
+        break
       }
       return model
     }
