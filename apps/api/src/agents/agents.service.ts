@@ -82,7 +82,8 @@ export class AgentsService {
       .innerJoin(principals, eq(principals.id, agents.id))
       .leftJoin(owner, eq(owner.id, agents.ownerId))
       .leftJoin(lead, eq(lead.id, agents.scopeLeadId))
-      .where(where)
+      // Wbudowany Agent AI (ADR-029) ma własny panel: bez kluczy i macierzy uprawnień.
+      .where(and(where, eq(agents.builtin, false)))
       .orderBy(asc(principals.displayName));
     const ids = rows.map((r) => r.id);
     if (!ids.length) return [];
@@ -320,7 +321,7 @@ export class AgentsService {
   async update(admin: AuthUser, id: string, input: UpdateAgentInput): Promise<AgentDto> {
     await this.db.transaction(async (tx) => {
       const [cur] = await tx.select().from(agents).where(eq(agents.id, id)).for('update');
-      if (!cur) throw new NotFoundException('Nie znaleziono agenta');
+      if (!cur || cur.builtin) throw new NotFoundException('Nie znaleziono agenta');
       if (input.ownerId)
         await this.assertActiveUser(tx, input.ownerId, 'Właściciel musi być aktywnym użytkownikiem');
       if (input.name !== undefined)

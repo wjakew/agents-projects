@@ -86,6 +86,16 @@ export const Icons = {
       />
     </Svg>
   ),
+  agent: (
+    <Svg>
+      <path
+        d="M8 1.75 9.4 5.6 13.25 7 9.4 8.4 8 12.25 6.6 8.4 2.75 7 6.6 5.6z"
+        {...s}
+        strokeLinejoin="round"
+      />
+      <path d="M12.5 11.25v3M11 12.75h3" {...s} strokeLinecap="round" />
+    </Svg>
+  ),
   bot: (
     <Svg>
       <rect x="2" y="5" width="12" height="9" rx="2" {...s} />

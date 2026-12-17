@@ -6,6 +6,7 @@ import type { Editor } from '@tiptap/core';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { AskAgentButton } from '@/components/assistant/ask-agent';
 import { Comments } from '@/components/comments';
 import { EIcons } from '@/components/editor/icons';
 import {
@@ -482,6 +483,7 @@ export function NoteDocument({
         </nav>
         <span className="flex-1" />
         {canWrite ? <SaveIndicator status={save.status} error={save.error} onRetry={save.flush} /> : null}
+        <AskAgentButton type="note" objectKey={note.key} className="h-7 text-[13px]" />
         <HistoryButton type="note" objectKey={note.key} className="h-7 px-2 text-[13px]" />
         <DM.Root modal={false}>
           <DM.Trigger

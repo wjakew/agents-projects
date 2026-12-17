@@ -386,6 +386,8 @@ export const agents = pgTable('agents', {
   mode: agentMode('mode').notNull().default('full'),
   /** Agent sam zakłada i zmienia swoje webhooki (API i MCP); wyłączone: tylko administrator. */
   selfWebhooks: boolean('self_webhooks').notNull().default(true),
+  /** Wbudowany Agent AI (ADR-029): jeden, bez kluczy API, działa w imieniu osób. */
+  builtin: boolean('builtin').notNull().default(false),
   lastSeenAt: ts('last_seen_at'),
   createdBy: uuid('created_by').references(() => principals.id, { onDelete: 'set null' }),
   createdAt: ts('created_at').notNull().defaultNow(),
@@ -595,7 +597,7 @@ export const taskLabels = pgTable(
   (t) => [primaryKey({ columns: [t.taskId, t.labelId] }), index('task_labels_label_idx').on(t.labelId)],
 );
 
-export const commentTarget = pgEnum('comment_target', ['task', 'note', 'diagram']);
+export const commentTarget = pgEnum('comment_target', ['task', 'note', 'diagram', 'project']);
 
 /** Komentarz pod zadaniem albo notatką; autorem może być człowiek albo agent. */
 export const comments = pgTable(
@@ -1088,4 +1090,156 @@ export const chatReads = pgTable(
     lastReadAt: ts('last_read_at').notNull(),
   },
   (t) => [primaryKey({ columns: [t.principalId, t.channelId] })],
+);
+
+// ---------------------------------------------------------------------------------------------------------
+// Agent AI: wbudowany asystent (ADR-029)
+
+/** Ustawienia Agenta AI (jeden wiersz): dostawca modelu, klucz, limity. */
+export const assistantSettings = pgTable('assistant_settings', {
+  id: integer('id').primaryKey().default(1),
+  enabled: boolean('enabled').notNull().default(false),
+  /** anthropic | openai | deepseek | compatible */
+  provider: text('provider').notNull().default('anthropic'),
+  model: text('model').notNull().default('claude-opus-5-5'),
+  baseUrl: text('base_url'),
+  apiKeyEnc: text('api_key_enc'),
+  apiKeyHint: text('api_key_hint'),
+  displayName: text('display_name').notNull().default('Agent AI'),
+  instructions: text('instructions').notNull().default(''),
+  allowedRoles: text('allowed_roles').array().notNull().default(sql`'{admin,member,viewer}'::text[]`),
+  mentionsEnabled: boolean('mentions_enabled').notNull().default(true),
+  answerAgents: boolean('answer_agents').notNull().default(false),
+  /** 0 = bez limitu. */
+  monthlyBudgetCents: integer('monthly_budget_cents').notNull().default(0),
+  dailyRequestsPerUser: integer('daily_requests_per_user').notNull().default(200),
+  maxSteps: integer('max_steps').notNull().default(12),
+  maxWritesPerRun: integer('max_writes_per_run').notNull().default(20),
+  /** Ceny w centach (USD) za milion tokenów, do szacowania kosztu. */
+  priceInputCents: integer('price_input_cents').notNull().default(400),
+  priceOutputCents: integer('price_output_cents').notNull().default(2000),
+  priceCachedCents: integer('price_cached_cents').notNull().default(20),
+  retentionDays: integer('retention_days').notNull().default(90),
+  lastTestAt: ts('last_test_at'),
+  lastTestOk: boolean('last_test_ok'),
+  lastError: text('last_error'),
+  updatedBy: uuid('updated_by').references(() => principals.id, { onDelete: 'set null' }),
+  updatedAt: ts('updated_at'),
+});
+
+/** Rozmowa osoby z Agentem AI (zakładka Agent). */
+export const assistantConversations = pgTable(
+  'assistant_conversations',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => principals.id, { onDelete: 'cascade' }),
+    title: text('title').notNull().default('Nowa rozmowa'),
+    /** Obiekt, z którego otwarto rozmowę: project | task | note | diagram | artifact. */
+    contextType: text('context_type'),
+    contextKey: text('context_key'),
+    /** web | mobile | api */
+    source: text('source').notNull().default('web'),
+    /**
+     * Historia w formacie dostawcy (tylko dopisywana): bloki myślenia i narzędzi wracają do modelu bez zmian.
+     * Po zmianie dostawcy albo modelu historia jest budowana od nowa z wiadomości.
+     */
+    native: jsonb('native').$type<{ provider: string; model: string; messages: unknown[] } | null>(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    archivedAt: ts('archived_at'),
+  },
+  (t) => [index('assistant_conversations_owner_idx').on(t.ownerId, t.updatedAt)],
+);
+
+export const assistantRunStatus = pgEnum('assistant_run_status', [
+  'queued',
+  'running',
+  'awaiting_confirmation',
+  'succeeded',
+  'failed',
+  'cancelled',
+]);
+
+/** Jeden przebieg agenta: odpowiedź w rozmowie albo na wzmiankę. Liczniki zużycia i kosztu. */
+export const assistantRuns = pgTable(
+  'assistant_runs',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    /** chat | mention */
+    trigger: text('trigger').notNull(),
+    conversationId: uuid('conversation_id').references(() => assistantConversations.id, {
+      onDelete: 'cascade',
+    }),
+    requestedBy: uuid('requested_by').references(() => principals.id, { onDelete: 'set null' }),
+    /** Wzmianka: obiekt i jego klucz (task, note, diagram, project, chat_message). */
+    objectType: text('object_type'),
+    objectId: text('object_id'),
+    objectKey: text('object_key'),
+    projectId: uuid('project_id'),
+    /** Komentarz albo wiadomość czatu ze wzmianką (odpowiedź trafia w to samo miejsce). */
+    sourceId: text('source_id'),
+    status: assistantRunStatus('status').notNull().default('queued'),
+    provider: text('provider'),
+    model: text('model'),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    cachedTokens: integer('cached_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    /** Szacowany koszt w mikrodolarach (1e-6 USD) według cen z ustawień. */
+    costMicro: bigint('cost_micro', { mode: 'number' }).notNull().default(0),
+    steps: integer('steps').notNull().default(0),
+    writes: integer('writes').notNull().default(0),
+    latencyMs: integer('latency_ms'),
+    error: text('error'),
+    /** Stan pętli przy oczekiwaniu na potwierdzenie (wywołania narzędzi do wykonania). */
+    pending: jsonb('pending').$type<unknown>(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    startedAt: ts('started_at'),
+    finishedAt: ts('finished_at'),
+  },
+  (t) => [
+    index('assistant_runs_requested_idx').on(t.requestedBy, t.createdAt),
+    index('assistant_runs_created_idx').on(t.createdAt),
+    index('assistant_runs_queued_idx').on(t.createdAt).where(sql`${t.status} = 'queued'`),
+    index('assistant_runs_conversation_idx').on(t.conversationId, t.createdAt),
+  ],
+);
+
+/** Wiadomość w rozmowie: bloki tekstu, kroków narzędzi i potwierdzeń. */
+export const assistantMessages = pgTable(
+  'assistant_messages',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => assistantConversations.id, { onDelete: 'cascade' }),
+    runId: uuid('run_id').references(() => assistantRuns.id, { onDelete: 'set null' }),
+    /** user | assistant */
+    role: text('role').notNull(),
+    content: jsonb('content').$type<unknown[]>().notNull().default([]),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('assistant_messages_conversation_idx').on(t.conversationId, t.id)],
+);
+
+/** Dziennik wywołań narzędzi przez agenta (panel Zapytania). */
+export const assistantToolCalls = pgTable(
+  'assistant_tool_calls',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => assistantRuns.id, { onDelete: 'cascade' }),
+    callId: text('call_id').notNull(),
+    tool: text('tool').notNull(),
+    args: jsonb('args').$type<unknown>(),
+    /** ok | error | needs_confirmation | rejected */
+    status: text('status').notNull(),
+    summary: text('summary').notNull().default(''),
+    write: boolean('write').notNull().default(false),
+    durationMs: integer('duration_ms'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('assistant_tool_calls_run_idx').on(t.runId, t.createdAt)],
 );

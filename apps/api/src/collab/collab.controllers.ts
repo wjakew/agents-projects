@@ -105,6 +105,20 @@ export class CommentsController {
     return this.svc.create(a, 'diagram', key, b.body);
   }
 
+  @Get('projects/:key/comments')
+  projectComments(@CurrentActor() a: Actor, @Param('key', projectKey) key: string): Promise<CommentDto[]> {
+    return this.svc.list(a, 'project', key);
+  }
+
+  @Post('projects/:key/comments')
+  addProjectComment(
+    @CurrentActor() a: Actor,
+    @Param('key', projectKey) key: string,
+    @Body(new ZodPipe(createCommentSchema)) b: { body: string },
+  ): Promise<CommentDto> {
+    return this.svc.create(a, 'project', key, b.body);
+  }
+
   @Patch('comments/:id')
   update(
     @CurrentActor() a: Actor,

@@ -2,6 +2,7 @@
 
 import { type EventDto, objectHref } from '@ap/shared';
 import Link from 'next/link';
+import { usePrincipals } from '@/lib/queries';
 import { useOpenTask } from './task-ui';
 import { cx } from './ui';
 
@@ -117,4 +118,13 @@ export function EventObjectLink({ e }: { e: EventDto }) {
       {key}
     </Link>
   );
+}
+
+/** „dla Anny Nowak”: zdarzenie zapisane przez Agenta AI w imieniu osoby (ADR-029, data.onBehalfOf). */
+export function OnBehalfOf({ e }: { e: EventDto }) {
+  const people = usePrincipals();
+  const id = e.data.via === 'assistant' && typeof e.data.onBehalfOf === 'string' ? e.data.onBehalfOf : null;
+  if (!id) return null;
+  const p = people.data?.find((x) => x.id === id);
+  return <span className="text-[13px] text-sub"> · na prośbę {p?.name ?? 'użytkownika'}</span>;
 }

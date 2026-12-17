@@ -22,6 +22,7 @@ import {
 } from 'react';
 import { ApiError } from '@/lib/api';
 import { useCreateTask, useDelete, useProjects, useTask, useUpdateTask } from '@/lib/queries';
+import { AskAgentButton } from './assistant/ask-agent';
 import { Comments } from './comments';
 import { HistoryButton } from './history';
 import { Icons } from './icons';
@@ -613,6 +614,7 @@ function TaskDrawer() {
             / <span className="font-medium">{key}</span>
           </span>
           <span className="flex-1" />
+          {t ? <AskAgentButton type="task" objectKey={t.key} /> : null}
           {t ? <HistoryButton type="task" objectKey={t.key} className="h-8" /> : null}
           {t && canDelete ? (
             confirm ? (

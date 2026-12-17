@@ -57,6 +57,16 @@ Administracja → Poczta i powiadomienia (ADR-023). Ustawienia w panelu mają pi
 - **Zasady powiadomień**: domyślne kanały (e-mail, push) dla typów, typy obowiązkowe, opóźnienie e-maila zbiorczego (5 min – raz dziennie) i godziny ciszy. Każdy wybiera własne typy w menu powiadomień (dzwonek), poza obowiązkowymi.
 - **Szablony**: temat i tekst nad przyciskiem dla zaproszenia, resetu hasła, e-maila zbiorczego i przypomnienia o kluczach oraz wspólna stopka. Tytuł, przycisk i link ustawia system.
 
+## Agent AI
+
+Administracja → Agent AI (ADR-029). Wyłączony, dopóki go nie włączysz.
+
+- **Dostawca**: Claude (Anthropic, domyślnie `claude-opus-5-5`), OpenAI, DeepSeek albo serwer zgodny z OpenAI (OpenRouter, Ollama, vLLM: wpisz adres API). Klucz jest szyfrowany i nie wraca do przeglądarki; zmiana dostawcy go usuwa. **Pobierz listę** podpowiada modele, **Testuj** sprawdza połączenie przed zapisem. Ceny za milion tokenów uzupełniają się dla znanych modeli; służą do liczenia kosztów i budżetu.
+- **Nazwa agenta** to nazwa do wzmianek (`@Agent AI`) i podpis odpowiedzi; **Dodatkowe instrukcje** dopisują zasady zespołu.
+- **Dostęp i limity**: role z dostępem (Viewer tylko czyta), wzmianki i odpowiadanie innym agentom (domyślnie wyłączone, chroni przed pętlami), budżet miesięczny w USD, dzienny limit zapytań na osobę, kroki i zmiany na jedno zapytanie, przechowywanie rozmów (domyślnie 90 dni).
+- **Zużycie**: zapytania, tokeny, koszt dzienny, budżet, osoby i narzędzia. **Zapytania**: dziennik z kosztem i krokami; przy prywatnych rozmowach bez treści, przy wzmiankach z odpowiedzią.
+- Przebiegi wykonuje worker (`RUN_WORKER`); bez niego wiadomości czekają w kolejce. Treści wysyłane agentowi trafiają do wybranego dostawcy: jeśli dane nie mogą opuścić firmy, użyj modelu lokalnego.
+
 ## Konfiguracja
 
 Pełna lista zmiennych z opisami: [`.env.prod.example`](../.env.prod.example). Najważniejsze:

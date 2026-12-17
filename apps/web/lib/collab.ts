@@ -15,8 +15,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import { invalidateWork } from './queries';
 
-export type CommentTarget = { type: 'task' | 'note' | 'diagram'; key: string };
-const PLURAL = { task: 'tasks', note: 'notes', diagram: 'diagrams' } as const;
+export type CommentTarget = { type: 'task' | 'note' | 'diagram' | 'project'; key: string };
+const PLURAL = { task: 'tasks', note: 'notes', diagram: 'diagrams', project: 'projects' } as const;
 const targetPath = (t: CommentTarget) => `/${PLURAL[t.type]}/${t.key}`;
 
 // ---------- Komentarze ----------

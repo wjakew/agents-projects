@@ -1362,6 +1362,21 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
           responses: { ...ok(ref('Comment'), 'Dodano', '201'), ...errors },
         }),
       },
+      '/projects/{key}/comments': {
+        parameters: [keyParam('key', 'WEB')],
+        get: op('Komentarze w projekcie (dyskusja)', {
+          tags: ['Komentarze'],
+          description: scope('projects.read'),
+          responses: { ...ok(arr(ref('Comment'))), ...errors },
+        }),
+        post: op('Dodaj komentarz w projekcie', {
+          tags: ['Komentarze'],
+          description: `${scope('projects.update')}. Wzmianka \`@Imię Nazwisko\` powiadamia osobę; wzmianka Agenta AI zleca mu zadanie.`,
+          parameters: [idem],
+          requestBody: body('CreateComment'),
+          responses: { ...ok(ref('Comment'), 'Dodano', '201'), ...errors },
+        }),
+      },
       '/comments/{id}': {
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
         patch: op('Edytuj własny komentarz', {

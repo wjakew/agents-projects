@@ -116,6 +116,12 @@ Skutek: zdarzenia nie trafiają do SSE i webhooków, kosz się nie czyści, e-ma
 2. `dc restart worker`. Po starcie dispatcher sam nadrobi zaległe zdarzenia od kursora `dispatch_state`.
 
 <a id="baza-danych"></a>
+### Agent AI nie odpowiada
+
+1. Administracja → Agent AI → **Testuj**. Błąd klucza, limitu albo modelu u dostawcy jest w komunikacie; zakładka **Zapytania** z filtrem **Błędy** pokazuje, od kiedy.
+2. Zapytania stoją w stanie „W kolejce”: worker nie działa albo nie słucha (`dc logs --since 15m worker | grep -i assistant`). Runner co 5 s sprawdza zaległe przebiegi, więc wystarczy działający worker (`dc restart worker`).
+3. „Budżet wyczerpany” albo „dzienny limit”: zmień limity w zakładce **Dostęp i limity**. Przebiegi bez postępu przez 30 minut runner sam kończy błędem.
+
 ### PostgresNiedostepny
 
 1. `dc logs --since 15m postgres`, `df -h` (pełny dysk to najczęstsza przyczyna, zob. [Dysk](#dysk)).
@@ -243,6 +249,7 @@ Bez `API_KEY_PEPPER` z sejfu dane wrócą, ale wszystkie klucze API agentów i s
 | Test odtworzenia `./scripts/restore.sh` | co miesiąc |
 | Aktualizacja obrazów bazowych i zależności (`pnpm audit`, nowe wydanie) | co miesiąc |
 | Przegląd agentów i kluczy (wygasające, nieużywane) | co miesiąc |
+| Agent AI: koszt wobec budżetu, błędy w zakładce Zapytania, cennik modelu | co miesiąc |
 | Pełne ćwiczenie DR na czystym serwerze | co pół roku |
 | Przegląd bezpieczeństwa (ASVS L2, `docs/bezpieczenstwo.md`) | przed każdym większym wydaniem |
 | Instancja demo dla App Review: log codziennego resetu, odświeżenie migawki ([instancja-demo.md](instancja-demo.md)) | co miesiąc i przed każdą wysyłką aplikacji iOS do recenzji |

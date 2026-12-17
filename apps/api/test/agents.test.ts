@@ -585,6 +585,8 @@ describe('dokumentacja OpenAPI', () => {
         'POST /notes/{key}/comments',
         'GET /diagrams/{key}/comments',
         'POST /diagrams/{key}/comments',
+        'GET /projects/{key}/comments',
+        'POST /projects/{key}/comments',
         'PATCH /comments/{id}',
         'DELETE /comments/{id}',
         'GET /chat/channels',

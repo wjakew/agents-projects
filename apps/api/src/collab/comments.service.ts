@@ -5,6 +5,7 @@ import {
   diagrams as diagramsT,
   notes as notesT,
   principals,
+  projects as projectsT,
   tasks as tasksT,
   users,
 } from '@ap/db';
@@ -14,16 +15,23 @@ import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { AgentAuthService } from '../agents/agent-auth.service';
 import { AuditService } from '../audit/audit.service';
 import type { Actor } from '../common/decorators';
+import { authorId } from '../common/request-context';
 import { InjectDb } from '../db/db.module';
 import { assertCan, inScope } from '../work/access';
 import { asRef, iso, isoOrNull, pref } from '../work/common';
 import { DiagramsService } from '../work/diagrams.service';
 import { excerpt, NotesService } from '../work/notes.service';
 import { NotificationsService, type NotifyItem } from '../work/notifications.service';
+import { ProjectsService } from '../work/projects.service';
 import { TasksService } from '../work/tasks.service';
 
-export type CommentTarget = 'task' | 'note' | 'diagram';
-export const COMMENT_RESOURCE = { task: 'tasks', note: 'notes', diagram: 'diagrams' } as const;
+export type CommentTarget = 'task' | 'note' | 'diagram' | 'project';
+export const COMMENT_RESOURCE = {
+  task: 'tasks',
+  note: 'notes',
+  diagram: 'diagrams',
+  project: 'projects',
+} as const;
 const RESOURCE = COMMENT_RESOURCE;
 
 interface Target {
@@ -50,6 +58,7 @@ export class CommentsService {
     private readonly tasks: TasksService,
     private readonly notes: NotesService,
     private readonly diagrams: DiagramsService,
+    private readonly projects: ProjectsService,
     private readonly notifications: NotificationsService,
     private readonly agentAuth: AgentAuthService,
   ) {}
@@ -66,6 +75,24 @@ export class CommentsService {
         projectId: r.projectId,
         leadId: r.leadId,
         watchers: [r.assignee?.id, r.createdById].filter((x): x is string => !!x),
+      };
+    }
+    if (type === 'project') {
+      // Komentarze pod projektem (ADR-029): czyta każdy z odczytem projektu, powiadamia lidera.
+      const p = await this.projects.get(actor, key);
+      const [r] = await this.db
+        .select({ id: projectsT.id, leadId: projectsT.leadId })
+        .from(projectsT)
+        .where(and(eq(projectsT.key, p.key), isNull(projectsT.deletedAt)));
+      if (!r) throw new NotFoundException(`Nie znaleziono projektu ${key}`);
+      return {
+        type,
+        id: r.id,
+        key: p.key,
+        title: p.name,
+        projectId: r.id,
+        leadId: r.leadId,
+        watchers: [r.leadId].filter((x): x is string => !!x),
       };
     }
     if (type === 'diagram') {
@@ -153,7 +180,13 @@ export class CommentsService {
     return out;
   }
 
-  private notifyItems(t: Target, type: 'mention' | 'comment', ids: string[], body: string): NotifyItem[] {
+  private notifyItems(
+    t: Target,
+    type: 'mention' | 'comment',
+    ids: string[],
+    body: string,
+    sourceId?: string,
+  ): NotifyItem[] {
     return ids.map((recipientId) => ({
       recipientId,
       type,
@@ -163,6 +196,7 @@ export class CommentsService {
       title: t.title,
       excerpt: excerpt(body, 200),
       projectId: t.projectId,
+      sourceId,
     }));
   }
 
@@ -176,7 +210,7 @@ export class CommentsService {
     const id = await this.db.transaction(async (tx) => {
       const [c] = await tx
         .insert(comments)
-        .values({ targetType: type, targetId: t.id, bodyMd: body, mentions, authorId: actor.id })
+        .values({ targetType: type, targetId: t.id, bodyMd: body, mentions, authorId: authorId(actor.id) })
         .returning({ id: comments.id });
       await this.audit.record(tx, {
         type: 'comment.created',
@@ -187,8 +221,8 @@ export class CommentsService {
         data: { key: t.key, commentId: c!.id, excerpt: excerpt(body, 200), mentions },
       });
       await this.notifications.notify(tx, actor.id, [
-        ...this.notifyItems(t, 'mention', mentions, body),
-        ...this.notifyItems(t, 'comment', watchers, body),
+        ...this.notifyItems(t, 'mention', mentions, body, c!.id),
+        ...this.notifyItems(t, 'comment', watchers, body, c!.id),
       ]);
       return c!.id;
     });
@@ -210,7 +244,8 @@ export class CommentsService {
   }
 
   private async keyOf(type: CommentTarget, id: string): Promise<string> {
-    const table = type === 'task' ? tasksT : type === 'note' ? notesT : diagramsT;
+    const table =
+      type === 'task' ? tasksT : type === 'note' ? notesT : type === 'diagram' ? diagramsT : projectsT;
     const [r] = await this.db.select({ key: table.key }).from(table).where(eq(table.id, id));
     if (!r) throw new NotFoundException('Nie znaleziono komentarza');
     return r.key;
@@ -236,7 +271,7 @@ export class CommentsService {
         projectId: t.projectId,
         data: { key: t.key, commentId: id, excerpt: excerpt(body, 200), mentions },
       });
-      await this.notifications.notify(tx, actor.id, this.notifyItems(t, 'mention', added, body));
+      await this.notifications.notify(tx, actor.id, this.notifyItems(t, 'mention', added, body, id));
     });
     return (await this.load(eq(comments.id, id)))[0]!;
   }
