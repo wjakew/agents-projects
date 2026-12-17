@@ -22,6 +22,7 @@ public struct RootView: View {
       if let demo = DemoScenario.current {
         model = demo.model()
       } else {
+        LaunchLink.resetIfNeeded(keychain: keychain)
         model = AppModel(keychain: keychain)
       }
     #else
