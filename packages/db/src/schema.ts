@@ -61,6 +61,8 @@ export const users = pgTable(
     totpLastStep: integer('totp_last_step'),
     /** Konto pokazowe (ADR-026): logowanie bez TOTP, gdy serwer ma DEMO_ACCOUNTS=true. Nigdy dla administratora. */
     demo: boolean('demo').notNull().default(false),
+    /** Konto usunięte przez właściciela (ADR-027): dane osobowe zanonimizowane, logowanie niemożliwe. */
+    deletedAt: ts('deleted_at'),
     /** Pulpit: ostatnie otwarcie (przesuwane przy każdym) i koniec poprzedniej wizyty („Co się zmieniło od…”). */
     dashboardVisitAt: ts('dashboard_visit_at'),
     dashboardSeenAt: ts('dashboard_seen_at'),

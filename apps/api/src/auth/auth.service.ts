@@ -1,7 +1,20 @@
-import { type Db, passwordResets, principals, users } from '@ap/db';
-import type { LoginTotpInput, MeDto } from '@ap/shared';
+import {
+  agents,
+  type Db,
+  emailDeliveries,
+  mobileDevices,
+  notifications,
+  passwordResets,
+  principals,
+  projectMembers,
+  recoveryCodes,
+  savedFilters,
+  users,
+} from '@ap/db';
+import type { DeleteAccountInput, LoginTotpInput, MeDto } from '@ap/shared';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   HttpException,
   HttpStatus,
@@ -11,7 +24,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, count, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service';
 import { hashToken, newToken } from '../common/crypto';
 import { type AuthUser, sessionRef } from '../common/decorators';
@@ -25,6 +38,9 @@ import { hashPassword, verifyPassword } from './password';
 import { type NewSession, SessionService } from './session.service';
 import { TotpService } from './totp.service';
 
+/** Podpis treści osoby, która usunęła konto (ADR-027). */
+export const DELETED_USER_NAME = 'Usunięty użytkownik';
+const DELETED_USER_COLOR = '#6b778c';
 const RESET_TTL_MS = 60 * 60 * 1000;
 const LOCKOUT_WINDOW_S = 15 * 60;
 /** Drugi krok logowania: 5 minut i 5 prób na jedno podanie hasła. */
@@ -333,6 +349,111 @@ export class AuthService {
     if (u.mobile) await this.sessions.revokeDevice(u.sessionId, 'logout');
     else await this.sessions.revoke(u.sessionId);
     this.log.log(`auth.logout user=${u.id}${u.mobile ? ` device=${u.sessionId}` : ''}`);
+  }
+
+  /**
+   * Usunięcie własnego konta (ADR-027): potwierdzenie hasłem i drugim składnikiem, potem anonimizacja w jednej
+   * transakcji. Treści osoby zostają (podpisane „Usunięty użytkownik”), dane osobowe i dostęp znikają.
+   */
+  async deleteAccount(u: AuthUser, input: DeleteAccountInput, meta: Meta): Promise<void> {
+    const key = this.failKey(u.email);
+    await this.assertNotLocked(key, meta);
+    const [row] = await this.db
+      .select({ passwordHash: users.passwordHash, totpEnabledAt: users.totpEnabledAt, role: users.role })
+      .from(users)
+      .where(and(eq(users.id, u.id), isNull(users.deletedAt)));
+    if (!row) throw new NotFoundException('Nie znaleziono konta');
+    if (!(await verifyPassword(row.passwordHash, input.password))) {
+      await this.recordFail(key);
+      throw new BadRequestException({
+        detail: 'Nieprawidłowe hasło',
+        errors: [{ path: 'password', message: 'Nieprawidłowe hasło' }],
+      });
+    }
+    // Konto pokazowe nie ma drugiego składnika (ADR-026); reset instancji demo przywraca je razem z danymi.
+    if (row.totpEnabledAt && !u.demo) {
+      if (!input.code && !input.recoveryCode)
+        throw new BadRequestException({
+          detail: 'Podaj kod z aplikacji uwierzytelniającej albo kod zapasowy',
+          errors: [{ path: 'code', message: 'Podaj kod z aplikacji uwierzytelniającej' }],
+        });
+      const ok = input.code
+        ? await this.totp.checkCode(u.id, input.code)
+        : await this.totp.useRecoveryCode(this.db, u.id, input.recoveryCode!);
+      if (!ok) {
+        await this.recordFail(key);
+        throw new BadRequestException({
+          detail: 'Nieprawidłowy kod',
+          errors: [{ path: input.code ? 'code' : 'recoveryCode', message: 'Nieprawidłowy kod' }],
+        });
+      }
+    }
+    await this.redis.client.del(key);
+    // Losowe hasło, którego nikt nie zna: konto i tak jest zablokowane, a skrót nie zdradza starego hasła.
+    const passwordHash = await hashPassword(newToken());
+    await this.db.transaction(async (tx) => {
+      if (row.role === 'admin') {
+        // Ta sama blokada co przy odebraniu roli: równoległe zmiany nie zostawią systemu bez administratora.
+        await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.role, 'admin'), eq(users.status, 'active')))
+          .for('update');
+        const [c] = await tx
+          .select({ n: count() })
+          .from(users)
+          .where(and(eq(users.role, 'admin'), eq(users.status, 'active'), ne(users.id, u.id)));
+        if (!c?.n)
+          throw new ConflictException(
+            'Jesteś jedynym administratorem. Nadaj rolę administratora innej osobie, zanim usuniesz konto.',
+          );
+      }
+      const now = new Date();
+      await this.sessions.revokeAllForUser(u.id, tx, 'account_deleted');
+      await tx.delete(mobileDevices).where(eq(mobileDevices.userId, u.id));
+      await tx.delete(recoveryCodes).where(eq(recoveryCodes.userId, u.id));
+      await tx.delete(passwordResets).where(eq(passwordResets.userId, u.id));
+      await tx.delete(notifications).where(eq(notifications.recipientId, u.id));
+      await tx.delete(savedFilters).where(eq(savedFilters.ownerId, u.id));
+      await tx.delete(projectMembers).where(eq(projectMembers.principalId, u.id));
+      await tx.delete(emailDeliveries).where(eq(sql`lower(${emailDeliveries.to})`, u.email.toLowerCase()));
+      const released = await tx
+        .update(agents)
+        .set({ ownerId: null, updatedAt: now })
+        .where(eq(agents.ownerId, u.id))
+        .returning({ id: agents.id });
+      await tx
+        .update(users)
+        .set({
+          email: `usuniete-${u.id}@usuniete.invalid`,
+          passwordHash,
+          status: 'disabled',
+          deletedAt: now,
+          totpSecretEnc: null,
+          totpEnabledAt: null,
+          totpLastStep: null,
+          demo: false,
+          mustChangePassword: false,
+          notifyEmail: false,
+          emailTypes: null,
+          dashboardVisitAt: null,
+          dashboardSeenAt: null,
+          updatedAt: now,
+        })
+        .where(eq(users.id, u.id));
+      await tx
+        .update(principals)
+        .set({ displayName: DELETED_USER_NAME, avatarColor: DELETED_USER_COLOR })
+        .where(eq(principals.id, u.id));
+      await this.audit.record(tx, {
+        type: 'user.deleted',
+        actorId: u.id,
+        objectType: 'user',
+        objectId: u.id,
+        data: { via: u.mobile ? 'mobile' : 'web', agentsWithoutOwner: released.map((a) => a.id) },
+      });
+    });
+    this.log.log(`auth.account_deleted user=${u.id}`);
   }
 
   async logoutAll(u: AuthUser) {

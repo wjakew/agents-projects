@@ -3,6 +3,7 @@ import {
   changePasswordSchema,
   createInvitationSchema,
   createUserSchema,
+  deleteAccountSchema,
   NOTIFICATION_TYPES,
   ROLES,
   requestPasswordResetSchema,
@@ -60,25 +61,38 @@ const userProps = {
   },
 };
 
+/**
+ * Pola dodane po wydaniu aplikacji iOS: opcjonalne w kontrakcie, żeby nowa aplikacja działała też ze starszym
+ * serwerem (wygenerowany klient odrzuca odpowiedź bez pola wymaganego).
+ */
+const later = (o: { required: string[] } & Record<string, unknown>, ...keys: string[]) => ({
+  ...o,
+  required: o.required.filter((k) => !keys.includes(k)),
+});
+
 const schemas: Record<string, Json> = {
   EmailPreference: obj({
     type: str(undefined, { enum: [...NOTIFICATION_TYPES] }),
     enabled: { type: 'boolean' },
     locked: { type: 'boolean', description: 'Obowiązkowe w zasadach organizacji: nie da się wyłączyć' },
   }),
-  AuthMe: obj({
-    ...userProps,
-    notifyEmail: { type: 'boolean' },
-    emailTypes: arr(ref('EmailPreference')),
-    setup: nullable(
-      str('Kolejny wymagany krok konfiguracji konta; null, gdy konto jest gotowe', {
-        enum: ['password', 'totp'],
-      }),
-    ),
-    recoveryCodesLeft: { type: 'integer', description: 'Niewykorzystane kody zapasowe' },
-  }),
+  AuthMe: later(
+    obj({
+      ...userProps,
+      notifyEmail: { type: 'boolean' },
+      emailTypes: arr(ref('EmailPreference')),
+      setup: nullable(
+        str('Kolejny wymagany krok konfiguracji konta; null, gdy konto jest gotowe', {
+          enum: ['password', 'totp'],
+        }),
+      ),
+      recoveryCodesLeft: { type: 'integer', description: 'Niewykorzystane kody zapasowe' },
+    }),
+    'demo',
+  ),
   UpdateMyPreferences: input(updatePreferencesSchema),
   ChangePassword: input(changePasswordSchema),
+  DeleteAccount: input(deleteAccountSchema),
   SetupPassword: input(setupPasswordSchema),
   TotpSetup: obj({
     secret: str('Sekret base32 do wpisania ręcznie'),
@@ -88,16 +102,19 @@ const schemas: Record<string, Json> = {
   RecoveryCodes: obj({ codes: arr(str()) }),
   RequestPasswordReset: input(requestPasswordResetSchema),
   ResetPassword: input(resetPasswordSchema),
-  UserAccount: obj({
-    ...userProps,
-    status: str(undefined, { enum: [...USER_STATUSES] }),
-    lastLoginAt: nullable(dateTime),
-    createdAt: dateTime,
-    mustChangePassword: {
-      type: 'boolean',
-      description: 'Hasło tymczasowe od administratora, jeszcze niezmienione',
-    },
-  }),
+  UserAccount: later(
+    obj({
+      ...userProps,
+      status: str(undefined, { enum: [...USER_STATUSES] }),
+      lastLoginAt: nullable(dateTime),
+      createdAt: dateTime,
+      mustChangePassword: {
+        type: 'boolean',
+        description: 'Hasło tymczasowe od administratora, jeszcze niezmienione',
+      },
+    }),
+    'demo',
+  ),
   UsersSettings: obj({
     demoAccounts: {
       type: 'boolean',
@@ -214,6 +231,16 @@ const paths: Record<string, Json> = {
       tags: [account],
       description: 'Kończy wszystkie sesje, także bieżącą.',
       responses: { ...noContent, ...pick('401') },
+    }),
+  },
+  '/auth/account/delete': {
+    post: op('Usunięcie własnego konta', {
+      operationId: 'deleteMyAccount',
+      tags: [account],
+      description:
+        'ADR-027. Potwierdzenie hasłem i, przy włączonym TOTP (poza kontem pokazowym), kodem `code` albo `recoveryCode`. Konto zostaje zanonimizowane: treści zostają podpisane „Usunięty użytkownik”, sesje, urządzenia i dane osobowe znikają. Nieodwracalne. Ostatni aktywny administrator dostaje 409. Z aplikacji wymaga DPoP.',
+      requestBody: body('DeleteAccount'),
+      responses: { ...noContent, ...pick('400', '401', '409', '429') },
     }),
   },
   '/users': {

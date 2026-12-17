@@ -77,6 +77,17 @@ export const createInvitationSchema = z.object({ email: emailSchema, role: roleS
 export const acceptInvitationSchema = z.object({ name: nameSchema, password: passwordSchema });
 export const requestPasswordResetSchema = z.object({ email: emailSchema });
 export const resetPasswordSchema = z.object({ password: passwordSchema });
+/** Usunięcie własnego konta (ADR-027): hasło i, przy włączonym TOTP, kod z aplikacji albo kod zapasowy. */
+export const deleteAccountSchema = z
+  .object({
+    password: z.string({ error: 'Podaj hasło' }).min(1, 'Podaj hasło').max(128),
+    code: totpCodeSchema.optional(),
+    recoveryCode: recoveryCodeSchema.optional(),
+  })
+  .strict()
+  .refine((v) => !(v.code && v.recoveryCode), { error: 'Podaj kod z aplikacji albo kod zapasowy, nie oba' });
+export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;
+
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string({ error: 'Podaj obecne hasło' }).min(1, 'Podaj obecne hasło').max(128),

@@ -10,6 +10,7 @@ Agents Project to menedżer zadań i notatek dla zespołu, w którym część pr
 - Sesja wygasa po 14 dniach bez aktywności i najpóźniej 30 dni po zalogowaniu.
 - **Menu konta** (awatar w prawym górnym rogu):
   - **Hasło i sesje**: zmiana hasła (wymaga obecnego; wylogowuje Twoje inne urządzenia) i „Wyloguj ze wszystkich urządzeń”.
+  - **Usuń konto** (na dole okna, w aplikacji: Konto → Usuń konto): hasło i kod z aplikacji uwierzytelniającej albo kod zapasowy. Znikają e-mail, nazwa, hasło, weryfikacja dwuetapowa, sesje, urządzenia, powiadomienia i zapisane filtry. Zadania, komentarze i notatki zostają w projektach, podpisane „Usunięty użytkownik”. Nie da się tego cofnąć; żeby wrócić, administrator musi Cię zaprosić ponownie. Ostatni administrator najpierw nadaje rolę komuś innemu.
   - Motyw: jasny, ciemny albo systemowy.
   - Skróty klawiszowe, wylogowanie.
 

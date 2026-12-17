@@ -182,6 +182,122 @@ function TotpSection() {
   );
 }
 
+/**
+ * Usunięcie własnego konta (ADR-027): hasło i kod z aplikacji (albo kod zapasowy). Konto zostaje zanonimizowane,
+ * treści zostają podpisane „Usunięty użytkownik”.
+ */
+function DeleteAccountDialog({
+  open,
+  onOpenChange,
+  me,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  me?: MeDto;
+}) {
+  const router = useRouter();
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [useRecovery, setUseRecovery] = useState(false);
+  const needsCode = !!me?.totpEnabled && !me?.demo;
+  const remove = useMutation({
+    mutationFn: () =>
+      api<void>('/auth/account/delete', {
+        body: {
+          password,
+          ...(needsCode
+            ? useRecovery
+              ? { recoveryCode: code.trim() }
+              : { code: normalizeTotpCode(code) }
+            : {}),
+        },
+      }),
+    onSuccess: () => {
+      router.replace('/login?usunieto=1');
+      router.refresh();
+    },
+  });
+  const err = remove.error instanceof ApiError ? remove.error : null;
+  const fieldErr = (k: string) => err?.fieldErrors[k];
+  const general = err && !Object.keys(err.fieldErrors).length ? err.message : null;
+  const close = (o: boolean) => {
+    onOpenChange(o);
+    if (!o) {
+      remove.reset();
+      setPassword('');
+      setCode('');
+      setUseRecovery(false);
+    }
+  };
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={close}
+      icon={Icons.trash}
+      title="Usunąć konto?"
+      description="Konto zostanie usunięte na stałe. Tego nie da się cofnąć."
+      confirmLabel="Usuń konto"
+      irreversible
+      busy={remove.isPending}
+      error={general}
+      onConfirm={() => {
+        if (password && (!needsCode || code)) remove.mutate();
+      }}
+    >
+      <ul className="mb-4 grid gap-1.5 text-[13px]">
+        <li>• Znikną Twój e-mail, nazwa, hasło, weryfikacja dwuetapowa, powiadomienia i zapisane filtry.</li>
+        <li>• Zostaniesz wylogowany ze wszystkich przeglądarek i urządzeń.</li>
+        <li>• Zadania, komentarze i notatki zostaną w projektach, podpisane „Usunięty użytkownik”.</li>
+        <li>
+          • Agenci, których jesteś właścicielem, działają dalej; nowego właściciela ustawi administrator.
+        </li>
+      </ul>
+      <Field label="Hasło" error={fieldErr('password')}>
+        {(id, d) => (
+          <PasswordInput
+            id={id}
+            autoComplete="current-password"
+            value={password}
+            onChange={setPassword}
+            invalid={!!fieldErr('password')}
+            describedBy={d}
+          />
+        )}
+      </Field>
+      {needsCode ? (
+        <Field
+          label={useRecovery ? 'Kod zapasowy' : 'Kod z aplikacji uwierzytelniającej'}
+          error={fieldErr(useRecovery ? 'recoveryCode' : 'code')}
+        >
+          {(id, d) => (
+            <Input
+              id={id}
+              inputMode={useRecovery ? 'text' : 'numeric'}
+              autoComplete="one-time-code"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              aria-invalid={!!fieldErr(useRecovery ? 'recoveryCode' : 'code')}
+              aria-describedby={d}
+            />
+          )}
+        </Field>
+      ) : null}
+      {needsCode ? (
+        <button
+          type="button"
+          className="text-xs font-semibold text-blue hover:underline"
+          onClick={() => {
+            setUseRecovery(!useRecovery);
+            setCode('');
+          }}
+        >
+          {useRecovery ? 'Użyj kodu z aplikacji' : 'Użyj kodu zapasowego'}
+        </button>
+      ) : null}
+    </ConfirmDialog>
+  );
+}
+
 export function AccountSecurityModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
   const [current, setCurrent] = useState('');
@@ -189,6 +305,7 @@ export function AccountSecurityModal({ open, onClose }: { open: boolean; onClose
   const [repeat, setRepeat] = useState('');
   const [done, setDone] = useState(false);
   const [confirmAll, setConfirmAll] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const me = useQuery({ queryKey: ['me', 'security'], queryFn: () => api<MeDto>('/auth/me'), enabled: open });
   // Konto pokazowe (ADR-026) dzielą osoby, którym je udostępniono: hasła i TOTP nie da się zmienić.
   const demo = !!me.data?.demo;
@@ -379,7 +496,25 @@ export function AccountSecurityModal({ open, onClose }: { open: boolean; onClose
             </Button>
           </div>
         </DialogSection>
+        <DialogSection
+          title="Usunięcie konta"
+          description="Na stałe usuwa Twoje dane osobowe i dostęp. Treści w projektach zostają."
+        >
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-red/30 bg-redbg/50 px-3.5 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">Usuń konto</p>
+              <p className="text-xs text-sub">
+                Wymaga hasła{me.data?.totpEnabled && !me.data?.demo ? ' i kodu z aplikacji' : ''}. Nie da się
+                tego cofnąć.
+              </p>
+            </div>
+            <Button variant="danger" onClick={() => setConfirmDelete(true)}>
+              {Icons.trash} Usuń konto
+            </Button>
+          </div>
+        </DialogSection>
       </Modal>
+      <DeleteAccountDialog open={confirmDelete} onOpenChange={setConfirmDelete} me={me.data} />
       <ConfirmDialog
         open={confirmAll}
         onOpenChange={(o) => {

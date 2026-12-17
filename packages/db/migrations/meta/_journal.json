@@ -148,6 +148,13 @@
       "when": 1797493959823,
       "tag": "0020_woozy_photon",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797495639167,
+      "tag": "0021_dapper_smasher",
+      "breakpoints": true
     }
   ]
 }

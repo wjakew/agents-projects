@@ -9,7 +9,7 @@ Zasada ogólna: aplikacja używa **tego samego REST `/api/v1`** co przeglądarka
 Natywna aplikacja **Agents Project na iPhone i iPad** istnieje i korzysta z tego kontraktu. Kod jest w osobnym repozytorium `agents-project-ios` (katalog obok monorepo): `README.md` (budowa, skrypty, uruchomienie z lokalnym serwerem), `docs/plan-implementacji-ios.html` (fazy I0–I9 ze stanem wdrożenia), `docs/lista-kontrolna-wydania.md` i `docs/app-store/` (materiały do App Store). Instrukcja dla użytkowników: [podręcznik użytkownika](podrecznik-uzytkownika.md#aplikacja-na-iphone-i-ipad); instancja demo dla recenzji Apple: [instancja-demo.md](instancja-demo.md).
 
 - **Wymagania:** iOS i iPadOS 27, serwer Agents Project 1.0 z włączoną aplikacją mobilną i kluczem aplikacji (Administracja → Aplikacja mobilna). App Attest i push działają tylko na fizycznym urządzeniu.
-- **Co obsługuje:** Mój dzień, zadania z filtrami i zapisanymi filtrami, tablice, projekty, komentarze ze wzmiankami, załączniki (zdjęcia, aparat, skaner dokumentów, Pliki), propozycje agentów, powiadomienia (push z akcjami na ekranie blokady), aktywność z cofaniem zmian agentów, kosz, notatki (edycja markdown z podglądem), diagramy (na iPadzie pełne płótno, na iPhonie edycja z menu), artefakty w piaskownicy, konto i bezpieczeństwo oraz wszystkie panele administracji z webu (użytkownicy, agenci, aplikacja mobilna, poczta).
+- **Co obsługuje:** Mój dzień, zadania z filtrami i zapisanymi filtrami, tablice, projekty, komentarze ze wzmiankami, załączniki (zdjęcia, aparat, skaner dokumentów, Pliki), propozycje agentów, powiadomienia (push z akcjami na ekranie blokady), aktywność z cofaniem zmian agentów, kosz, notatki (edycja markdown z podglądem), diagramy (na iPadzie pełne płótno, na iPhonie edycja z menu), artefakty w piaskownicy, konto i bezpieczeństwo (z usunięciem własnego konta, ADR-027) oraz wszystkie panele administracji z webu (użytkownicy, agenci, aplikacja mobilna, poczta).
 - **Bez sieci:** odczyt zadań i projektów z pamięci podręcznej; kolejka prostych zapisów (status, priorytet, osoba, komentarz, podzadanie, przeczytane) z `Idempotency-Key`.
 - **iPad:** lista i szczegóły obok siebie, wiele okien, przeciąganie zadań, skróty klawiszowe i polecenia w pasku menu.
 - **Czego nie ma:** paczki startowej ZIP agenta (składa ją tylko web) i usuwania agentów (API go nie ma, jest zawieszenie).
@@ -65,6 +65,7 @@ Złe hasło, blokada konta i limity prób działają jak w przeglądarce.
 - Sesja kończy się po `policy.idleDays` bez otwarcia aplikacji i najpóźniej po `policy.maxDays` od logowania. `refreshExpiresAt` i `sessionExpiresAt` mówią, kiedy.
 - `policy.requireBiometric`: przy otwarciu aplikacji wymagaj Face ID / kodu telefonu (`LAContext`), zanim pokażesz dane.
 - **Wylogowanie**: `POST /mobile/auth/logout`, potem usuń tokeny i klucz z Keychain.
+- **Usunięcie konta** (ADR-027): `POST /auth/account/delete` z DPoP, w treści `password` i (przy TOTP, poza kontem pokazowym) `code` albo `recoveryCode`. Odpowiedź 204: usuń tokeny i klucz jak przy wylogowaniu i pokaż logowanie. 409: ostatni administrator.
 
 ## 6. Step-up
 

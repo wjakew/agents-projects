@@ -49,6 +49,8 @@ export class UsersService {
       })
       .from(users)
       .innerJoin(principals, eq(principals.id, users.id))
+      // Usunięte konta (ADR-027) nie są osobami do przypisania ani do zarządzania.
+      .where(isNull(users.deletedAt))
       .orderBy(asc(users.createdAt));
     return rows.map(({ totpEnabledAt, ...r }) => ({
       ...r,
@@ -107,7 +109,7 @@ export class UsersService {
   async update(actor: AuthUser, id: string, input: UpdateUserInput): Promise<UserDto> {
     await this.db.transaction(async (tx) => {
       const [target] = await tx.select().from(users).where(eq(users.id, id)).for('update').limit(1);
-      if (!target) throw new NotFoundException('Nie znaleziono użytkownika');
+      if (!target || target.deletedAt) throw new NotFoundException('Nie znaleziono użytkownika');
       if (id === actor.id && input.status === 'disabled')
         throw new ConflictException('Nie możesz zablokować własnego konta');
       // Konto pokazowe (ADR-026): tylko na instancji z DEMO_ACCOUNTS=true i nigdy z rolą administratora.
