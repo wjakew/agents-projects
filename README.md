@@ -20,7 +20,8 @@ Plan i makiety: `docs/plan-aplikacji-ios.html`, fazy wdrożenia: `docs/plan-impl
 | `scripts/icons.sh` | generuje ikony SwiftUI z `apps/web/components/icons.tsx` |
 | `scripts/test.sh` | testy APKit i budowanie aplikacji w symulatorze (`SIM="iPad Pro 13-inch (M5)"`, `SNAPSHOT_RECORD=1`) |
 | `scripts/e2e.sh` | testy end-to-end na lokalnym serwerze z monorepo: czysta baza w Dockerze, dane z seedu, testy UI, sprzątanie |
-| `scripts/store-screenshots.sh` | zrzuty do App Store (iPhone 6,9″ i iPad 13″) z testu UI w trybie pokazowym, do `docs/app-store/screenshots` |
+| `scripts/store-screenshots.sh` | zrzuty do App Store (iPhone 6,9" i iPad 13") testem `StoreScreenshotTests` do `docs/app-store/screenshots/` |
+| `scripts/store-texts.sh` | limity znaków tekstów App Store z `docs/app-store/metadata/pl/` |
 
 Pliki `*.generated.swift` i `Colors.xcassets` nie są edytowane ręcznie: zmień źródło w webie i uruchom skrypt.
 
@@ -80,5 +81,4 @@ Lista i szczegóły obok siebie (Notatki, Diagramy, Artefakty, agenci), zadanie 
 
 ## Wydanie
 
-Lista kontrolna: `docs/lista-kontrolna-wydania.md`. Teksty i zrzuty do App Store: `docs/app-store/`.
-
+Lista kontrolna: `docs/lista-kontrolna-wydania.md`. Teksty, zrzuty, prywatność i notatki dla recenzenta: `docs/app-store/`.
