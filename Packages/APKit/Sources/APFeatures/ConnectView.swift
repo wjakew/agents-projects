@@ -63,6 +63,12 @@ struct ConnectView: View {
       Task { await use(code: url.absoluteString) }
     }
     .task {
+      #if DEBUG
+        if let link = LaunchLink.take() {
+          await use(code: link)
+          return
+        }
+      #endif
       guard let server, address.isEmpty else { return }
       address = server.absoluteString
       await checkServer()

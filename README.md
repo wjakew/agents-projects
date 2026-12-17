@@ -19,7 +19,7 @@ Plan i makiety: `docs/plan-aplikacji-ios.html`, fazy wdrożenia: `docs/plan-impl
 | `scripts/tokens.sh` | generuje kolory (jasne i ciemne) z `apps/web/app/globals.css` |
 | `scripts/icons.sh` | generuje ikony SwiftUI z `apps/web/components/icons.tsx` |
 | `scripts/test.sh` | testy APKit i budowanie aplikacji w symulatorze (`SIM="iPad Pro 13-inch (M5)"`, `SNAPSHOT_RECORD=1`) |
-| `scripts/e2e.sh` | testy end-to-end na lokalnym serwerze z monorepo: czysta baza w Dockerze, dane z seedu, testy UI, sprzątanie |
+| `scripts/e2e.sh` | testy end-to-end przed wydaniem: serwer z monorepo na czystej bazie (osobny projekt Docker Compose `ap-e2e`, porty 54100/55433/56380), konto z losowym hasłem i TOTP, dane z `seed-dev.mjs`, klucz aplikacji, propozycja agenta, test UI `EndToEndTests` (`SIM_ID=<UDID>`), sprawdzenie zapisów na serwerze; `scripts/e2e.sh serve` uruchamia tylko serwer |
 | `scripts/store-screenshots.sh` | zrzuty do App Store (iPhone 6,9" i iPad 13") testem `StoreScreenshotTests` do `docs/app-store/screenshots/` |
 | `scripts/store-texts.sh` | limity znaków tekstów App Store z `docs/app-store/metadata/pl/` |
 
