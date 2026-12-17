@@ -4,6 +4,16 @@ Dla zespołu, który buduje natywną aplikację iOS. Decyzje i uzasadnienia: ADR
 
 Zasada ogólna: aplikacja używa **tego samego REST `/api/v1`** co przeglądarka (zadania, notatki, diagramy, artefakty, projekty, komentarze, powiadomienia, `/stream`). Moduł `/mobile` dodaje tylko połączenie, logowanie, sesje, urządzenia i push. Uprawnienia są te same co w przeglądarce; różnice to step-up i DPoP.
 
+## Aplikacja
+
+Natywna aplikacja **Agents Project na iPhone i iPad** istnieje i korzysta z tego kontraktu. Kod jest w osobnym repozytorium `agents-project-ios` (katalog obok monorepo): `README.md` (budowa, skrypty, uruchomienie z lokalnym serwerem), `docs/plan-implementacji-ios.html` (fazy I0–I9 ze stanem wdrożenia), `docs/lista-kontrolna-wydania.md` i `docs/app-store/` (materiały do App Store). Instrukcja dla użytkowników: [podręcznik użytkownika](podrecznik-uzytkownika.md#aplikacja-na-iphone-i-ipad); instancja demo dla recenzji Apple: [instancja-demo.md](instancja-demo.md).
+
+- **Wymagania:** iOS i iPadOS 27, serwer Agents Project 1.0 z włączoną aplikacją mobilną i kluczem aplikacji (Administracja → Aplikacja mobilna). App Attest i push działają tylko na fizycznym urządzeniu.
+- **Co obsługuje:** Mój dzień, zadania z filtrami i zapisanymi filtrami, tablice, projekty, komentarze ze wzmiankami, załączniki (zdjęcia, aparat, skaner dokumentów, Pliki), propozycje agentów, powiadomienia (push z akcjami na ekranie blokady), aktywność z cofaniem zmian agentów, kosz, notatki (edycja markdown z podglądem), diagramy (na iPadzie pełne płótno, na iPhonie edycja z menu), artefakty w piaskownicy, konto i bezpieczeństwo oraz wszystkie panele administracji z webu (użytkownicy, agenci, aplikacja mobilna, poczta).
+- **Bez sieci:** odczyt zadań i projektów z pamięci podręcznej; kolejka prostych zapisów (status, priorytet, osoba, komentarz, podzadanie, przeczytane) z `Idempotency-Key`.
+- **iPad:** lista i szczegóły obok siebie, wiele okien, przeciąganie zadań, skróty klawiszowe i polecenia w pasku menu.
+- **Czego nie ma:** paczki startowej ZIP agenta (składa ją tylko web) i usuwania agentów (API go nie ma, jest zawieszenie).
+
 ## 1. Połączenie z serwerem
 
 1. Użytkownik wpisuje adres albo skanuje kod QR `agentsproject://connect?server=…&key=…` (panel **Administracja → Aplikacja mobilna → Klucze**).
