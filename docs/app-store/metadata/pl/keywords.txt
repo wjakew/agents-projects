@@ -1,0 +1,1 @@
+zadania,kanban,tablica,AI,agent,notatki,diagram,sprint,zespół,markdown,MCP,menedżer projektów

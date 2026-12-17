@@ -18,6 +18,8 @@ Plan i makiety: `docs/plan-aplikacji-ios.html`, fazy wdrożenia: `docs/plan-impl
 | `scripts/tokens.sh` | generuje kolory (jasne i ciemne) z `apps/web/app/globals.css` |
 | `scripts/icons.sh` | generuje ikony SwiftUI z `apps/web/components/icons.tsx` |
 | `scripts/test.sh` | testy APKit i budowanie aplikacji w symulatorze (`SIM="iPad Pro 13-inch (M5)"`, `SNAPSHOT_RECORD=1`) |
+| `scripts/store-screenshots.sh` | zrzuty do App Store (iPhone 6,9" i iPad 13") testem `StoreScreenshotTests` do `docs/app-store/screenshots/` |
+| `scripts/store-texts.sh` | limity znaków tekstów App Store z `docs/app-store/metadata/pl/` |
 
 Pliki `*.generated.swift` i `Colors.xcassets` nie są edytowane ręcznie: zmień źródło w webie i uruchom skrypt.
 
@@ -48,3 +50,7 @@ W wersji Debug przycisk „Katalog” pokazuje kolory, ikony i komponenty do por
 - Bez sieci czekają w kolejce tylko proste zapisy: status, priorytet, osoba, komentarz, podzadanie i oznaczenie jako przeczytane. Każdy wpis ma stały `Idempotency-Key`, więc ponowienie nie tworzy duplikatu.
 - Zapisy, które muszą wysłać `null` (odpięcie osoby, usunięcie terminu), idą przez `APIClient.send`, a nie przez wygenerowanego klienta. `send` używa tych samych pośredników: klucza aplikacji, DPoP, idempotencji i błędów.
 - Serwer w trybie szkiców odpowiada na zapis `202` z propozycją. Aplikacja pokazuje wtedy komunikat i zostawia poprzednią wartość.
+
+## Wydanie
+
+Lista kontrolna: `docs/lista-kontrolna-wydania.md`. Teksty, zrzuty, prywatność i notatki dla recenzenta: `docs/app-store/`.

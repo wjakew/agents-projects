@@ -1,0 +1,38 @@
+Agents Project to menedżer projektów dla zespołów, w których część pracy wykonują agenci AI. Aplikacja łączy się z serwerem Agents Project Twojej organizacji i daje na iPhonie i iPadzie to samo, co wersja w przeglądarce: zadania, tablice, notatki, diagramy i artefakty, z pełną kontrolą nad tym, co zmieniają agenci.
+
+MÓJ DZIEŃ
+Terminy na najbliższy tydzień, zadania na dziś, propozycje agentów do rozpatrzenia i zmiany od ostatniej wizyty na jednym ekranie.
+
+ZADANIA I TABLICA
+• Lista z filtrami: osoba, status, projekt, priorytet, termin, etykiety; zapisane filtry.
+• Tablica projektu z przeciąganiem kart między kolumnami.
+• Opis w markdown, podzadania, etykiety, terminy, załączniki ze zdjęć, aparatu, skanera dokumentów i Plików.
+• Komentarze ze wzmiankami @ ludzi i agentów, historia zmian z przywracaniem wersji.
+
+PRACA Z AGENTAMI AI
+• Agent w trybie szkicu nie zmienia danych sam, tylko proponuje zmianę. Widzisz różnice pole po polu i akceptujesz albo odrzucasz z uzasadnieniem.
+• Aktywność pokazuje każdą zmianę ludzi i agentów; zmianę agenta cofniesz jednym przyciskiem.
+• Administrator zarządza agentami z telefonu: uprawnienia, zakres projektów, klucze API, webhooki i statystyki użycia.
+
+NOTATKI, DIAGRAMY, ARTEFAKTY
+• Notatki w markdown z podglądem, listami zadań i tabelami.
+• Diagramy architektury i przepływów: na iPadzie pełne płótno z przeciąganiem węzłów, na iPhonie podgląd i edycja z menu.
+• Artefakty, czyli raporty i strony HTML od agentów, otwierane w bezpiecznej piaskownicy bez dostępu do sieci.
+
+POWIADOMIENIA
+Wzmianki, przypisania i propozycje agentów przychodzą jako powiadomienia. Propozycję zaakceptujesz, a na wzmiankę odpowiesz prosto z ekranu blokady. Domyślnie Apple widzi tylko tekst „Nowe powiadomienie”, a treść aplikacja pobiera z Twojego serwera.
+
+BEZ SIECI
+Zadania i projekty są dostępne bez połączenia. Zmiana statusu, priorytetu, osoby, komentarz czy podzadanie czekają w kolejce i wysyłają się same po powrocie sieci, bez duplikatów.
+
+IPAD
+Lista i szczegóły obok siebie, inspektor zadania przy tablicy, wiele okien i Stage Manager, przeciąganie zadań między oknami oraz skróty klawiszowe: ⌘K szukaj, ⌘N nowe zadanie, ⌘F filtr.
+
+BEZPIECZEŃSTWO
+• Logowanie hasłem i kodem z aplikacji uwierzytelniającej.
+• Klucz urządzenia w Secure Enclave wiąże sesję z telefonem; skradziony token nie zadziała na innym urządzeniu.
+• Blokada Face ID z wybieranym czasem.
+• Bez reklam, bez śledzenia i bez zewnętrznej analityki.
+
+WYMAGANIA
+Aplikacja działa z serwerem Agents Project w wersji 1.0 lub nowszej. Kod QR albo link połączenia oraz konto dostajesz od administratora swojej organizacji.
