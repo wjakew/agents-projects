@@ -221,6 +221,7 @@ public final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
     let center = UNUserNotificationCenter.current()
     center.setNotificationCategories(PushCategories.all)
     center.delegate = self
+    DiagnosticsCollector.shared.start()
     log.info("Delegat powiadomień gotowy")
     return true
   }

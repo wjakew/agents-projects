@@ -76,6 +76,11 @@ struct MoreView: View {
         } label: {
           Label { Text("Powiadomienia") } icon: { Icon(.bell, size: 18).foregroundStyle(APColor.sub) }
         }
+        NavigationLink {
+          AboutView()
+        } label: {
+          Label { Text("Informacje") } icon: { Image(systemName: "info.circle").foregroundStyle(APColor.sub) }
+        }
       }
       Section("Serwer") {
         LabeledContent("Serwer", value: model.profile?.name ?? "")
