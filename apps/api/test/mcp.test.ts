@@ -581,3 +581,38 @@ describe('webhooki przez MCP', () => {
     expect(perms.capabilities.find((x) => x.id === 'mcp-webhooks-read')?.allowed).toBe(true);
   });
 });
+
+describe('czat przez MCP (ADR-028)', () => {
+  it('agent czyta kanały, pisze z odnośnikiem, odpowiada w wątku i reaguje', async () => {
+    await seed();
+    const { secret } = await agent();
+    const c = await connect(secret);
+    const channels = await call<{ items: { slug: string; kind: string }[] }>(c, 'list_chat_channels');
+    expect(channels.items.map((x) => x.slug)).toEqual(['tablica', 'ogolny']);
+    const root = await call<{ id: string; source: string; refs: { key: string; title: string }[] }>(
+      c,
+      'post_chat_message',
+      { body: 'Raport dla #WEB-1 gotowy, @Anna Nowak' },
+    );
+    expect(root).toMatchObject({ source: 'mcp', refs: [{ key: 'WEB-1', title: 'Projekt nagłówka' }] });
+    await call(c, 'post_chat_message', { body: 'Szczegóły w wątku', replyTo: root.id });
+    await call(c, 'react_chat_message', { messageId: root.id, reaction: 'done' });
+    const thread = await call<{
+      message: { replyCount: number; reactions: { code: string }[] };
+      replies: unknown[];
+    }>(c, 'read_chat_thread', { messageId: root.id });
+    expect(thread.message).toMatchObject({ replyCount: 1, reactions: [{ code: 'done' }] });
+    expect(thread.replies).toHaveLength(1);
+    const read = await call<{ items: { body: string }[] }>(c, 'read_chat', { channel: 'ogolny' });
+    expect(read.items.map((m) => m.body)).toEqual(['Raport dla #WEB-1 gotowy, @Anna Nowak']);
+    expect(
+      await callError(c, 'post_chat_message', { channel: 'ogolny', body: 'x', title: 'Tytuł' }),
+    ).toContain('Tytuł mają tylko posty na Tablicy');
+  });
+
+  it('bez uprawnienia „Czat” narzędzia czatu są niewidoczne', async () => {
+    const { secret } = await agent({ permissions: { ...FULL, chat: [] } });
+    const tools = (await (await connect(secret)).listTools()).tools.map((x) => x.name);
+    expect(tools.filter((n) => n.includes('chat'))).toEqual([]);
+  });
+});

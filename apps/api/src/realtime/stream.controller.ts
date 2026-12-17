@@ -15,7 +15,13 @@ import {
   RequireDpop,
 } from '../common/decorators';
 import { InjectDb } from '../db/db.module';
-import { canSeeEvent, type LoadedEvent, loadEvents, toEventDto } from '../events/event-query';
+import {
+  canSeeEvent,
+  type LoadedEvent,
+  loadEvents,
+  STREAM_OBJECT_TYPES,
+  toEventDto,
+} from '../events/event-query';
 import { MobileAuthService } from '../mobile/mobile-auth.service';
 import { EventBusService } from './event-bus.service';
 
@@ -93,6 +99,7 @@ export class StreamController {
       const missed = await loadEvents(this.db, [gt(events.seq, fromHeader)], {
         forward: true,
         limit: REPLAY_LIMIT + 1,
+        types: STREAM_OBJECT_TYPES,
       });
       if (missed.length > REPLAY_LIMIT) {
         // Za dużo do odtworzenia: klient powinien pobrać dane od nowa.

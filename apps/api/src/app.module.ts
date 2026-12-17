@@ -14,6 +14,7 @@ import { UsageMiddleware } from './agents/usage.service';
 import { AuditService } from './audit/audit.service';
 import { AuthModule } from './auth/auth.module';
 import { AuthGuard, RolesGuard } from './auth/guards';
+import { ChatModule } from './chat/chat.module';
 import { CollabModule } from './collab/collab.module';
 import { Public } from './common/decorators';
 import { IdempotencyInterceptor } from './common/idempotency.interceptor';
@@ -88,6 +89,7 @@ class CommonModule {}
     WorkModule,
     McpModule,
     CollabModule,
+    ChatModule,
     DashboardModule,
     SelfModule,
     MobileModule,

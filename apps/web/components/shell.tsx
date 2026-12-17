@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { createContext, type ReactNode, Suspense, useContext, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { useChatUnread } from '@/lib/chat';
 import { useProposalCount } from '@/lib/collab';
 import { useLiveUpdates } from '@/lib/live';
 import { useProjects } from '@/lib/queries';
@@ -30,6 +31,7 @@ const MAIN: NavItem[] = [
   { href: '/diagrams', label: 'Diagramy', icon: Icons.diagram },
   { href: '/artifacts', label: 'Artefakty', icon: Icons.artifact },
   { href: '/projects', label: 'Projekty', icon: Icons.folder },
+  { href: '/chat', label: 'Czat i Tablica', icon: Icons.chat },
   { href: '/activity', label: 'Aktywność', icon: Icons.pulse },
 ];
 const TRASH: NavItem = { href: '/trash', label: 'Kosz', icon: Icons.trash };
@@ -44,7 +46,19 @@ const ADMIN: NavItem[] = [
 /** Panel zwinięty do ikon (tylko od md; na telefonie zamiast panelu jest dolny pasek). */
 const NavCollapsed = createContext(false);
 
-function NavLink({ item, active, badge }: { item: NavItem; active: boolean; badge?: number }) {
+function NavLink({
+  item,
+  active,
+  badge,
+  badgeTone = 'agent',
+  badgeLabel = 'oczekujących',
+}: {
+  item: NavItem;
+  active: boolean;
+  badge?: number;
+  badgeTone?: 'agent' | 'blue';
+  badgeLabel?: string;
+}) {
   const collapsed = useContext(NavCollapsed);
   return (
     <Link
@@ -62,12 +76,13 @@ function NavLink({ item, active, badge }: { item: NavItem; active: boolean; badg
       {badge ? (
         <span
           className={cx(
-            'rounded-full bg-agent px-1.5 text-[11px] leading-[18px] font-bold text-on-accent',
+            'rounded-full px-1.5 text-[11px] leading-[18px] font-bold text-on-accent',
+            badgeTone === 'blue' ? 'bg-blue' : 'bg-agent',
             collapsed && 'md:absolute md:top-0.5 md:right-0.5 md:px-1 md:text-[10px] md:leading-[14px]',
           )}
         >
-          {badge}
-          <span className="sr-only"> oczekujących</span>
+          {badge > 99 ? '99+' : badge}
+          <span className="sr-only"> {badgeLabel}</span>
         </span>
       ) : null}
     </Link>
@@ -116,6 +131,24 @@ function SidebarProjects({ isActive }: { isActive: (h: string) => boolean }) {
 function ProposalsLink({ active }: { active: boolean }) {
   const count = useProposalCount();
   return <NavLink item={PROPOSALS} active={active} badge={count.data?.pending} />;
+}
+
+/** Czat: licznik nieprzeczytanych wiadomości (w tym wzmianek o mnie). */
+function ChatLink({ item, active }: { item: NavItem; active: boolean }) {
+  const unread = useChatUnread();
+  return (
+    <NavLink
+      item={item}
+      active={active}
+      badge={unread.data?.unread}
+      badgeTone="blue"
+      badgeLabel={
+        unread.data?.mentions
+          ? `nieprzeczytanych, w tym wzmianki: ${unread.data.mentions}`
+          : 'nieprzeczytanych'
+      }
+    />
+  );
 }
 
 function SearchButton() {
@@ -305,9 +338,13 @@ export function Shell({ me, children }: { me: MeDto; children: ReactNode }) {
                 >
                   <NavCollapsed.Provider value={collapsed}>
                     <nav aria-label="Główna nawigacja" className="flex-1">
-                      {MAIN.map((i) => (
-                        <NavLink key={i.href} item={i} active={isActive(i.href)} />
-                      ))}
+                      {MAIN.map((i) =>
+                        i.href === '/chat' ? (
+                          <ChatLink key={i.href} item={i} active={isActive(i.href)} />
+                        ) : (
+                          <NavLink key={i.href} item={i} active={isActive(i.href)} />
+                        ),
+                      )}
                       {me.role !== 'viewer' ? <ProposalsLink active={isActive(PROPOSALS.href)} /> : null}
                       <NavLink item={TRASH} active={isActive(TRASH.href)} />
                       <SidebarProjects isActive={isActive} />

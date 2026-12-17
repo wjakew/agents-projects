@@ -27,6 +27,8 @@ const OBJECT: Record<EventDto['objectType'], string> = {
   note: 'Notatka',
   diagram: 'Diagram',
   artifact: 'Artefakt',
+  chat_message: 'Wiadomość w czacie',
+  chat_channel: 'Kanał czatu',
 };
 const RESTORED: Record<EventDto['objectType'], string> = {
   project: 'Projekt przywrócony z kosza',
@@ -34,6 +36,8 @@ const RESTORED: Record<EventDto['objectType'], string> = {
   note: 'Notatka przywrócona z kosza',
   diagram: 'Diagram przywrócony z kosza',
   artifact: 'Artefakt przywrócony z kosza',
+  chat_message: 'Wiadomość w czacie przywrócona',
+  chat_channel: 'Kanał czatu przywrócony',
 };
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const q = (s: string) => (s ? ` „${s}”` : '');
@@ -82,6 +86,10 @@ export function describeEvent(e: EventDto): string {
       return typeof d.version === 'number' ? `Nowa wersja artefaktu (v${d.version})` : 'Zmiana artefaktu';
     case 'attachment.added':
       return `Dodany plik${q(str(d.fileName))}`;
+    case 'chat_message.created':
+      return `Wiadomość w czacie${q(str(d.excerpt))}`;
+    case 'chat_channel.created':
+      return `Nowy kanał czatu${q(str(d.name))}`;
     case 'attachment.deleted':
       return `Plik${q(str(d.fileName))} w koszu`;
     default:

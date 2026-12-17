@@ -36,6 +36,15 @@ export function useLiveUpdates(meId: string): LiveState {
     es.addEventListener('ready', () => setState('live'));
     es.addEventListener('change', (m) => {
       const e = JSON.parse((m as MessageEvent<string>).data) as EventDto;
+      // Czat: wiadomości przychodzą często, więc odświeżamy tylko zapytania czatu (także po własnych
+      // zmianach z innej karty lub z telefonu) i powiadomienia (wzmianki).
+      if (e.objectType === 'chat_message' || e.objectType === 'chat_channel') {
+        pending.add('chat');
+        if (e.type === 'chat_message.created' || e.type === 'chat_message.updated')
+          pending.add('notifications');
+        timer ??= window.setTimeout(flush, 150);
+        return;
+      }
       pending.add('events');
       // Pulpit zbiera wszystko naraz: terminy, propozycje, wzmianki i zmiany innych.
       pending.add('dashboard');

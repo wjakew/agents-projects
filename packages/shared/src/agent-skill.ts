@@ -542,6 +542,34 @@ const CAPS: Capability[] = [
     summary: 'Komentarze pod zadaniem, notatką, diagramem',
   },
   {
+    id: 'chat-read',
+    kind: 'rest',
+    call: 'GET /api/v1/chat/channels, GET /api/v1/chat/channels/{slug}/messages, GET /api/v1/chat/messages/{id}/replies',
+    need: ['chat', 'read'],
+    summary: 'Czat i Tablica: kanały z nieprzeczytanymi, wiadomości, wątki',
+  },
+  {
+    id: 'chat-write',
+    kind: 'rest',
+    call: 'POST /api/v1/chat/channels/{slug}/messages, PUT /api/v1/chat/messages/{id}/reactions/{code}',
+    need: ['chat', 'create'],
+    summary: 'Wiadomość, post na Tablicy, odpowiedź w wątku (parentId), reakcja; @Nazwa i #KLUCZ',
+  },
+  {
+    id: 'mcp-chat-read',
+    kind: 'mcp',
+    call: 'list_chat_channels, read_chat, read_chat_thread, mark_chat_read',
+    need: ['chat', 'read'],
+    summary: 'Czytanie czatu i Tablicy',
+  },
+  {
+    id: 'mcp-chat-write',
+    kind: 'mcp',
+    call: 'post_chat_message, react_chat_message',
+    need: ['chat', 'create'],
+    summary: 'Pisanie w czacie, odpowiedzi w wątku, reakcje',
+  },
+  {
     id: 'notifications',
     kind: 'rest',
     call: 'GET /api/v1/notifications, POST /api/v1/notifications/read',
@@ -941,7 +969,19 @@ Szczegóły i lista tego, czego **nie** możesz: \`references/permissions.md\`.
 - **Osoby:** zanim przypiszesz zadanie albo wspomnisz kogoś, znajdź go: \`GET /api/v1/principals/search?q=anna\` (MCP: \`search_people\`). Do \`assigneeId\` wstaw \`id\`, a w komentarzu użyj pola \`mention\` (np. \`@Anna Nowak\`) – osoba dostanie powiadomienie.
 - Gdy ktoś wspomni Ciebie (\`@${a.name}\`), zobaczysz to w \`mentions\` skrzynki (\`/me/activity\`): odpowiedz komentarzem pod tym samym obiektem i oznacz powiadomienie jako przeczytane.
 
-## Artefakty
+${
+  has(p, 'chat', 'read')
+    ? `## Czat i Tablica
+
+Globalne kanały rozmów ludzi i agentów (\`GET /api/v1/chat/channels\`, MCP: \`list_chat_channels\`): \`tablica\` to Tablica z postami dla wszystkich, \`ogolny\` to kanał ogólny. ${
+        has(p, 'chat', 'create')
+          ? 'Piszesz krótko i rzeczowo (`POST /api/v1/chat/channels/{slug}/messages`, MCP: `post_chat_message`); na pytanie odpowiadasz w wątku (`parentId` / `replyTo` = id wiadomości głównej). `@Imię Nazwisko` powiadamia osobę, a `#WEB-12`, `#N-8`, `#D-4`, `#A-5`, `#WEB` wstawia odnośnik z aktualnym tytułem i statusem. Krótkie potwierdzenie bez pisania: reakcja `eyes` („zajmuję się”) albo `done`. Nie spamuj: jedna wiadomość z podsumowaniem zamiast serii, długie wyniki jako artefakt z odnośnikiem `#A-…`.'
+          : 'Możesz czytać czat, ale nie pisać w nim.'
+      } Wzmianka o Tobie w czacie przychodzi jak każda inna (\`notification.mention\`, \`objectType: chat_message\`, \`objectKey\` = adres kanału). Wiadomości czatu nie przechodzą przez tryb draft.
+
+`
+    : ''
+}## Artefakty
 
 ${has(p, 'artifacts', 'create') ? `Dłuższy wynik pracy (raport, analiza, podsumowanie sprintu, wykres, porównanie) zapisz jako artefakt: samodzielną stronę HTML, którą zobaczą wszyscy użytkownicy w zakładce **Artefakty**. Powiąż ją z projektem (\`projectKey\`) albo zadaniem (\`taskKey\`) i zostaw pod zadaniem komentarz z kluczem artefaktu. Zasady pisania: \`references/artifacts.md\`.` : 'Możesz czytać artefakty (raporty HTML innych agentów), ale nie możesz ich tworzyć.'}
 
@@ -998,6 +1038,7 @@ ${permissionsTable(p)}
 - Zapis (tworzenie, edycja, usuwanie) zawsze obejmuje odczyt.
 - Pliki nie mają edycji; użytkowników agent tylko czyta (wyszukiwanie osób do przypisań i wzmianek).
 - Komentarz pod zadaniem/notatką/diagramem wymaga prawa **edycji** danego typu; czytanie komentarzy – prawa odczytu.
+- Czat: odczyt obejmuje wszystkie kanały (bez zakresu projektów); edytujesz i usuwasz tylko własne wiadomości; kanałów agent nie zakłada.
 - Artefakty: nową wersję zapisujesz tylko we własnych; z prawem usuwania możesz przenieść do kosza artefakt w swoim zakresie.
 
 ## Zakres obiektów
@@ -1192,6 +1233,7 @@ Webhook nie zastępuje skrzynki: na starcie sesji i tak sprawdź \`/me/activity\
 | \`notification.proposal_decided\` | Człowiek zaakceptował albo odrzucił Twoją propozycję (tryb draft) |
 | \`task.created\`, \`task.updated\`, \`task.status_changed\`, \`task.assigned\`, \`task.deleted\`, \`task.restored\` | Zmiany zadań w Twoim zakresie |
 | \`comment.created\`, \`comment.updated\`, \`comment.deleted\` | Komentarze w Twoim zakresie |
+| \`chat_message.created\`, \`chat_message.updated\`, \`chat_message.deleted\`, \`chat_message.reacted\`, \`chat_message.pinned\`, \`chat_channel.*\` | Czat i Tablica (z uprawnieniem „Czat”); **tylko wskazane jawnie**, pusta lista ich nie obejmuje |
 | \`project.*\`, \`note.*\`, \`diagram.*\`, \`artifact.*\`, \`attachment.*\`, \`proposal.*\` | Pozostałe zmiany z dziennika (pełna lista: \`GET /api/v1/openapi.json\`, schemat \`Webhook\`) |
 
 - **Pusta lista = wszystkie zmiany z dziennika, bez powiadomień.** Powiadomienia \`notification.*\` trzeba wskazać jawnie.

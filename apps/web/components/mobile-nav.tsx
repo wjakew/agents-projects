@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 import { api } from '@/lib/api';
+import { useChatUnread } from '@/lib/chat';
 import { useProposalCount } from '@/lib/collab';
 import { useProjects } from '@/lib/queries';
 import { AccountSecurityModal } from './account-security';
@@ -20,6 +21,7 @@ const TITLES: [string, string][] = [
   ['/diagrams', 'Diagramy'],
   ['/artifacts', 'Artefakty'],
   ['/projects', 'Projekty'],
+  ['/chat', 'Czat i Tablica'],
   ['/activity', 'Aktywność'],
   ['/proposals', 'Propozycje agentów'],
   ['/trash', 'Kosz'],
@@ -35,7 +37,7 @@ export function sectionTitle(pathname: string): string {
 }
 
 /** Ścieżki, na których dolny pasek podświetla „Więcej”. */
-const MORE = ['/more', '/notes', '/diagrams', '/artifacts', '/activity', '/trash', '/admin'];
+const MORE = ['/more', '/chat', '/notes', '/diagrams', '/artifacts', '/activity', '/trash', '/admin'];
 
 /** Strony, na których pływający przycisk „Utwórz” ma sens (listy i tablice, bez edytorów). */
 export function showCreateFab(pathname: string): boolean {
@@ -48,9 +50,14 @@ export function showCreateFab(pathname: string): boolean {
   );
 }
 
-/** Edytory na pełnym ekranie (notatka, diagram, artefakt) chowają dolny pasek, żeby zyskać miejsce. */
+/**
+ * Edytory na pełnym ekranie (notatka, diagram, artefakt) i rozmowa w czacie (pole wiadomości na dole)
+ * chowają dolny pasek, żeby zyskać miejsce.
+ */
 export function hideTabBar(pathname: string, search: URLSearchParams): boolean {
-  return /^\/(diagrams|artifacts)\/[^/]+$/.test(pathname) || (pathname === '/notes' && search.has('note'));
+  return (
+    /^\/(diagrams|artifacts|chat)\/[^/]+$/.test(pathname) || (pathname === '/notes' && search.has('note'))
+  );
 }
 
 const isActive = (pathname: string, href: string) =>
@@ -126,15 +133,46 @@ export function MobileTabBar() {
   );
 }
 
-function Row({ href, icon, label }: { href: string; icon: ReactNode; label: string }) {
+function Row({
+  href,
+  icon,
+  label,
+  badge,
+}: {
+  href: string;
+  icon: ReactNode;
+  label: string;
+  badge?: ReactNode;
+}) {
   return (
     <Link href={href} className="flex min-h-12 items-center gap-3 px-4 text-[15px] hover:bg-hover">
       <span className="text-sub">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
+      {badge}
       <svg viewBox="0 0 16 16" width={16} height={16} aria-hidden className="text-sub">
         <path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" />
       </svg>
     </Link>
+  );
+}
+
+function ChatRow() {
+  const unread = useChatUnread();
+  const n = unread.data?.unread ?? 0;
+  return (
+    <Row
+      href="/chat"
+      icon={Icons.chat}
+      label="Czat i Tablica"
+      badge={
+        n ? (
+          <span className="h-[18px] min-w-[18px] rounded-full bg-blue px-[5px] text-center text-[11px] leading-[18px] font-bold text-on-accent">
+            {n > 99 ? '99+' : n}
+            <span className="sr-only"> nieprzeczytanych</span>
+          </span>
+        ) : null
+      }
+    />
   );
 }
 
@@ -171,6 +209,7 @@ export function MoreView() {
         <Row href="/notes" icon={Icons.note} label="Notatki" />
         <Row href="/diagrams" icon={Icons.diagram} label="Diagramy" />
         <Row href="/artifacts" icon={Icons.artifact} label="Artefakty" />
+        <ChatRow />
         <Row href="/activity" icon={Icons.pulse} label="Aktywność" />
         {me.role === 'viewer' ? (
           <Row href="/proposals" icon={Icons.inbox} label="Propozycje agentów" />

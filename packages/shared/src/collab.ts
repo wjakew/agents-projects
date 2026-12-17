@@ -251,5 +251,7 @@ export function objectHref(objectType: string, key: string | null): string {
   if (objectType === 'artifact' && key) return `/artifacts/${encodeURIComponent(key)}`;
   if (objectType === 'project' && key) return `/projects/${encodeURIComponent(key)}`;
   if (objectType === 'proposal') return '/proposals';
+  if ((objectType === 'chat_message' || objectType === 'chat_channel') && key)
+    return `/chat/${encodeURIComponent(key)}`;
   return '/';
 }

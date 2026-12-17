@@ -300,6 +300,19 @@ describe('macierz uprawnień: brak uprawnienia zawsze daje 403', () => {
       delete: (h) => h.del('/artifacts/A-1'),
     },
     users: { read: (h) => h.get('/principals') },
+    chat: {
+      read: (h) => h.get('/chat/channels'),
+      create: (h) => h.post('/chat/channels/ogolny/messages', { body: 'Cześć' }),
+      // Edytuje i usuwa autor: agent pisze własną wiadomość i ją zmienia.
+      update: async (h) => {
+        const own = await h.post('/chat/channels/ogolny/messages', { body: 'Moja' });
+        return h.patch(`/chat/messages/${own.body.id}`, { body: 'Zmiana' });
+      },
+      delete: async (h) => {
+        const own = await h.post('/chat/channels/ogolny/messages', { body: 'Do usunięcia' });
+        return h.del(`/chat/messages/${own.body.id}`);
+      },
+    },
   };
   const cases = AGENT_RESOURCES.flatMap((r) => AGENT_ALLOWED_ACTIONS[r].map((a) => [r, a] as const));
 
@@ -574,6 +587,23 @@ describe('dokumentacja OpenAPI', () => {
         'POST /diagrams/{key}/comments',
         'PATCH /comments/{id}',
         'DELETE /comments/{id}',
+        'GET /chat/channels',
+        'POST /chat/channels',
+        'GET /chat/channels/{slug}',
+        'PATCH /chat/channels/{slug}',
+        'GET /chat/channels/{slug}/messages',
+        'POST /chat/channels/{slug}/messages',
+        'GET /chat/channels/{slug}/pinned',
+        'POST /chat/channels/{slug}/read',
+        'GET /chat/unread',
+        'GET /chat/messages/{id}',
+        'PATCH /chat/messages/{id}',
+        'DELETE /chat/messages/{id}',
+        'GET /chat/messages/{id}/replies',
+        'PUT /chat/messages/{id}/reactions/{code}',
+        'DELETE /chat/messages/{id}/reactions/{code}',
+        'PUT /chat/messages/{id}/pin',
+        'DELETE /chat/messages/{id}/pin',
         'GET /notifications',
         'POST /notifications/read',
         'GET /search',

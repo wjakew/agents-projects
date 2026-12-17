@@ -91,6 +91,18 @@ Artefakt (`A-x`, projekt i zadanie opcjonalne) to strona HTML do 2 MB z wersjami
 - `GET /artifacts/:key/raw?version=n&download=1` zwraca HTML z `Content-Security-Policy: sandbox allow-scripts …; connect-src 'none'`: skrypty działają w nieprzezroczystym originie, bez sieci i bez ciasteczek.
 - Zdarzenia: `artifact.created`, `artifact.updated`, `artifact.deleted`, `artifact.restored`.
 
+## Czat i Tablica
+
+Globalne kanały rozmów i Tablica z postami (ADR-028, plan: `docs/czat.md`). Uprawnienie agenta: `chat` (bez zakresu projektów); ludzie czytają wszyscy, piszą poza rolą Viewer. Te same endpointy dla przeglądarki, aplikacji mobilnej i agentów.
+
+- `GET /chat/channels` (liczniki `unread` i `mentions`), `POST /chat/channels` (tylko ludzie), `PATCH /chat/channels/:slug` (twórca albo administrator; `archived`).
+- `GET /chat/channels/:slug/messages?before=&after=&limit=`: wiadomości główne od najstarszej; id to UUIDv7 i służy jako kursor. `POST` z `{body, title?, parentId?}`: `title` tylko na Tablicy (`tablica`), `parentId` = odpowiedź w wątku. `Idempotency-Key` działa jak wszędzie.
+- `GET /chat/messages/:id/replies`, `PATCH|DELETE /chat/messages/:id` (edytuje autor, usuwa autor albo administrator), `PUT|DELETE /chat/messages/:id/reactions/:code` (`like`, `done`, `eyes`, `question`, `celebrate`, `blocked`), `PUT|DELETE /chat/messages/:id/pin`, `GET /chat/channels/:slug/pinned`.
+- `POST /chat/channels/:slug/read` przesuwa znacznik przeczytania; `GET /chat/unread` daje sumy do licznika w menu.
+- `@Imię Nazwisko` powiadamia (`mention`, `objectType: chat_message`, `objectKey` = kanał). `#WEB`, `#WEB-12`, `#T-3`, `#N-8`, `#D-4`, `#A-5` zapisują odnośnik w `refs` z aktualnym tytułem i statusem; obiekt poza zakresem czytającego albo w koszu ma `available: false` bez tytułu.
+- Zdarzenia `chat_message.*` i `chat_channel.*` płyną przez SSE i webhooki (tylko wskazane jawnie w `eventTypes`), nie trafiają do `GET /events`.
+- MCP: `list_chat_channels`, `read_chat`, `read_chat_thread`, `mark_chat_read`, `post_chat_message`, `react_chat_message`.
+
 ## Zmiany na żywo
 
 | Sposób | Kiedy |
