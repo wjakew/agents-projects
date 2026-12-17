@@ -22,13 +22,22 @@ public struct AccountSettings: Sendable, Hashable, Codable {
   public var emailTypes: [EmailPreference]
   public var totpEnabled: Bool
   public var recoveryCodesLeft: Int
+  /// Konto pokazowe (ADR-026): bez TOTP; starsze serwery nie wysyłają pola.
+  public var demo: Bool?
 
-  public init(notifyEmail: Bool, emailTypes: [EmailPreference], totpEnabled: Bool = true, recoveryCodesLeft: Int = 10) {
+  public init(
+    notifyEmail: Bool, emailTypes: [EmailPreference], totpEnabled: Bool = true, recoveryCodesLeft: Int = 10,
+    demo: Bool? = nil
+  ) {
     self.notifyEmail = notifyEmail
     self.emailTypes = emailTypes
     self.totpEnabled = totpEnabled
     self.recoveryCodesLeft = recoveryCodesLeft
+    self.demo = demo
   }
+
+  /// Usunięcie konta wymaga kodu z aplikacji albo kodu zapasowego (poza kontem pokazowym).
+  public var deletionNeedsCode: Bool { totpEnabled && demo != true }
 }
 
 extension APIClient {
@@ -64,6 +73,18 @@ extension APIClient {
     struct Result: Decodable { let codes: [String] }
     let data = try await send(.post, "/auth/totp/recovery-codes", body: try Self.encode(Body(code: code))).data
     return try json(Result.self, data).codes
+  }
+
+  /// Usunięcie własnego konta (ADR-027): anonimizacja na serwerze, koniec wszystkich sesji. Nieodwracalne.
+  /// `code` albo `recoveryCode`, gdy konto ma TOTP (konto pokazowe: sam `password`).
+  public func deleteAccount(password: String, code: String? = nil, recoveryCode: String? = nil) async throws {
+    struct Body: Encodable {
+      let password: String
+      let code: String?
+      let recoveryCode: String?
+    }
+    let body = try Self.encode(Body(password: password, code: code, recoveryCode: recoveryCode))
+    _ = try await send(.post, "/auth/account/delete", body: body)
   }
 
   /// Wylogowanie ze wszystkich urządzeń, także tego.

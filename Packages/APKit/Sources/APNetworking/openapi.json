@@ -6028,6 +6028,10 @@
           "totpEnabled": {
             "type": "boolean"
           },
+          "demo": {
+            "type": "boolean",
+            "description": "Konto pokazowe (ADR-026): logowanie bez TOTP na serwerze z DEMO_ACCOUNTS=true; bez zmiany hasła i TOTP"
+          },
           "notifyEmail": {
             "type": "boolean"
           },
@@ -6109,6 +6113,26 @@
           "currentPassword",
           "newPassword"
         ]
+      },
+      "DeleteAccount": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "code": {
+            "type": "string"
+          },
+          "recoveryCode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "additionalProperties": false
       },
       "SetupPassword": {
         "type": "object",
@@ -6216,6 +6240,10 @@
           "totpEnabled": {
             "type": "boolean"
           },
+          "demo": {
+            "type": "boolean",
+            "description": "Konto pokazowe (ADR-026): logowanie bez TOTP na serwerze z DEMO_ACCOUNTS=true; bez zmiany hasła i TOTP"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -6250,6 +6278,18 @@
           "lastLoginAt",
           "createdAt",
           "mustChangePassword"
+        ]
+      },
+      "UsersSettings": {
+        "type": "object",
+        "properties": {
+          "demoAccounts": {
+            "type": "boolean",
+            "description": "Konta pokazowe bez TOTP są dozwolone (DEMO_ACCOUNTS=true, ADR-026)"
+          }
+        },
+        "required": [
+          "demoAccounts"
         ]
       },
       "CreateUser": {
@@ -6311,6 +6351,9 @@
               "active",
               "disabled"
             ]
+          },
+          "demo": {
+            "type": "boolean"
           }
         }
       },
@@ -19058,6 +19101,78 @@
         ]
       }
     },
+    "/auth/account/delete": {
+      "post": {
+        "operationId": "deleteMyAccount",
+        "summary": "Usunięcie własnego konta",
+        "tags": [
+          "Konto"
+        ],
+        "description": "ADR-027. Potwierdzenie hasłem i, przy włączonym TOTP (poza kontem pokazowym), kodem `code` albo `recoveryCode`. Konto zostaje zanonimizowane: treści zostają podpisane „Usunięty użytkownik”, sesje, urządzenia i dane osobowe znikają. Nieodwracalne. Ostatni aktywny administrator dostaje 409. Z aplikacji wymaga DPoP.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccount"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Gotowe"
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak lub wygasła sesja; przy operacjach wrażliwych i zmianach administracyjnych `/problems/step-up-required` (potwierdź kodem TOTP)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflikt ze stanem danych",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
     "/users": {
       "get": {
         "operationId": "listUsers",
@@ -19187,6 +19302,55 @@
         ]
       }
     },
+    "/users/settings": {
+      "get": {
+        "operationId": "getUsersSettings",
+        "summary": "Ustawienia panelu Użytkownicy",
+        "tags": [
+          "Użytkownicy"
+        ],
+        "description": "Administrator. Czy serwer pozwala na konta pokazowe (ADR-026).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsersSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak lub wygasła sesja; przy operacjach wrażliwych i zmianach administracyjnych `/problems/step-up-required` (potwierdź kodem TOTP)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia albo konto wymaga najpierw konfiguracji (hasło, TOTP)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
     "/users/{id}": {
       "parameters": [
         {
@@ -19201,11 +19365,11 @@
       ],
       "patch": {
         "operationId": "updateUser",
-        "summary": "Zmiana roli lub statusu użytkownika",
+        "summary": "Zmiana roli, statusu lub trybu pokazowego użytkownika",
         "tags": [
           "Użytkownicy"
         ],
-        "description": "Administrator. Wymaga step-up.",
+        "description": "Administrator. Wymaga step-up. Pole `demo` tylko na serwerze z DEMO_ACCOUNTS=true i nie dla roli administratora (409).",
         "requestBody": {
           "required": true,
           "content": {

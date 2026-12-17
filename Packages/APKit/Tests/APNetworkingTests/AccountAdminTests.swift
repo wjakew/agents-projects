@@ -102,6 +102,29 @@ extension WorkTests {
     #expect(StubProtocol.requests[2].url.path() == "/api/v1/auth/logout-all")
   }
 
+  @Test("Usunięcie konta: hasło z kodem, kod zapasowy, konto pokazowe bez kodu")
+  func accountDeletion() async throws {
+    StubProtocol.reset([.init(status: 204, json: ""), .init(status: 204, json: ""), .init(status: 204, json: "")])
+    let api = accountClient()
+    try await api.deleteAccount(password: "haslo-123456", code: "123456")
+    #expect(StubProtocol.requests[0].method == "POST")
+    #expect(StubProtocol.requests[0].url.path() == "/api/v1/auth/account/delete")
+    #expect(try accountBody(0) as NSDictionary == ["password": "haslo-123456", "code": "123456"])
+    try await api.deleteAccount(password: "haslo-123456", recoveryCode: "abcde-fgh23")
+    #expect(try accountBody(1) as NSDictionary == ["password": "haslo-123456", "recoveryCode": "abcde-fgh23"])
+    try await api.deleteAccount(password: "haslo-123456")
+    #expect(try accountBody(2) as NSDictionary == ["password": "haslo-123456"])
+
+    let decoder = JSONDecoder()
+    let demo = try decoder.decode(
+      AccountSettings.self,
+      from: Data(#"{"notifyEmail":true,"emailTypes":[],"totpEnabled":true,"recoveryCodesLeft":0,"demo":true}"#.utf8))
+    #expect(!demo.deletionNeedsCode)
+    let old = try decoder.decode(
+      AccountSettings.self, from: Data(#"{"notifyEmail":true,"emailTypes":[],"totpEnabled":true,"recoveryCodesLeft":3}"#.utf8))
+    #expect(old.deletionNeedsCode)
+  }
+
   @Test("Użytkownicy: lista, zmiana roli, zaproszenia")
   func accountUsers() async throws {
     StubProtocol.reset([

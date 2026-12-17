@@ -42,6 +42,35 @@ final class NavigationTests: XCTestCase {
     agents.tap()
     XCTAssertTrue(DemoApp.wait(for: "Asystent kodu", in: app))
   }
+
+  /// Wytyczna App Store 5.1.1(v): konto da się usunąć z aplikacji (ADR-027 w monorepo).
+  func testUsuniecieKonta() {
+    let app = DemoApp.launch(route: "/account")
+    XCTAssertTrue(DemoApp.wait(for: "nav:Konto", in: app))
+    let delete = app.buttons["Usuń konto"].firstMatch
+    for _ in 0..<8 where !delete.isHittable { app.swipeUp() }
+    XCTAssertTrue(delete.isHittable, "Brak „Usuń konto”:\n\(app.debugDescription)")
+    delete.tap()
+
+    XCTAssertTrue(DemoApp.wait(for: "nav:Usuń konto", in: app))
+    let confirm = app.buttons["Usuń konto na stałe"].firstMatch
+    XCTAssertFalse(confirm.isEnabled, "Przycisk aktywny bez hasła")
+    let password = app.secureTextFields["Hasło"].firstMatch
+    password.tap()
+    password.typeText("demo-haslo-1234")
+    let code = app.descendants(matching: .any)["Kod z aplikacji uwierzytelniającej"].firstMatch
+    if code.waitForExistence(timeout: 2) {
+      code.tap()
+      code.typeText("123456")
+    }
+    XCTAssertTrue(confirm.isEnabled, "Przycisk nieaktywny po wpisaniu danych:\n\(app.debugDescription)")
+    confirm.tap()
+    let alert = app.alerts["Usunąć konto na stałe?"]
+    XCTAssertTrue(alert.waitForExistence(timeout: 5), "Brak potwierdzenia:\n\(app.debugDescription)")
+    alert.buttons["Usuń konto"].tap()
+
+    XCTAssertTrue(DemoApp.wait(for: "Konto zostało usunięte.", in: app, timeout: 20), "Brak komunikatu po usunięciu:\n\(app.debugDescription)")
+  }
 }
 
 extension XCUIElement {

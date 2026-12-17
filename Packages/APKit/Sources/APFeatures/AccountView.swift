@@ -15,6 +15,7 @@ struct AccountView: View {
   @State private var confirmLogoutAll = false
   @State private var confirmLogout = false
   @State private var removing: MobileDevice?
+  @State private var deleting = false
 
   var body: some View {
     List {
@@ -31,12 +32,14 @@ struct AccountView: View {
       lockSection
       devicesSection
       sessionsSection
+      deleteSection
     }
     .listStyle(.insetGrouped)
     .navigationTitle("Konto")
     .task { await load() }
     .refreshable { await load() }
     .sheet(isPresented: $changingPassword) { ChangePasswordSheet() }
+    .sheet(isPresented: $deleting) { DeleteAccountSheet(needsCode: settings.value?.deletionNeedsCode ?? true) }
     .sheet(isPresented: $regenerating, onDismiss: { Task { await load() } }) { RecoveryCodesSheet() }
     .confirmationDialog(
       "Wylogować ze wszystkich urządzeń?", isPresented: $confirmLogoutAll, titleVisibility: .visible
@@ -133,6 +136,18 @@ struct AccountView: View {
       Text("Bezpieczeństwo")
     } footer: {
       Text("Nowy telefon z aplikacją uwierzytelniającą? Poproś administratora o reset weryfikacji.")
+    }
+  }
+
+  @ViewBuilder private var deleteSection: some View {
+    Section {
+      Button(role: .destructive) {
+        deleting = true
+      } label: {
+        Label("Usuń konto", systemImage: "trash")
+      }
+    } footer: {
+      Text("Na stałe usuwa Twoje dane osobowe i dostęp do serwera. Treści w projektach zostają.")
     }
   }
 
@@ -437,6 +452,116 @@ struct RecoveryCodesSheet: View {
       } catch {
         self.error = TaskEditor.message(error)
         code = ""
+      }
+    }
+  }
+}
+
+/// Usunięcie konta (ADR-027, wytyczna App Store 5.1.1(v)): co zniknie, hasło, kod, ostatnie potwierdzenie.
+/// Po usunięciu sesja się kończy i aplikacja wraca do logowania z komunikatem.
+struct DeleteAccountSheet: View {
+  let needsCode: Bool
+  @Environment(AppData.self) private var data
+  @Environment(AppModel.self) private var model
+  @Environment(\.dismiss) private var dismiss
+  @State private var password = ""
+  @State private var code = ""
+  @State private var recovery = ""
+  @State private var useRecovery = false
+  @State private var confirming = false
+  @State private var working = false
+  @State private var error: String?
+
+  private var ready: Bool {
+    guard !password.isEmpty else { return false }
+    guard needsCode else { return true }
+    return useRecovery ? !recovery.trimmingCharacters(in: .whitespaces).isEmpty : code.count == CodeField.length
+  }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          bullet("Znikną Twój e-mail, nazwa, hasło, weryfikacja dwuetapowa, powiadomienia i zapisane filtry.")
+          bullet("Zostaniesz wylogowany na wszystkich urządzeniach i w przeglądarkach.")
+          bullet("Zadania, komentarze i notatki zostaną w projektach, podpisane „Usunięty użytkownik”.")
+          bullet("Tego nie da się cofnąć. Żeby wrócić, administrator musi zaprosić Cię ponownie.")
+        } header: {
+          Text("Co się stanie")
+        }
+        Section {
+          SecureField("Hasło", text: $password)
+            .textContentType(.password)
+            .accessibilityLabel("Hasło")
+          if needsCode {
+            if useRecovery {
+              TextField("Kod zapasowy", text: $recovery)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            } else {
+              CodeField(code: $code)
+                .accessibilityLabel("Kod z aplikacji uwierzytelniającej")
+            }
+            Button(useRecovery ? "Użyj kodu z aplikacji" : "Użyj kodu zapasowego") {
+              useRecovery.toggle()
+              code = ""
+              recovery = ""
+            }
+          }
+        } header: {
+          Text("Potwierdź, że to Ty")
+        }
+        if let error {
+          Section { ErrorLine(message: error) }
+        }
+      }
+      .navigationTitle("Usuń konto")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { dismiss() } }
+        // W pasku, nie w formularzu: klawiatura nie zasłoni przycisku (iPad, arkusz nad klawiaturą).
+        ToolbarItem(placement: .confirmationAction) {
+          if working {
+            ProgressView()
+          } else {
+            Button("Usuń", role: .destructive) { confirming = true }
+              .disabled(!ready)
+              .accessibilityLabel("Usuń konto na stałe")
+          }
+        }
+      }
+      .alert("Usunąć konto na stałe?", isPresented: $confirming) {
+        Button("Anuluj", role: .cancel) {}
+        Button("Usuń konto", role: .destructive, action: submit)
+      } message: {
+        Text("Tego nie da się cofnąć.")
+      }
+      // Przypadkowe dotknięcie obok arkusza nie zgubi wpisanego hasła ani nie przerwie usuwania.
+      .interactiveDismissDisabled(working || !password.isEmpty)
+    }
+  }
+
+  private func bullet(_ text: String) -> some View {
+    Label { Text(text).font(.subheadline) } icon: {
+      Image(systemName: "circle.fill").font(.system(size: 5)).foregroundStyle(APColor.sub)
+    }
+  }
+
+  private func submit() {
+    guard ready, let api = data.admin else { return }
+    working = true
+    error = nil
+    Task {
+      defer { working = false }
+      do {
+        try await api.deleteAccount(
+          password: password,
+          code: needsCode && !useRecovery ? code : nil,
+          recoveryCode: needsCode && useRecovery ? recovery.trimmingCharacters(in: .whitespaces) : nil)
+        dismiss()
+        await model.environment?.session.end(message: "Konto zostało usunięte.")
+      } catch {
+        self.error = TaskEditor.message(error)
       }
     }
   }

@@ -46,8 +46,10 @@ WHAT TO TRY
   Cmd-N new task).
 
 NOTES
-- Accounts are created by the organization's administrator; there is no public sign-up, so no account
-  deletion flow is needed in the app (the administrator deactivates accounts on the server).
+- Account deletion: "Więcej" (More) > "Konto" (Account) > "Usuń konto" (Delete account). On iPad:
+  sidebar "Ustawienia" (Settings) > "Konto". Confirm with the demo password. The account is deleted
+  immediately; the demo server restores it every day at 03:00 UTC. Accounts are created by the
+  organization's administrator (no public sign-up).
 - The app collects no analytics and has no ads or third-party SDKs. Data goes only to the server the
   user connects to.
 - Demo data is reset daily; changes you make will disappear after the reset.
@@ -58,5 +60,5 @@ Contact: <KONTAKT_IMIE>, <KONTAKT_TELEFON>, <KONTAKT_EMAIL>
 ## Uwagi
 
 - Konto demo ma rolę **Member** i jest kontem pokazowym (serwer z `DEMO_ACCOUNTS=true`, przycisk „Konto pokazowe” w Administracja → Użytkownicy): loguje się bez TOTP i bez step-upu, ale nie zmieni hasła ani ustawień TOTP. Wystarczy do wszystkich ekranów poza administracją. Konto pokazowe nie może być administratorem; jeśli recenzent ma sprawdzić panele administracji, daj osobne konto Admin i sekret TOTP do aplikacji uwierzytelniającej (wtedy dopisz to w notatkach).
-- Wytyczna 5.1.1(v) (usuwanie konta w aplikacji) dotyczy aplikacji, w których konto zakłada się samemu. Tu konta zakłada administrator organizacji; uzasadnienie jest w notatkach. Jeśli App Review mimo to poprosi o usuwanie konta, trzeba będzie dodać prośbę o usunięcie konta do administratora (serwer nie ma takiego endpointu).
+- Wytyczna 5.1.1(v): konto usuwa się w aplikacji (Konto → Usuń konto, ADR-027 w monorepo). Recenzent może je usunąć na koncie demo; codzienny reset instancji przywraca konto. Jeśli recenzja wypada tuż po takim teście, przywróć migawkę ręcznie (`docs/instancja-demo.md`).
 - Przed każdą wysyłką sprawdź instancję demo według listy w runbooku (`docs/instancja-demo.md`, „Przed wysłaniem do recenzji”).

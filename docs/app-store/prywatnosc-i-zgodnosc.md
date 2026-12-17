@@ -10,6 +10,8 @@ Odpowiedzi do App Store Connect dla wersji 1.0. Opierają się na tym, co aplika
 - Diagnostyka: MetricKit (awarie, zawieszenia, czas startu) zostaje w telefonie. Użytkownik może ją skopiować z ekranu „Informacje” i przekazać sam; kopia nie zawiera danych osobowych.
 - Pamięć podręczna (SwiftData) i kolejka zmian są tylko w telefonie i znikają po wylogowaniu. Tokeny i klucze są w Keychain z `ThisDeviceOnly`.
 
+**Usunięcie konta:** Konto → Usuń konto (na iPadzie: pasek boczny → Ustawienia → Konto). Potwierdzenie hasłem i kodem; serwer od razu anonimizuje konto i usuwa dane osobowe (e-mail, nazwę, hasło, TOTP, sesje, urządzenia z tokenami push, powiadomienia). Treści w projektach zostają jako dane organizacji, podpisane „Usunięty użytkownik” (ADR-027 w monorepo). Ten opis pasuje też do polityki prywatności (`<ADRES_POLITYKI_PRYWATNOSCI>`).
+
 ## Prywatność aplikacji (App Privacy)
 
 **Czy Ty lub Twoi partnerzy zbieracie dane z tej aplikacji?** Tak.
