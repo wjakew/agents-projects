@@ -41,7 +41,7 @@ struct NotesListView: View {
     }
     .listStyle(.insetGrouped)
     .navigationTitle(project == nil ? "Notatki" : "")
-    .searchable(text: $query, prompt: "Szukaj w notatkach")
+    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Szukaj w notatkach")
     .searchFocused($searchFocused)
     .onChange(of: router.filterRequest) { if router.tab == .notes { searchFocused = true } }
     .toolbar {

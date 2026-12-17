@@ -57,7 +57,7 @@ struct DiagramsListView: View {
     }
     .listStyle(.insetGrouped)
     .navigationTitle("Diagramy")
-    .searchable(text: $query, prompt: "Szukaj diagramów")
+    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Szukaj diagramów")
     .searchFocused($searchFocused)
     .onChange(of: router.filterRequest) { if router.tab == .diagrams { searchFocused = true } }
     .toolbar {

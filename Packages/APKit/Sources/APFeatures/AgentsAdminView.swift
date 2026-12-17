@@ -166,7 +166,7 @@ struct AgentsAdminView: View {
       }
     }
     .listStyle(.insetGrouped)
-    .searchable(text: $query, prompt: "Szukaj agenta, opisu, właściciela")
+    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Szukaj agenta, opisu, właściciela")
     .refreshable { await load() }
   }
 

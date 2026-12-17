@@ -37,7 +37,7 @@ struct ArtifactsListView: View {
     }
     .listStyle(.insetGrouped)
     .navigationTitle("Artefakty")
-    .searchable(text: $query, prompt: "Szukaj artefaktów")
+    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Szukaj artefaktów")
     .searchFocused($searchFocused)
     .onChange(of: router.filterRequest) { if router.tab == .artifacts { searchFocused = true } }
     .toolbar {
