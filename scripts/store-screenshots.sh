@@ -8,7 +8,11 @@ DERIVED="$ROOT/.build/DerivedData-store"
 OUT="$ROOT/docs/app-store/screenshots"
 TEST="agents-project-iosUITests/StoreScreenshotTests"
 
-udid() { xcrun simctl list devices available | grep -F "$1 (" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/'; }
+# Tylko symulatory z iOS 27 (cel wdrożenia aplikacji); starsze środowiska nie uruchomią testów.
+udid() {
+  xcrun simctl list devices available | awk '/^-- iOS /{ok = ($3 ~ /^27/)} ok' | grep -F "$1 (" | head -1 \
+    | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/'
+}
 IPHONE_ID=${IPHONE_ID:-$(udid "iPhone 17 Pro Max")}
 IPAD_ID=${IPAD_ID:-$(udid "iPad Pro 13-inch (M5)")}
 [ -n "$IPHONE_ID" ] && [ -n "$IPAD_ID" ] || { echo "Brak symulatora: ustaw IPHONE_ID i IPAD_ID" >&2; exit 1; }
