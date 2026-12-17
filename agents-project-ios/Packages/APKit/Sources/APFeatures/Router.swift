@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Karta (iPhone) albo pozycja paska bocznego (iPad).
 enum AppTab: Hashable {
-  case myDay, tasks, projects, proposals, more
+  case myDay, tasks, chat, projects, proposals, more
   // Tylko w pasku bocznym na iPadzie; na iPhonie przez kartę Więcej.
   case notes, diagrams, artifacts, activity, trash
   case project(String)
@@ -18,6 +18,7 @@ enum AppTab: Hashable {
     switch self {
     case .myDay: .myDay
     case .tasks: .tasks
+    case .chat: .chat
     case .projects: .projects
     case .proposals: .proposals
     case .more: .more
@@ -68,10 +69,21 @@ final class Router {
       return
     }
     taskSheet = nil
-    // Projekt ma własne miejsce: kartę Projekty na iPhonie, pozycję w pasku bocznym na iPadzie.
+    // Projekt ma własne miejsce: listę Projekty w karcie Więcej na iPhonie, pozycję w pasku bocznym na iPadzie.
     if case .project(let key) = route {
-      tab = compact ? .projects : .project(key)
-      paths[tab] = compact ? [route] : []
+      tab = compact ? .more : .project(key)
+      paths[tab] = compact ? [.projects, route] : []
+      return
+    }
+    // Kanał czatu: na iPhonie na stosie karty Czat, na iPadzie w kolumnie obok listy kanałów.
+    if case .chatChannel = route {
+      tab = .chat
+      if compact {
+        paths[.chat] = [route]
+      } else {
+        paths[.chat] = []
+        details[.chat] = route
+      }
       return
     }
     if !compact, let tab = Self.listTab(for: route) {
@@ -94,12 +106,14 @@ final class Router {
     paths[tab, default: []].append(route)
   }
 
-  /// Ścieżka webu albo link `agentsproject://open?path=…`.
+  /// Ścieżka webu albo link `agentsproject://open?path=…` (także `agentsproject://chat/ogolny?m=…`).
   @discardableResult
   func open(url: URL, server: URL?, compact: Bool) -> Bool {
     let path: String?
     if url.scheme == "agentsproject", url.host() == "open" {
       path = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "path" }?.value
+    } else if url.scheme == "agentsproject", url.host() == "chat" {
+      path = "/chat" + url.path() + (url.query().map { "?\($0)" } ?? "")
     } else if let server, url.host() == server.host() {
       path = url.path() + (url.query().map { "?\($0)" } ?? "")
     } else {
@@ -117,6 +131,7 @@ final class Router {
     case .diagram: .diagrams
     case .artifact: .artifacts
     case .adminAgent: .admin(.agents)
+    case .chatChannel: .chat
     default: nil
     }
   }
@@ -124,7 +139,7 @@ final class Router {
   /// Ekrany, do których na iPhonie prowadzi karta „Więcej” (obiekty, np. notatka, idą na bieżący stos).
   static func inMore(_ route: Route) -> Bool {
     switch route {
-    case .notes, .diagrams, .artifacts, .activity, .trash, .admin, .adminAgent, .account: true
+    case .projects, .project, .notes, .diagrams, .artifacts, .activity, .trash, .admin, .adminAgent, .account: true
     default: false
     }
   }
@@ -132,7 +147,7 @@ final class Router {
   /// Karty z kolumną szczegółów w szerokim układzie.
   static func splits(_ tab: AppTab) -> Bool {
     switch tab {
-    case .notes, .diagrams, .artifacts, .admin(.agents): true
+    case .notes, .diagrams, .artifacts, .admin(.agents), .chat: true
     default: false
     }
   }
@@ -142,7 +157,9 @@ final class Router {
     switch route {
     case .myDay: .myDay
     case .tasks: .tasks
-    case .projects: .projects
+    case .chat: .chat
+    // iPhone: Projekty są w karcie Więcej; iPad: pozycja w pasku bocznym.
+    case .projects where !compact: .projects
     case .proposals: .proposals
     case .more: compact ? .more : .settings
     case .notes where !compact: .notes
@@ -170,4 +187,11 @@ struct NewTaskDefaults: Hashable {
   var status: TaskStatus = .todo
   var assignee: Principal?
   var parent: String?
+}
+
+extension Route {
+  /// Ekran projektu (na iPhonie w karcie Więcej, nad listą projektów).
+  var isProject: Bool {
+    if case .project = self { true } else { false }
+  }
 }

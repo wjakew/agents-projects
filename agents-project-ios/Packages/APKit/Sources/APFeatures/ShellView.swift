@@ -3,8 +3,8 @@ import APDesign
 import APSync
 import SwiftUI
 
-/// Szkielet aplikacji po zalogowaniu. iPhone: pięć kart (Mój dzień, Zadania, Projekty, Propozycje,
-/// Więcej). iPad: pasek boczny z grupami jak w webie (przestrzeń, projekty, administracja).
+/// Szkielet aplikacji po zalogowaniu. iPhone: pięć kart (Mój dzień, Zadania, Czat, Propozycje,
+/// Więcej; Projekty są w Więcej). iPad: pasek boczny z grupami jak w webie (przestrzeń, projekty, administracja).
 /// W pasku narzędzi: stan synchronizacji, wyszukiwanie i powiadomienia.
 struct ShellView: View {
   let model: AppModel
@@ -27,11 +27,20 @@ struct ShellView: View {
       } label: {
         label("Zadania", .list)
       }
-      Tab(value: AppTab.projects) {
-        stack(.projects)
-      } label: {
-        label("Projekty", .folder)
+      // iPhone: Projekty w karcie Więcej (miejsce na Czat); iPad: pozycja w pasku bocznym jak dotąd.
+      if sizeClass != .compact {
+        Tab(value: AppTab.projects) {
+          stack(.projects)
+        } label: {
+          label("Projekty", .folder)
+        }
       }
+      Tab(value: AppTab.chat) {
+        stack(.chat)
+      } label: {
+        Label(sizeClass == .compact ? "Czat" : "Czat i Tablica", systemImage: "bubble.left.and.bubble.right")
+      }
+      .badge(data.chatUnread.unread)
       if role != .viewer {
         Tab(value: AppTab.proposals) {
           stack(.proposals)
@@ -151,10 +160,20 @@ struct ShellView: View {
     .overlay(alignment: .top) { BannerView(data: data) }
     .onChange(of: sizeClass) { _, size in
       // Okno iPada zwężone do układu iPhone'a: ekran z paska bocznego przechodzi do karty Więcej.
-      if size == .compact, Router.tab(showing: router.tab.root, compact: true) == nil {
-        let route = router.tab.root
+      let tab = router.tab
+      if size == .compact, Router.tab(showing: tab.root, compact: true) == nil {
+        let route = tab.root
         router.tab = .more
-        router.paths[.more] = [route]
+        router.paths[.more] = route.isProject ? [.projects, route] : [route]
+      } else if size == .compact, let detail = router.details[tab] {
+        // Obiekt z kolumny szczegółów (np. kanał czatu) zostaje otwarty na stosie karty.
+        router.paths[tab] = [detail]
+        router.details[tab] = nil
+      } else if size != .compact, Router.splits(tab), let first = router.paths[tab]?.first,
+        Router.listTab(for: first) == tab
+      {
+        router.details[tab] = first
+        router.paths[tab] = []
       }
     }
     .focusedSceneValue(\.shellActions, ShellActions(router: router, data: data, compact: sizeClass == .compact))
@@ -210,7 +229,8 @@ struct ShellView: View {
     } else {
       NavigationStack(path: router.path(for: tab)) {
         RouteView(route: tab.root)
-          .toolbar { ShellToolbar() }
+          .toolbar { ShellToolbar(title: sizeClass == .compact ? tab.title : nil) }
+          .modifier(CompactRootTitle(enabled: sizeClass == .compact))
           .navigationDestination(for: Route.self) { RouteView(route: $0) }
       }
     }
@@ -224,12 +244,21 @@ struct TaskSheetItem: Identifiable {
 
 /// Przyciski paska narzędzi na ekranach głównych kart.
 struct ShellToolbar: ToolbarContent {
+  /// iPhone: nazwa karty obok logo zamiast dużego tytułu na ekranie. `nil` (iPad): sama kropka stanu.
+  var title: String? = nil
   @Environment(Router.self) private var router
   @Environment(AppData.self) private var data
 
   var body: some ToolbarContent {
-    ToolbarItem(placement: .topBarLeading) {
-      SyncIndicator(state: data.syncState)
+    if let title {
+      ToolbarItem(placement: .topBarLeading) {
+        ScreenHeader(title: title, state: data.syncState)
+      }
+      .sharedBackgroundVisibility(.hidden)
+    } else {
+      ToolbarItem(placement: .topBarLeading) {
+        SyncIndicator(state: data.syncState)
+      }
     }
     ToolbarItemGroup(placement: .topBarTrailing) {
       if data.canWrite {
@@ -265,6 +294,91 @@ struct ShellToolbar: ToolbarContent {
       .badge(data.unreadNotifications)
       .accessibilityValue(
         data.unreadNotifications > 0 ? "\(data.unreadNotifications) nieprzeczytane" : "")
+    }
+  }
+}
+
+/// iPhone: ekran główny karty ma tytuł w pasku (obok logo), nie duży nagłówek nad treścią.
+/// Tytuł nawigacji zostaje dla przycisku Wstecz i VoiceOver, ale pasek go nie pokazuje drugi raz.
+struct CompactRootTitle: ViewModifier {
+  let enabled: Bool
+
+  func body(content: Content) -> some View {
+    if enabled {
+      content
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(removing: .title)
+    } else {
+      content
+    }
+  }
+}
+
+/// Logo aplikacji i nazwa ekranu w lewym rogu paska na iPhonie. Stan synchronizacji to kropka na logo,
+/// widoczna tylko przy łączeniu albo bez sieci (na żywo nic nie rozprasza).
+struct ScreenHeader: View {
+  let title: String
+  let state: SyncState
+
+  var body: some View {
+    HStack(spacing: 8) {
+      LogoMark(size: 28)
+        .overlay(alignment: .bottomTrailing) {
+          if let color = dot {
+            Circle().fill(color)
+              .frame(width: 10, height: 10)
+              .overlay(Circle().stroke(APColor.bg, lineWidth: 2))
+              .offset(x: 3, y: 3)
+          }
+        }
+      Text(title)
+        .font(.headline)
+        .foregroundStyle(APColor.ink)
+        .lineLimit(1)
+        .fixedSize()
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(title)
+    .accessibilityValue(status)
+    .accessibilityAddTraits(.isHeader)
+  }
+
+  private var dot: Color? {
+    switch state {
+    case .live: nil
+    case .connecting: APColor.amber
+    case .offline: APColor.sub
+    }
+  }
+
+  private var status: String {
+    switch state {
+    case .live: ""
+    case .connecting: "łączenie z serwerem"
+    case .offline(let pending):
+      pending > 0 ? "brak połączenia, w kolejce \(Text.plural(pending, ("zmiana", "zmiany", "zmian")))" : "brak połączenia"
+    }
+  }
+}
+
+extension AppTab {
+  /// Nazwa karty w pasku na iPhonie (taka jak na pasku kart).
+  var title: String {
+    switch self {
+    case .myDay: "Mój dzień"
+    case .tasks: "Zadania"
+    case .chat: "Czat"
+    case .projects: "Projekty"
+    case .proposals: "Propozycje"
+    case .more: "Więcej"
+    case .notes: "Notatki"
+    case .diagrams: "Diagramy"
+    case .artifacts: "Artefakty"
+    case .activity: "Aktywność"
+    case .trash: "Kosz"
+    case .project: "Projekt"
+    case .admin(let section): section.title
+    case .settings: "Ustawienia"
     }
   }
 }

@@ -15,6 +15,10 @@ public enum Route: Sendable, Hashable, Codable {
   case artifacts
   case artifact(String)
   case proposals
+  /// Czat i Tablica: lista kanałów.
+  case chat
+  /// Kanał czatu albo Tablica (`tablica`); `message` to wiadomość do pokazania (wątek).
+  case chatChannel(String, message: String? = nil)
   case activity
   case trash
   case notifications
@@ -39,6 +43,8 @@ public enum Route: Sendable, Hashable, Codable {
     case ("artifact", let key?): self = .artifact(key)
     case ("project", let key?): self = .project(key)
     case ("proposal", _): self = .proposals
+    case ("chat_message", let key?), ("chat_channel", let key?): self = .chatChannel(key)
+    case ("chat_message", nil), ("chat_channel", nil): self = .chat
     default: return nil
     }
   }
@@ -65,6 +71,13 @@ public enum Route: Sendable, Hashable, Codable {
     case "diagrams": self = segments.count > 1 ? .diagram(segments[1]) : .diagrams
     case "artifacts": self = segments.count > 1 ? .artifact(segments[1]) : .artifacts
     case "proposals": self = .proposals
+    case "chat":
+      if segments.count > 1 {
+        let message = query["m"].flatMap { $0.isEmpty ? nil : $0 }
+        self = .chatChannel(segments[1], message: message)
+      } else {
+        self = .chat
+      }
     case "activity": self = .activity
     case "trash": self = .trash
     case "more": self = .more
@@ -96,6 +109,9 @@ public enum Route: Sendable, Hashable, Codable {
     case .artifacts: "/artifacts"
     case .artifact(let key): "/artifacts/\(enc(key))"
     case .proposals: "/proposals"
+    case .chat: "/chat"
+    case .chatChannel(let slug, let message):
+      "/chat/\(enc(slug))" + (message.map { "?m=\(enc($0))" } ?? "")
     case .activity: "/activity"
     case .trash: "/trash"
     case .notifications: "/"

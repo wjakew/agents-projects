@@ -50,8 +50,7 @@ struct MyDayView: View {
       }
       if let d = dashboard {
         Section { ribbon(d) }
-          .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-          .listRowBackground(Color.clear)
+          .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
         waiting(d)
         todo(d)
         changes(d)
@@ -99,44 +98,87 @@ struct MyDayView: View {
 
   // MARK: Pas tygodnia
 
+  /// Pas tygodnia jak w Kalendarzu systemowym: dni w równych kolumnach na całą szerokość, numer dnia
+  /// w kółku (dziś na niebiesko, wybrany dzień wypełniony), kropka pod dniem z terminami. Zaległe są osobnym
+  /// przyciskiem pod pasem, więc kolumny zostają symetryczne.
   private func ribbon(_ d: Dashboard) -> some View {
     let overdue = mine(d).filter { $0.dueDate! < d.today }.count
-    return ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: 8) {
-        if overdue > 0 {
-          dayButton(id: "overdue", top: "Zaległe", bottom: "\(overdue)", tone: APColor.red)
+    let style = Date.FormatStyle(locale: Locale(identifier: "pl_PL"), timeZone: TimeZone(identifier: "UTC")!)
+    // Po 7 dni na stronę; kolejne tygodnie przewija się w bok jak w Kalendarzu.
+    let weeks = stride(from: 0, to: d.days.count, by: 7).map { Array(d.days[$0..<min($0 + 7, d.days.count)]) }
+    return VStack(spacing: 12) {
+      ScrollView(.horizontal, showsIndicators: false) {
+        LazyHStack(spacing: 0) {
+          ForEach(weeks, id: \.first?.date) { week in
+            HStack(spacing: 0) {
+              ForEach(0..<7, id: \.self) { i in
+                if i < week.count { weekDay(week[i], d, style) } else { Color.clear.frame(maxWidth: .infinity) }
+              }
+            }
+            .containerRelativeFrame(.horizontal)
+          }
         }
-        ForEach(d.days, id: \.date) { item in
-          let date = DateText.date(item.date) ?? .now
-          let style = Date.FormatStyle(locale: Locale(identifier: "pl_PL"), timeZone: TimeZone(identifier: "UTC")!)
-          let top = item.date == d.today ? "Dziś" : date.formatted(style.weekday(.abbreviated))
-          dayButton(
-            id: item.date, top: top, bottom: date.formatted(style.day()),
-            badge: item.due, tone: APColor.ink)
-        }
+        .scrollTargetLayout()
       }
-      .padding(.horizontal, 16)
+      .scrollTargetBehavior(.paging)
+      if overdue > 0 {
+        let on = day == "overdue"
+        Button {
+          day = on ? nil : "overdue"
+        } label: {
+          Label("Zaległe: \(overdue)", systemImage: "exclamationmark.circle")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(on ? APColor.onAccent : APColor.red)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 36)
+            .background(on ? APColor.red : APColor.redbg, in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Zaległe zadania: \(overdue)")
+        .accessibilityAddTraits(on ? .isSelected : [])
+      }
     }
+    .padding(.vertical, 12)
+    .padding(.horizontal, 4)
   }
 
-  private func dayButton(id: String, top: String, bottom: String, badge: Int = 0, tone: Color) -> some View {
-    Button {
-      day = day == id ? nil : id
+  private func weekDay(_ item: Dashboard.Day, _ d: Dashboard, _ style: Date.FormatStyle) -> some View {
+    let date = DateText.date(item.date) ?? .now
+    return dayCell(
+      id: item.date,
+      weekday: date.formatted(style.weekday(.short)).replacingOccurrences(of: ".", with: "").uppercased(),
+      number: date.formatted(style.day()),
+      full: item.date == d.today ? "Dziś" : date.formatted(style.weekday(.wide).day().month(.wide)),
+      today: item.date == d.today, due: item.due)
+  }
+
+  private func dayCell(id: String, weekday: String, number: String, full: String, today: Bool, due: Int) -> some View {
+    let selected = day == id
+    return Button {
+      day = selected ? nil : id
     } label: {
-      VStack(spacing: 2) {
-        Text(top).font(.caption)
-        Text(bottom).font(.headline).foregroundStyle(tone)
-        Circle().fill(badge > 0 ? APColor.blue : .clear).frame(width: 5, height: 5)
+      VStack(spacing: 6) {
+        Text(weekday)
+          .font(.caption2.weight(.semibold))
+          .foregroundStyle(today ? APColor.blue : APColor.sub)
+        Text(number)
+          .font(.title3.weight(today || selected ? .bold : .regular))
+          .monospacedDigit()
+          .foregroundStyle(selected ? APColor.onAccent : today ? APColor.blue : APColor.ink)
+          .frame(minWidth: 40, minHeight: 40)
+          .background {
+            Circle().fill(selected ? APColor.blue : today ? APColor.bluebg : .clear)
+          }
+        Circle()
+          .fill(due > 0 ? (selected ? APColor.blue : APColor.sub) : .clear)
+          .frame(width: 5, height: 5)
       }
-      // Minimalny, nie stały rozmiar: przy dużym tekście kafelek rośnie zamiast ucinać dzień.
-      .padding(.horizontal, 4)
-      .frame(minWidth: 52, minHeight: 64)
-      .background(day == id ? APColor.bluebg : APColor.bg, in: .rect(cornerRadius: 10))
-      .overlay(RoundedRectangle(cornerRadius: 10).stroke(day == id ? APColor.blue : APColor.line))
+      .frame(maxWidth: .infinity, minHeight: 44)
+      .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(badge > 0 ? "\(top) \(bottom), \(badge) z terminem" : "\(top) \(bottom)")
-    .accessibilityAddTraits(day == id ? .isSelected : [])
+    .accessibilityLabel(due > 0 ? "\(full), \(Text.plural(due, ("zadanie", "zadania", "zadań"))) z terminem" : full)
+    .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
   // MARK: Do zrobienia

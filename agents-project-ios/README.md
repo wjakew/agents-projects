@@ -71,7 +71,7 @@ Kod trybu jest w `#if DEBUG`, więc nie trafia do wersji Release.
 
 ## iPad
 
-Lista i szczegóły obok siebie (Notatki, Diagramy, Artefakty, agenci), zadanie w inspektorze, polecenia w pasku menu (⌘N, ⌘K, ⌘F, ⌘R, ⌘1–7, ⌘⇧L), obiekty w osobnych oknach i przeciąganie zadań jako adresów w webie. Wszystkie okna dzielą jeden `AppModel` (sesja, synchronizacja, kolejka).
+Lista i szczegóły obok siebie (Notatki, Diagramy, Artefakty, agenci), zadanie w inspektorze, polecenia w pasku menu (⌘N, ⌘K, ⌘F, ⌘R, ⌘1–8, ⌘⇧L), obiekty w osobnych oknach i przeciąganie zadań jako adresów w webie. Wszystkie okna dzielą jeden `AppModel` (sesja, synchronizacja, kolejka).
 
 ## Prywatność i diagnostyka
 

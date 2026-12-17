@@ -572,6 +572,8 @@ const schemas: Record<string, Json> = {
   }),
   Permissions: obj(
     Object.fromEntries(AGENT_RESOURCES.map((r) => [r, arr(str(undefined, { enum: [...AGENT_ACTIONS] }))])),
+    // chat doszedł po wydaniu aplikacji iOS 1.0: opcjonalny, żeby jej klient czytał odpowiedzi starszych serwerów.
+    AGENT_RESOURCES.filter((r) => r !== 'chat'),
   ),
   WhoAmI: obj(
     {

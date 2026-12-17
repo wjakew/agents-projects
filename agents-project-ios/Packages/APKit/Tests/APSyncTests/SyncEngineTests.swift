@@ -219,6 +219,23 @@ struct SyncEngineTests {
     #expect(server.state.withLock { $0.fullFetches } >= 2)
   }
 
+  @Test func zdarzenieCzatuIdzieDoEkranówBezPamięciPodręcznej() async throws {
+    let server = FakeServer()
+    server.change("WEB-1", title: "A")
+    let updates = Updates()
+    let engine = try await makeEngine(server, updates: updates)
+    try await engine.bootstrap()
+    let event = ChatEvent(
+      seq: 5, type: "chat_message.created", objectType: "chat_message", objectId: "m-1", objectKey: "ogolny")
+    server.state.withLock { $0.stream = [.chat(event), .ready(cursor: 5)] }
+    await engine.start()
+    try await Task.sleep(for: .milliseconds(300))
+    await engine.stop()
+    #expect(await engine.cursor == 5)
+    #expect(await updates.all.contains(.chat(event)))
+    #expect(try await engine.cache.tasks().map(\.key) == ["WEB-1"])
+  }
+
   @Test func wylogowanieCzyściPamięćIKolejkę() async throws {
     let server = FakeServer()
     server.change("WEB-1", title: "A")

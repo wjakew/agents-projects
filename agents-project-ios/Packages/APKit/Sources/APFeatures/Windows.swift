@@ -235,6 +235,7 @@ public struct AppCommands: Commands {
         Button("Notatki") { actions?.go(.notes) }.keyboardShortcut("5", modifiers: .command)
         Button("Diagramy") { actions?.go(.diagrams) }.keyboardShortcut("6", modifiers: .command)
         Button("Artefakty") { actions?.go(.artifacts) }.keyboardShortcut("7", modifiers: .command)
+        Button("Czat i Tablica") { actions?.go(.chat) }.keyboardShortcut("8", modifiers: .command)
       }
       .disabled(actions == nil)
     }

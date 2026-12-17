@@ -37,6 +37,13 @@ final class AppData {
   var undo: UndoAction?
   /// Aktywne projekty do paska bocznego na iPadzie.
   private(set) var activeProjects: [ProjectItem] = []
+  /// Nieprzeczytane w czacie (licznik na karcie Czat).
+  private(set) var chatUnread = ChatUnread()
+  /// Ostatnie zdarzenia czatu ze strumienia (najwyżej 100) i licznik zdarzeń: otwarte ekrany czatu
+  /// przetwarzają zdarzenia nowsze niż ostatnio obsłużone (`ChatEventCursor`).
+  private(set) var chatEvents: [ChatEvent] = []
+  private(set) var chatRevision = 0
+  @ObservationIgnored private var chatUnreadTask: Task<Void, Never>?
 
   let engine: SyncEngine
   let api: (any SyncSource)?
@@ -136,6 +143,7 @@ final class AppData {
       bootstrap = b
       onBootstrap(b)
       Task { await loadProjects() }
+      scheduleChatUnread(after: .zero)
     case .counts(let unread, let proposals):
       setUnread(unread)
       if proposals != pendingProposals { proposalRevision += 1 }
@@ -144,7 +152,40 @@ final class AppData {
       for kind in kinds { revision[kind, default: 0] += 1 }
       if kinds.contains(.project) { Task { await loadProjects() } }
     case .rejected(let message): banner = message
+    case .chat(let event):
+      chatEvents.append(event)
+      if chatEvents.count > 100 { chatEvents.removeFirst(chatEvents.count - 100) }
+      chatRevision += 1
+      scheduleChatUnread()
     }
+  }
+
+  // MARK: Czat
+
+  /// Licznik nieprzeczytanych z serwera, najwyżej raz na sekundę przy serii zdarzeń.
+  func scheduleChatUnread(after delay: Duration = .seconds(1)) {
+    chatUnreadTask?.cancel()
+    chatUnreadTask = Task {
+      if delay > .zero { try? await Task.sleep(for: delay) }
+      guard !Task.isCancelled else { return }
+      await refreshChatUnread()
+    }
+  }
+
+  func refreshChatUnread() async {
+    guard let client, let unread = try? await client.chatUnread() else { return }
+    chatUnread = unread
+  }
+
+  /// Zdarzenia czatu po numerze `after` (ekran zapamiętuje ostatni obsłużony).
+  func chatEvents(after seq: Int) -> [ChatEvent] { chatEvents.filter { $0.seq > seq } }
+
+  /// Numer ostatniego zdarzenia czatu (ekran otwarty teraz nie obsługuje starszych).
+  var lastChatSeq: Int { chatEvents.last?.seq ?? 0 }
+
+  /// Liczniki po oznaczeniu kanału jako przeczytany (odpowiedź serwera).
+  func setChatUnread(_ unread: ChatUnread) {
+    chatUnread = unread
   }
 
   func revision(of kind: ObjectKind) -> Int { revision[kind] ?? 0 }

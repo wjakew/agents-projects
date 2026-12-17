@@ -75,6 +75,7 @@ struct SplitTabView: View {
     case .notes: ("Wybierz notatkę", "doc.text", "Notatka otworzy się tutaj, obok listy.")
     case .diagrams: ("Wybierz diagram", "point.3.connected.trianglepath.dotted", "Diagram otworzy się tutaj, obok listy.")
     case .artifacts: ("Wybierz artefakt", "macwindow", "Artefakt otworzy się tutaj, obok listy.")
+    case .chat: ("Wybierz kanał", "bubble.left.and.bubble.right", "Rozmowa otworzy się tutaj, obok listy kanałów.")
     case .admin(.agents): ("Wybierz agenta", "cpu", "Ustawienia, klucze i aktywność agenta pojawią się tutaj.")
     default: ("Wybierz element", "sidebar.left", "")
     }

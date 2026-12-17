@@ -2053,6 +2053,439 @@
           "body"
         ]
       },
+      "ChatChannel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string",
+            "description": "Adres kanału",
+            "examples": [
+              "ogolny",
+              "tablica"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "wall = Tablica z postami, channel = kanał rozmów",
+            "enum": [
+              "wall",
+              "channel"
+            ]
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PrincipalRef"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "unread": {
+            "type": "integer",
+            "description": "Nieprzeczytane wiadomości główne innych osób"
+          },
+          "mentions": {
+            "type": "integer",
+            "description": "Nieprzeczytane wzmianki o mnie"
+          },
+          "lastMessageAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "canManage": {
+            "type": "boolean",
+            "description": "Zmiana kanału i przypinanie (twórca albo administrator)"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "topic",
+          "kind",
+          "createdAt",
+          "archived",
+          "unread",
+          "mentions",
+          "lastMessageAt",
+          "canManage"
+        ]
+      },
+      "ChatRef": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "project",
+              "task",
+              "note",
+              "diagram",
+              "artifact"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "examples": [
+              "WEB-12"
+            ]
+          },
+          "available": {
+            "type": "boolean",
+            "description": "false: obiekt w koszu albo poza zakresem (bez tytułu)"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "todo",
+              "in_progress",
+              "in_review",
+              "done"
+            ]
+          },
+          "project": {
+            "$ref": "#/components/schemas/ProjectRef"
+          }
+        },
+        "required": [
+          "type",
+          "key",
+          "available",
+          "title",
+          "status"
+        ]
+      },
+      "ChatReaction": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "like",
+              "done",
+              "eyes",
+              "question",
+              "celebrate",
+              "blocked"
+            ]
+          },
+          "count": {
+            "type": "integer"
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "count",
+          "mine",
+          "by"
+        ]
+      },
+      "ChatMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUIDv7, rośnie z czasem (kursor stron)",
+            "format": "uuid"
+          },
+          "channel": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "wall",
+                  "channel"
+                ]
+              }
+            },
+            "required": [
+              "slug",
+              "name",
+              "kind"
+            ]
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Wiadomość główna wątku",
+            "format": "uuid"
+          },
+          "author": {
+            "$ref": "#/components/schemas/PrincipalRef"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tytuł posta na Tablicy"
+          },
+          "body": {
+            "type": "string",
+            "description": "Markdown; pusty dla usuniętej"
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrincipalRef"
+            }
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatRef"
+            }
+          },
+          "reactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatReaction"
+            }
+          },
+          "replyCount": {
+            "type": "integer"
+          },
+          "lastReplyAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "replyAuthors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrincipalRef"
+            }
+          },
+          "pinned": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "by": {
+                "$ref": "#/components/schemas/PrincipalRef"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "at"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "web",
+              "mobile",
+              "api",
+              "mcp"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "editedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "channel",
+          "parentId",
+          "title",
+          "body",
+          "mentions",
+          "refs",
+          "reactions",
+          "replyCount",
+          "lastReplyAt",
+          "replyAuthors",
+          "pinned",
+          "source",
+          "createdAt",
+          "editedAt",
+          "deleted"
+        ]
+      },
+      "ChatMessagePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            }
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Są kolejne wiadomości w kierunku zapytania"
+          },
+          "lastReadAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "items",
+          "hasMore",
+          "lastReadAt"
+        ]
+      },
+      "ChatUnread": {
+        "type": "object",
+        "properties": {
+          "unread": {
+            "type": "integer"
+          },
+          "mentions": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unread",
+          "mentions"
+        ]
+      },
+      "CreateChatChannel": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 60
+          },
+          "topic": {
+            "default": "",
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "UpdateChatChannel": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 60
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CreateChatMessage": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "body"
+        ]
+      },
+      "UpdateChatMessage": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "body"
+        ]
+      },
       "Notification": {
         "type": "object",
         "properties": {
@@ -5149,6 +5582,18 @@
                 "delete"
               ]
             }
+          },
+          "chat": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "read",
+                "create",
+                "update",
+                "delete"
+              ]
+            }
           }
         },
         "required": [
@@ -5564,7 +6009,7 @@
             "maxLength": 200
           },
           "eventTypes": {
-            "maxItems": 36,
+            "maxItems": 43,
             "type": "array",
             "items": {
               "type": "string",
@@ -5600,6 +6045,13 @@
                 "proposal.accepted",
                 "proposal.rejected",
                 "proposal.failed",
+                "chat_message.created",
+                "chat_message.updated",
+                "chat_message.deleted",
+                "chat_message.reacted",
+                "chat_message.pinned",
+                "chat_channel.created",
+                "chat_channel.updated",
                 "notification.mention",
                 "notification.assigned",
                 "notification.comment",
@@ -5638,7 +6090,7 @@
             "maxLength": 200
           },
           "eventTypes": {
-            "maxItems": 36,
+            "maxItems": 43,
             "type": "array",
             "items": {
               "type": "string",
@@ -5674,6 +6126,13 @@
                 "proposal.accepted",
                 "proposal.rejected",
                 "proposal.failed",
+                "chat_message.created",
+                "chat_message.updated",
+                "chat_message.deleted",
+                "chat_message.reacted",
+                "chat_message.pinned",
+                "chat_channel.created",
+                "chat_channel.updated",
                 "notification.mention",
                 "notification.assigned",
                 "notification.comment",
@@ -5753,6 +6212,13 @@
                 "proposal.accepted",
                 "proposal.rejected",
                 "proposal.failed",
+                "chat_message.created",
+                "chat_message.updated",
+                "chat_message.deleted",
+                "chat_message.reacted",
+                "chat_message.pinned",
+                "chat_channel.created",
+                "chat_channel.updated",
                 "notification.mention",
                 "notification.assigned",
                 "notification.comment",
@@ -7479,6 +7945,19 @@
                     "read"
                   ]
                 }
+              },
+              "chat": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "read",
+                    "create",
+                    "update",
+                    "delete"
+                  ]
+                }
               }
             }
           },
@@ -7670,6 +8149,19 @@
                   "type": "string",
                   "enum": [
                     "read"
+                  ]
+                }
+              },
+              "chat": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "read",
+                    "create",
+                    "update",
+                    "delete"
                   ]
                 }
               }
@@ -18240,6 +18732,1586 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DiagramProposalPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/chat/channels": {
+      "get": {
+        "operationId": "listChatChannels",
+        "summary": "Kanały czatu i Tablica",
+        "tags": [
+          "Czat"
+        ],
+        "description": "Uprawnienie: `chat.read`. Tablica pierwsza, potem kanały wg nazwy; liczniki nieprzeczytanych dla wywołującego.",
+        "parameters": [
+          {
+            "name": "archived",
+            "in": "query",
+            "required": false,
+            "description": "`true`: także zarchiwizowane",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChatChannel"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createChatChannel",
+        "summary": "Załóż kanał",
+        "tags": [
+          "Czat"
+        ],
+        "description": "Tylko ludzie (poza rolą Viewer). Adres kanału powstaje z nazwy.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateChatChannel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Utworzono",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatChannel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Kanał o takiej nazwie już istnieje",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/chat/channels/{slug}": {
+      "parameters": [
+        {
+          "name": "slug",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "example": "ogolny"
+        }
+      ],
+      "get": {
+        "operationId": "getChatChannel",
+        "summary": "Kanał",
+        "tags": [
+          "Czat"
+        ],
+        "description": "Uprawnienie: `chat.read`",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatChannel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "updateChatChannel",
+        "summary": "Zmień albo zarchiwizuj kanał",
+        "tags": [
+          "Czat"
+        ],
+        "description": "Twórca kanału albo administrator. Tablicy nie można zarchiwizować.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateChatChannel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatChannel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/chat/channels/{slug}/messages": {
+      "parameters": [
+        {
+          "name": "slug",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "example": "ogolny"
+        }
+      ],
+      "get": {
+        "operationId": "listChatMessages",
+        "summary": "Wiadomości kanału",
+        "tags": [
+          "Czat"
+        ],
+        "description": "Uprawnienie: `chat.read`. Wiadomości główne od najstarszej do najnowszej; bez kursora ostatnie `limit`. Odpowiedzi: GET /chat/messages/{id}/replies.",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Starsze niż ta wiadomość (id)",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Nowsze niż ta wiadomość (id)",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–100, domyślnie 50",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessagePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "postChatMessage",
+        "summary": "Napisz wiadomość albo odpowiedz w wątku",
+        "tags": [
+          "Czat"
+        ],
+        "description": "Uprawnienie: `chat.create`. `@Imię Nazwisko` powiadamia osobę lub agenta (z odczytem czatu), `#WEB-12`, `#N-8`, `#D-4`, `#A-5`, `#WEB` zapisują odnośnik do obiektu w zakresie autora. `title` tylko dla postów na Tablicy. Bez trybu draft.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateChatMessage"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Wysłano",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Kanał zarchiwizowany",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/chat/channels/{slug}/pinned": {
+      "parameters": [
+        {
+          "name": "slug",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "example": "ogolny"
+        }
+      ],
+      "get": {
+        "operationId": "listPinnedChatMessages",
+        "summary": "Przypięte wiadomości",
+        "tags": [
+          "Czat"
+        ],
+        "description": "Uprawnienie: `chat.read`",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChatMessage"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/chat/channels/{slug}/read": {
+      "parameters": [
+        {
+          "name": "slug",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "example": "ogolny"
+        }
+      ],
+      "post": {
+        "operationId": "markChatChannelRead",
+        "summary": "Oznacz kanał jako przeczytany",
+        "tags": [
+          "Czat"
+        ],
+        "description": "Uprawnienie: `chat.read`. Bez `messageId`: wszystko do teraz. Znacznik przesuwa się tylko do przodu.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "messageId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatUnread"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/chat/unread": {
+      "get": {
+        "operationId": "getChatUnread",
+        "summary": "Nieprzeczytane w czacie",
+        "tags": [
+          "Czat"
+        ],
+        "description": "Uprawnienie: `chat.read`",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatUnread"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/chat/messages/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getChatMessage",
+        "summary": "Wiadomość",
+        "tags": [
+          "Czat"
+        ],
+        "description": "Uprawnienie: `chat.read`",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "updateChatMessage",
+        "summary": "Edytuj własną wiadomość",
+        "tags": [
+          "Czat"
+        ],
+        "description": "Uprawnienie: `chat.update`",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateChatMessage"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteChatMessage",
+        "summary": "Usuń wiadomość",
+        "tags": [
+          "Czat"
+        ],
+        "description": "Uprawnienie: `chat.delete`. Autor albo administrator.",
+        "responses": {
+          "204": {
+            "description": "Usunięto"
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/chat/messages/{id}/replies": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listChatReplies",
+        "summary": "Odpowiedzi w wątku",
+        "tags": [
+          "Czat"
+        ],
+        "description": "Uprawnienie: `chat.read`",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChatMessage"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/chat/messages/{id}/reactions/{code}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "code",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "like",
+              "done",
+              "eyes",
+              "question",
+              "celebrate",
+              "blocked"
+            ]
+          }
+        }
+      ],
+      "put": {
+        "operationId": "addChatReaction",
+        "summary": "Dodaj reakcję",
+        "tags": [
+          "Czat"
+        ],
+        "description": "Uprawnienie: `chat.create`",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "removeChatReaction",
+        "summary": "Cofnij reakcję",
+        "tags": [
+          "Czat"
+        ],
+        "description": "Uprawnienie: `chat.create`",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/chat/messages/{id}/pin": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "pinChatMessage",
+        "summary": "Przypnij wiadomość",
+        "tags": [
+          "Czat"
+        ],
+        "description": "Twórca kanału albo administrator (nie agent).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "unpinChatMessage",
+        "summary": "Odepnij wiadomość",
+        "tags": [
+          "Czat"
+        ],
+        "description": "Twórca kanału albo administrator (nie agent).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessage"
                 }
               }
             }

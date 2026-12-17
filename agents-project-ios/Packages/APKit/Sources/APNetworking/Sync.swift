@@ -42,6 +42,8 @@ public struct EventPage: Sendable, Equatable {
 /// Wiadomość strumienia `/stream`.
 public enum StreamMessage: Sendable, Equatable {
   case change(ChangeEvent)
+  /// Zdarzenie czatu (`chat_message.*`, `chat_channel.*`): bez pamięci podręcznej, dla otwartych ekranów czatu.
+  case chat(ChatEvent)
   /// Serwer nie odtworzy wszystkich pominiętych zdarzeń: trzeba pobrać dane od nowa.
   case reset
   /// Odtwarzanie skończone, dalej tylko zmiany na żywo; `cursor` to ostatni wysłany numer.
@@ -130,7 +132,15 @@ extension APIClient {
   static func message(_ event: ServerSentEvent) throws -> StreamMessage {
     switch event.event {
     case "change":
-      return .change(try Convert.streamDecoder.decode(ChangeEvent.self, from: Data(event.data.utf8)))
+      let data = Data(event.data.utf8)
+      // Typ obiektu najpierw: czat i typy z nowszego serwera nie mogą zerwać strumienia błędem dekodowania.
+      struct Head: Decodable { let objectType: String }
+      let type = try Convert.streamDecoder.decode(Head.self, from: data).objectType
+      if ChatEvent.isChat(objectType: type) {
+        return .chat(try Convert.streamDecoder.decode(ChatEvent.self, from: data))
+      }
+      guard ObjectKind(rawValue: type) != nil else { return .heartbeat }
+      return .change(try Convert.streamDecoder.decode(ChangeEvent.self, from: data))
     case "reset":
       return .reset
     case "ready":

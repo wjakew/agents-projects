@@ -31,6 +31,8 @@ public enum SyncUpdate: Sendable, Equatable {
   case changed(Set<ObjectKind>)
   /// Serwer odrzucił zapis z kolejki; komunikat do pokazania w banerze.
   case rejected(String)
+  /// Zdarzenie czatu na żywo (otwarte ekrany czatu i licznik nieprzeczytanych).
+  case chat(ChatEvent)
 }
 
 /// Synchronizacja z serwerem (docs/aplikacja-ios.md, sekcja 7):
@@ -129,6 +131,11 @@ public actor SyncEngine {
           switch message {
           case .change(let event):
             try await apply([event])
+          case .chat(let event):
+            // Czat nie trafia do pamięci podręcznej; kursor idzie dalej, żeby po ponownym połączeniu
+            // serwer nie odtwarzał go jeszcze raz.
+            if event.seq > cursor { setCursor(event.seq) }
+            await emit(.chat(event))
           case .reset:
             resetting = true
             try await fullRefresh()

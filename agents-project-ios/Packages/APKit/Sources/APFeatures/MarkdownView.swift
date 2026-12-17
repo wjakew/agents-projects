@@ -127,10 +127,13 @@ private struct ListItemView: View {
 /// Formatowanie w wierszu (pogrubienie, kursywa, przekreślenie, kod, odnośniki).
 struct InlineText: View {
   let text: String
+  /// Dodatkowy wygląd fragmentów (np. wzmianki i odnośniki w czacie).
+  @Environment(\.inlineDecorator) private var decorator
   init(_ text: String) { self.text = text }
 
   var body: some View {
-    Text(Self.attributed(text)).textSelection(.enabled)
+    let attributed = Self.attributed(text)
+    Text(decorator?.apply(attributed) ?? attributed).textSelection(.enabled)
   }
 
   static func attributed(_ text: String) -> AttributedString {
@@ -207,5 +210,21 @@ struct AuthImage: View {
     } catch {
       failed = !error.isCancellation
     }
+  }
+}
+
+/// Przekształcenie tekstu w wierszu przed narysowaniem (`InlineText`), np. wyróżnienie wzmianek w czacie.
+struct InlineDecorator: Sendable {
+  let apply: @Sendable (AttributedString) -> AttributedString
+}
+
+private struct InlineDecoratorKey: EnvironmentKey {
+  static let defaultValue: InlineDecorator? = nil
+}
+
+extension EnvironmentValues {
+  var inlineDecorator: InlineDecorator? {
+    get { self[InlineDecoratorKey.self] }
+    set { self[InlineDecoratorKey.self] = newValue }
   }
 }

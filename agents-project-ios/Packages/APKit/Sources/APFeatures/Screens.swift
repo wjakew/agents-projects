@@ -15,6 +15,13 @@ struct RouteView: View {
     case .projects: ProjectsView()
     case .project(let key): ProjectView(key: key)
     case .proposals: ProposalsView()
+    case .chat: ChatListView()
+    case .chatChannel(let slug, let message):
+      if slug == ChatLimits.wallSlug {
+        ChatWallView(focus: message)
+      } else {
+        ChatChannelView(slug: slug, focus: message)
+      }
     case .more: MoreView()
     case .notifications: NotificationsView()
     case .search: SearchView()
@@ -62,6 +69,7 @@ struct MoreView: View {
       // Na iPadzie te ekrany są w pasku bocznym.
       if sizeClass == .compact {
         Section("Praca") {
+          row("Projekty", .folder, .projects)
           row("Notatki", .note, .notes)
           row("Diagramy", .diagram, .diagrams)
           row("Artefakty", .artifact, .artifacts)

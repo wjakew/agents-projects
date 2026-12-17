@@ -83,7 +83,7 @@ public struct FlowLayout: Layout {
     for row in arrange(width: bounds.width, subviews: subviews) {
       var x = bounds.minX
       for index in row.items {
-        let size = subviews[index].sizeThatFits(.unspecified)
+        let size = Self.size(subviews[index], width: bounds.width)
         subviews[index].place(
           at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: ProposedViewSize(size))
         x += size.width + spacing
@@ -92,11 +92,18 @@ public struct FlowLayout: Layout {
     }
   }
 
+  /// Element szerszy niż wiersz dostaje szerokość wiersza (np. długi tytuł się skraca, zamiast wyjść za krawędź).
+  private static func size(_ subview: LayoutSubview, width: CGFloat) -> CGSize {
+    let size = subview.sizeThatFits(.unspecified)
+    guard width.isFinite, size.width > width else { return size }
+    return subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
+  }
+
   private func arrange(width: CGFloat, subviews: Subviews) -> [(items: [Int], width: CGFloat, height: CGFloat)] {
     var rows: [(items: [Int], width: CGFloat, height: CGFloat)] = []
     var current: (items: [Int], width: CGFloat, height: CGFloat) = ([], 0, 0)
     for index in subviews.indices {
-      let size = subviews[index].sizeThatFits(.unspecified)
+      let size = Self.size(subviews[index], width: width)
       let extra = current.items.isEmpty ? size.width : current.width + spacing + size.width
       if extra > width, !current.items.isEmpty {
         rows.append(current)

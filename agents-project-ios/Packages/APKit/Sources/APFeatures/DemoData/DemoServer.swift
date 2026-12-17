@@ -28,6 +28,7 @@
     private var notes: [DemoJSON]
     private var diagrams: [DemoJSON]
     private var agents: [DemoJSON]
+    private let chat: DemoChat
     private var counter = 50_000
 
     init(scale: DemoScale) {
@@ -43,6 +44,7 @@
       diagrams = seed.diagrams()
       agents = seed.agents()
       comments[DemoSeed.featuredTask] = seed.comments()
+      chat = DemoChat(seed: seed)
       reindex()
     }
 
@@ -178,6 +180,9 @@
       case (_, _, "webhooks"): return webhooksRoute(m, p, q, input)
       case (_, _, "mobile") where p.count > 1 && p[1] == "admin": return mobileAdminRoute(m, p, input)
       case (_, _, "admin"): return mailRoute(m, p, input)
+
+      // Czat i Tablica
+      case (_, _, "chat"): return chatRoute(m, p, q, input)
       default: return nil
       }
     }
@@ -552,6 +557,32 @@
       case ("PUT", "notifications", "policy"): return json(seed.notificationPolicy())
       default: return nil
       }
+    }
+
+    // MARK: Czat
+
+    private func chatRoute(_ m: String, _ p: [String], _ q: [String: String], _ input: DemoJSON) -> Reply? {
+      let artifacts = seed.artifacts()
+      let lookup: DemoChat.Lookup = { key in
+        if let i = self.taskIndex[key] {
+          let t = self.tasks[i]
+          return (t["title"] as? String ?? key, t["status"] as? String, t["project"] as? DemoJSON)
+        }
+        for list in [self.notes, self.diagrams, artifacts] {
+          if let o = list.first(where: { $0["key"] as? String == key }) {
+            return (o["title"] as? String ?? key, nil, o["project"] as? DemoJSON)
+          }
+        }
+        if let project = self.projects.first(where: { $0["key"] as? String == key }) {
+          return (project["name"] as? String ?? key, nil, nil)
+        }
+        return nil
+      }
+      guard let (status, body) = chat.route(m, p, q, input, lookup: lookup) else { return nil }
+      if status == 204 { return empty() }
+      var reply = json(body, status: status)
+      if status >= 400 { reply.contentType = "application/problem+json" }
+      return reply
     }
 
     // MARK: Pomocnicze

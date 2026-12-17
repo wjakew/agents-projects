@@ -59,6 +59,8 @@ extension WorkTests {
     #expect(a.name == "Hermes" && a.mode == .draft && a.owner?.name == "Anna Nowak")
     #expect(a.permissions[.tasks] == [.read, .create, .update])
     #expect(a.permissions.summary == "Projekty R · Zadania RW · Pliki RW · Użytkownicy R")
+    // Starszy serwer bez zasobu „chat”: brak uprawnień do czatu, dekodowanie działa.
+    #expect(a.permissions[.chat].isEmpty)
     #expect(a.scope.summary == "WEB + obiekty bez projektu")
     #expect(a.keys.first?.allowedIps == ["10.0.0.0/24"])
     #expect(a.calls7d.count == 7)
@@ -259,5 +261,11 @@ extension WorkTests {
     p.set(.users, .delete, true)
     #expect(p[.users] == [.read])
     #expect(AgentPermissionPreset.matching(.assistant) == .assistant)
+    #expect(AgentResource.chat.label == "Czat i Tablica")
+    #expect(AgentResource.chat.allowedActions == AgentAction.allCases)
+    #expect(AgentPermissions.assistant[.chat] == [.read, .create, .update])
+    p.set(.chat, .delete, true)
+    #expect(p[.chat] == [.read, .delete])
+    #expect(p.summary.hasSuffix("Czat i Tablica RWD"))
   }
 }

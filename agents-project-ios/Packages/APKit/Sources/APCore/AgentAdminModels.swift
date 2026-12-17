@@ -7,7 +7,7 @@ public import Foundation
 
 /// Rodzaj obiektu w macierzy uprawnień agenta (`AGENT_RESOURCES`).
 public enum AgentResource: String, Sendable, Hashable, Codable, CaseIterable {
-  case projects, tasks, notes, diagrams, artifacts, files, users
+  case projects, tasks, notes, diagrams, artifacts, files, users, chat
 
   public var label: String {
     switch self {
@@ -18,6 +18,7 @@ public enum AgentResource: String, Sendable, Hashable, Codable, CaseIterable {
     case .artifacts: "Artefakty"
     case .files: "Pliki"
     case .users: "Użytkownicy"
+    case .chat: "Czat i Tablica"
     }
   }
 
@@ -96,7 +97,7 @@ public struct AgentPermissions: Sendable, Hashable, Codable {
   public static let assistant = AgentPermissions([
     .projects: [.read, .create, .update], .tasks: [.read, .create, .update], .notes: [.read, .create, .update],
     .diagrams: [.read, .create, .update], .artifacts: [.read, .create, .update], .files: [.read, .create],
-    .users: [.read],
+    .users: [.read], .chat: [.read, .create, .update],
   ])
   public static let readOnly = AgentPermissions(
     Dictionary(uniqueKeysWithValues: AgentResource.allCases.map { ($0, [AgentAction.read]) }))
