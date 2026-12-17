@@ -85,6 +85,12 @@ final class Router {
       paths[tab] = []
       return
     }
+    // iPhone: listy i panele z „Więcej” otwierają się w tej karcie, nie nad bieżącą (np. „Mój dzień”).
+    if compact, Self.inMore(route) {
+      tab = .more
+      paths[.more] = [route]
+      return
+    }
     paths[tab, default: []].append(route)
   }
 
@@ -112,6 +118,14 @@ final class Router {
     case .artifact: .artifacts
     case .adminAgent: .admin(.agents)
     default: nil
+    }
+  }
+
+  /// Ekrany, do których na iPhonie prowadzi karta „Więcej” (obiekty, np. notatka, idą na bieżący stos).
+  static func inMore(_ route: Route) -> Bool {
+    switch route {
+    case .notes, .diagrams, .artifacts, .activity, .trash, .admin, .adminAgent, .account: true
+    default: false
     }
   }
 

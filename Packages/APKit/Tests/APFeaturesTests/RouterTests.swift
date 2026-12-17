@@ -37,4 +37,14 @@ struct RouterTests {
     #expect(router.tab == .myDay)
     #expect(router.paths[.myDay] == [.note("N-1")])
   }
+
+  @Test("Panel administracji z linku na iPhonie otwiera się w karcie Więcej")
+  func adminOnPhoneOpensInMore() {
+    let router = Router()
+    router.tab = .myDay
+    router.open(.admin(.agents), compact: true)
+    #expect(router.tab == .more)
+    #expect(router.paths[.more] == [.admin(.agents)])
+    #expect(router.paths[.myDay, default: []].isEmpty)
+  }
 }

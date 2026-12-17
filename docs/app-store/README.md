@@ -51,3 +51,7 @@ IPHONE_ID=<UDID> IPAD_ID=<UDID> scripts/store-screenshots.sh   # bez zmiennych: 
 | `06-agenci.png` | panel agentów: statystyki, „Wymaga uwagi” | lista agentów i szczegóły „Asystenta kodu” |
 
 App Store Connect przyjmuje zrzuty 6,9" i 13" i sam skaluje je do mniejszych urządzeń.
+
+## Strony pomocy i polityki prywatności
+
+Szkice do opublikowania pod adresami z `metadata/pl/support_url.txt` i `privacy_url.txt` (np. GitHub Pages albo strona wydawcy): [strony/polityka-prywatnosci.md](strony/polityka-prywatnosci.md) i [strony/pomoc.md](strony/pomoc.md). Uzupełnij pola w `< >` (wydawca, kontakt, data). Politykę warto przejrzeć z prawnikiem przed publikacją: opisuje faktyczne działanie aplikacji, ale nie jest opinią prawną.
