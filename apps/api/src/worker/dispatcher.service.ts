@@ -1,5 +1,5 @@
 import { type Db, dispatchState, events, uuidv7, webhookDeliveries, webhooks } from '@ap/db';
-import type { FeedEventType, WebhookPayload } from '@ap/shared';
+import { type FeedEventType, isChatEventType, type WebhookPayload } from '@ap/shared';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, asc, eq, gt, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { Pool, PoolClient } from 'pg';
@@ -8,7 +8,13 @@ import { EVENTS_CHANNEL } from '../audit/audit.service';
 import type { AgentActor } from '../common/decorators';
 import { type AppConfig, CONFIG } from '../config';
 import { InjectDb, POOL } from '../db/db.module';
-import { canSeeEvent, type LoadedEvent, loadEvents, toEventDto } from '../events/event-query';
+import {
+  canSeeEvent,
+  type LoadedEvent,
+  loadEvents,
+  STREAM_OBJECT_TYPES,
+  toEventDto,
+} from '../events/event-query';
 import { PushService } from '../mobile/push.service';
 import { EventBusService } from '../realtime/event-bus.service';
 import { QueuesService } from '../redis/queues.service';
@@ -142,6 +148,7 @@ export class DispatcherService {
       const feed = await loadEvents(tx, [gt(events.seq, from), lte(events.seq, to)], {
         forward: true,
         limit: BATCH,
+        types: STREAM_OBJECT_TYPES,
       });
 
       if (feed.length) {
@@ -154,7 +161,13 @@ export class DispatcherService {
           for (const h of hooks) {
             const agent = actors.get(h.agentId);
             if (!agent || !canSeeEvent(agent, e)) continue;
-            if (h.eventTypes.length && !h.eventTypes.includes(e.type as FeedEventType)) continue;
+            // Czat (ADR-028) tylko dla webhooków, które wskazały typ jawnie; pusta lista go nie obejmuje.
+            if (
+              isChatEventType(e.type)
+                ? !h.eventTypes.includes(e.type)
+                : h.eventTypes.length && !h.eventTypes.includes(e.type as FeedEventType)
+            )
+              continue;
             if (h.projectIds.length && (!e.projectId || !h.projectIds.includes(e.projectId))) continue;
             if (!h.includeOwn && e.actor?.id === h.agentId) continue;
             const id = uuidv7();

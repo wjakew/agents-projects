@@ -37,6 +37,7 @@ const GO: Record<string, { href: string; label: string }> = {
   n: { href: '/notes', label: 'Notatki' },
   d: { href: '/diagrams', label: 'Diagramy' },
   p: { href: '/projects', label: 'Projekty' },
+  c: { href: '/chat', label: 'Czat i Tablica' },
   a: { href: '/activity', label: 'Aktywność' },
   r: { href: '/proposals', label: 'Propozycje agentów' },
   k: { href: '/trash', label: 'Kosz' },

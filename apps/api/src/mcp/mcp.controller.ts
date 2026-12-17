@@ -12,6 +12,7 @@ import {
 import type { Response } from 'express';
 import { AgentsService } from '../agents/agents.service';
 import { UsageService } from '../agents/usage.service';
+import { ChatService } from '../chat/chat.service';
 import { CommentsService } from '../collab/comments.service';
 import { ProposalsService } from '../collab/proposals.service';
 import { SearchService } from '../collab/search.service';
@@ -66,6 +67,7 @@ export class McpController {
     private readonly self: SelfService,
     private readonly activity: ActivityService,
     private readonly webhooks: WebhooksService,
+    private readonly chat: ChatService,
   ) {
     this.limiter = new RedisThrottlerStorage(redis);
   }
@@ -89,6 +91,7 @@ export class McpController {
       self: this.self,
       activity: this.activity,
       webhooks: this.webhooks,
+      chat: this.chat,
       attachments: this.attachments,
       events: this.events,
       principals: this.principals,

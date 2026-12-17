@@ -89,7 +89,7 @@ export async function startApp(env: Record<string, string> = {}) {
       ];
       if (keys.length) await redis.client.del(...keys);
       await db.execute(
-        sql`TRUNCATE principals, users, recovery_codes, sessions, invitations, password_resets, events, counters, projects, project_members, tasks, notes, diagrams, artifacts, artifact_versions, attachments, agents, agent_projects, api_keys, idempotency_keys, dispatch_state, webhooks, webhook_deliveries, api_usage, api_errors, labels, task_labels, comments, notifications, saved_filters, revisions, change_requests, app_keys, mobile_settings, mobile_devices, mobile_tokens, push_deliveries, mail_settings, email_deliveries, email_suppressions, email_templates, notification_policy RESTART IDENTITY CASCADE`,
+        sql`TRUNCATE principals, users, recovery_codes, sessions, invitations, password_resets, events, counters, projects, project_members, tasks, notes, diagrams, artifacts, artifact_versions, attachments, agents, agent_projects, api_keys, idempotency_keys, dispatch_state, webhooks, webhook_deliveries, api_usage, api_errors, labels, task_labels, comments, notifications, saved_filters, revisions, change_requests, app_keys, mobile_settings, mobile_devices, mobile_tokens, push_deliveries, mail_settings, email_deliveries, email_suppressions, email_templates, notification_policy, chat_channels, chat_messages, chat_reactions, chat_reads RESTART IDENTITY CASCADE`,
       );
       if (workerOn) await worker.start();
     },

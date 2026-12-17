@@ -235,6 +235,7 @@ export * from './activity';
 export * from './agent-skill';
 export * from './agents';
 export * from './artifacts';
+export * from './chat';
 export * from './collab';
 export * from './credentials';
 export * from './dashboard';

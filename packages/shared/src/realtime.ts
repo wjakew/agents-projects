@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { EventDto } from './agents';
+import { CHAT_EVENT_LABELS, CHAT_EVENT_TYPES, type ChatEventType } from './chat';
 import { NOTIFICATION_TYPES, type NotificationDto, type NotificationType } from './collab';
 import { type ProjectRef, projectKeySchema } from './domain';
 
@@ -83,11 +84,16 @@ export const WEBHOOK_NOTIFICATION_TYPES = NOTIFICATION_TYPES.map(
 ) as readonly `notification.${NotificationType}`[];
 export type WebhookNotificationType = `notification.${NotificationType}`;
 
-export const WEBHOOK_EVENT_TYPES = [...FEED_EVENT_TYPES, ...WEBHOOK_NOTIFICATION_TYPES] as readonly [
-  FeedEventType | WebhookNotificationType,
-  ...(FeedEventType | WebhookNotificationType)[],
+export const WEBHOOK_EVENT_TYPES = [
+  ...FEED_EVENT_TYPES,
+  ...CHAT_EVENT_TYPES,
+  ...WEBHOOK_NOTIFICATION_TYPES,
+] as readonly [
+  FeedEventType | ChatEventType | WebhookNotificationType,
+  ...(FeedEventType | ChatEventType | WebhookNotificationType)[],
 ];
-export type WebhookEventType = FeedEventType | WebhookNotificationType;
+/** Zdarzenia czatu (ADR-028), jak powiadomienia, trzeba wskazać jawnie w eventTypes. */
+export type WebhookEventType = FeedEventType | ChatEventType | WebhookNotificationType;
 
 export const WEBHOOK_NOTIFICATION_LABELS: Record<WebhookNotificationType, string> = {
   'notification.mention': 'Wzmianka o agencie',
@@ -100,6 +106,7 @@ export const WEBHOOK_NOTIFICATION_LABELS: Record<WebhookNotificationType, string
 /** Etykiety wszystkich typów webhooka (zmiany i powiadomienia). */
 export const WEBHOOK_EVENT_LABELS: Record<WebhookEventType, string> = {
   ...EVENT_TYPE_LABELS,
+  ...CHAT_EVENT_LABELS,
   ...WEBHOOK_NOTIFICATION_LABELS,
 };
 
@@ -127,7 +134,7 @@ export const createWebhookSchema = z.object({
   agentId: z.uuid('Nieprawidłowy agent').optional(),
   url: urlSchema,
   description: z.string().trim().max(200, 'Opis może mieć najwyżej 200 znaków').default(''),
-  /** Pusta lista: wszystkie zdarzenia z dziennika (bez powiadomień notification.*, te trzeba wskazać). */
+  /** Pusta lista: wszystkie zdarzenia z dziennika (bez notification.* i chat_*, te trzeba wskazać). */
   eventTypes: eventTypesSchema.default([]),
   /** Pusta lista: cały zakres agenta. */
   projectKeys: z.array(projectKeySchema).max(100).default([]),

@@ -71,6 +71,12 @@ export const Icons = {
       <path d="M1 8h3l2-5 4 10 2-5h3" {...s} />
     </Svg>
   ),
+  chat: (
+    <Svg>
+      <path d="M2.5 3.5a1 1 0 011-1h9a1 1 0 011 1v6.5a1 1 0 01-1 1H7l-3 2.5v-2.5h-.5a1 1 0 01-1-1z" {...s} />
+      <path d="M5.5 6h5M5.5 8.25h3" {...s} />
+    </Svg>
+  ),
   users: (
     <Svg>
       <circle cx="6" cy="5" r="2.5" {...s} />

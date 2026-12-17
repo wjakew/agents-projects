@@ -44,6 +44,8 @@ export class NotificationsService {
     // Decyzja o własnej propozycji agenta: zawsze do niego (to jego zmiana, nie cudzy obiekt).
     if (i.type === 'proposal_decided') return true;
     const a = await this.agentAuth.loadAgent(agentId);
+    // Czat jest globalny (ADR-028): wystarczy odczyt czatu, bez zakresu projektów.
+    if (i.objectType === 'chat_message') return !!a?.permissions.chat.includes('read');
     const res = RESOURCE[i.objectType];
     if (!a || !res || !a.permissions[res]?.includes('read')) return false;
     const projectId = i.projectId ?? null;

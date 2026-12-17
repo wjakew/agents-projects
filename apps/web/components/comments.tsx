@@ -1,7 +1,7 @@
 'use client';
 
 import type { CommentDto, PrincipalRef } from '@ap/shared';
-import { useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useId, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { type CommentTarget, useCommentMutations, useComments } from '@/lib/collab';
@@ -12,7 +12,7 @@ import { ago, PersonAvatar, useCanWrite, useMe } from './work';
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Wzmianki w treści jako linki-znaczniki (#mention), renderowane potem jako wyróżnione nazwy. */
-function withMentions(body: string, mentions: PrincipalRef[]): string {
+export function withMentions(body: string, mentions: PrincipalRef[]): string {
   let out = body;
   for (const m of [...mentions].sort((a, b) => b.name.length - a.name.length)) {
     out = out.replace(
@@ -23,6 +23,20 @@ function withMentions(body: string, mentions: PrincipalRef[]): string {
   return out;
 }
 
+/** Wyróżniona wzmianka: niebieska dla osoby, fioletowa dla agenta (link-znacznik z withMentions). */
+export function MentionSpan({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <span
+      className={cx(
+        'rounded-[3px] px-0.5 font-medium',
+        href === '#mention-agent' ? 'bg-agentbg text-agent' : 'bg-bluebg text-blue',
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
 function CommentBody({ c }: { c: CommentDto }) {
   return (
     <div className="md">
@@ -31,14 +45,7 @@ function CommentBody({ c }: { c: CommentDto }) {
         components={{
           a: ({ node: _n, href, children, ...p }) =>
             href?.startsWith('#mention-') ? (
-              <span
-                className={cx(
-                  'rounded-[3px] px-0.5 font-medium',
-                  href === '#mention-agent' ? 'bg-agentbg text-agent' : 'bg-bluebg text-blue',
-                )}
-              >
-                {children}
-              </span>
+              <MentionSpan href={href}>{children}</MentionSpan>
             ) : (
               <a {...p} href={href} target="_blank" rel="noopener noreferrer">
                 {children}

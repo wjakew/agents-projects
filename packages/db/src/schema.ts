@@ -997,3 +997,95 @@ export const notificationPolicy = pgTable('notification_policy', {
   updatedBy: uuid('updated_by').references(() => principals.id, { onDelete: 'set null' }),
   updatedAt: ts('updated_at'),
 });
+
+// ---------------------------------------------------------------------------------------------------------
+// Czat i Tablica (ADR-028)
+
+export const chatChannelKind = pgEnum('chat_channel_kind', ['wall', 'channel']);
+
+/** Kanał rozmów widoczny dla wszystkich; Tablica to jeden kanał rodzaju wall z postami. */
+export const chatChannels = pgTable(
+  'chat_channels',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    topic: text('topic').notNull().default(''),
+    kind: chatChannelKind('kind').notNull().default('channel'),
+    createdBy: uuid('created_by').references(() => principals.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    archivedAt: ts('archived_at'),
+  },
+  (t) => [
+    uniqueIndex('chat_channels_slug_uq').on(t.slug),
+    uniqueIndex('chat_channels_wall_uq').on(t.kind).where(sql`${t.kind} = 'wall'`),
+  ],
+);
+
+/** Wiadomość w kanale albo post na Tablicy; parentId = odpowiedź w wątku (jeden poziom). */
+export const chatMessages = pgTable(
+  'chat_messages',
+  {
+    /** UUIDv7: rośnie z czasem, służy jako kursor stron. */
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => chatChannels.id, { onDelete: 'cascade' }),
+    parentId: uuid('parent_id').references((): AnyPgColumn => chatMessages.id, { onDelete: 'cascade' }),
+    authorId: uuid('author_id').references(() => principals.id, { onDelete: 'set null' }),
+    /** Tytuł posta na Tablicy (null w kanałach i odpowiedziach). */
+    title: text('title'),
+    bodyMd: text('body_md').notNull(),
+    /** Rozpoznane @wzmianki (principal id). */
+    mentions: uuid('mentions').array().notNull().default(sql`'{}'::uuid[]`),
+    /** Odnośniki #KLUCZ do obiektów: typ i id; tytuł i status czytane na bieżąco. */
+    refs: jsonb('refs').$type<{ type: string; id: string }[]>().notNull().default([]),
+    /** web | mobile | api | mcp */
+    source: text('source').notNull().default('web'),
+    replyCount: integer('reply_count').notNull().default(0),
+    lastReplyAt: ts('last_reply_at'),
+    pinnedAt: ts('pinned_at'),
+    pinnedBy: uuid('pinned_by').references(() => principals.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    editedAt: ts('edited_at'),
+    deletedAt: ts('deleted_at'),
+  },
+  (t) => [
+    index('chat_messages_channel_idx').on(t.channelId, t.id).where(sql`${t.parentId} is null`),
+    index('chat_messages_parent_idx').on(t.parentId, t.id),
+    index('chat_messages_pinned_idx').on(t.channelId).where(sql`${t.pinnedAt} is not null`),
+    index('chat_messages_mentions_idx').using('gin', t.mentions),
+  ],
+);
+
+/** Reakcja osoby albo agenta: stały zestaw kodów (like, done, eyes…). */
+export const chatReactions = pgTable(
+  'chat_reactions',
+  {
+    messageId: uuid('message_id')
+      .notNull()
+      .references(() => chatMessages.id, { onDelete: 'cascade' }),
+    principalId: uuid('principal_id')
+      .notNull()
+      .references(() => principals.id, { onDelete: 'cascade' }),
+    code: text('code').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.messageId, t.principalId, t.code] })],
+);
+
+/** Znacznik przeczytania kanału: wszystko do lastReadAt jest przeczytane. */
+export const chatReads = pgTable(
+  'chat_reads',
+  {
+    principalId: uuid('principal_id')
+      .notNull()
+      .references(() => principals.id, { onDelete: 'cascade' }),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => chatChannels.id, { onDelete: 'cascade' }),
+    lastReadAt: ts('last_read_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.principalId, t.channelId] })],
+);

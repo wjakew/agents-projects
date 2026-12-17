@@ -12,6 +12,7 @@ export const AGENT_RESOURCES = [
   'artifacts',
   'files',
   'users',
+  'chat',
 ] as const;
 export type AgentResource = (typeof AGENT_RESOURCES)[number];
 export const AGENT_RESOURCE_LABELS: Record<AgentResource, string> = {
@@ -22,6 +23,7 @@ export const AGENT_RESOURCE_LABELS: Record<AgentResource, string> = {
   artifacts: 'Artefakty',
   files: 'Pliki',
   users: 'Użytkownicy',
+  chat: 'Czat i Tablica',
 };
 
 export const AGENT_ACTIONS = ['read', 'create', 'update', 'delete'] as const;
@@ -42,6 +44,7 @@ export const AGENT_ALLOWED_ACTIONS: Record<AgentResource, readonly AgentAction[]
   artifacts: AGENT_ACTIONS,
   files: ['read', 'create', 'delete'],
   users: ['read'],
+  chat: AGENT_ACTIONS,
 };
 
 export type AgentPermissions = Record<AgentResource, AgentAction[]>;
@@ -63,6 +66,7 @@ export const agentPermissionsSchema = z
       artifacts: actions('artifacts'),
       files: actions('files'),
       users: actions('users'),
+      chat: actions('chat'),
     },
     { error: 'Podaj uprawnienia agenta' },
   )
@@ -85,6 +89,7 @@ export const DEFAULT_AGENT_PERMISSIONS: AgentPermissions = {
   artifacts: ['read', 'create', 'update'],
   files: ['read', 'create'],
   users: ['read'],
+  chat: ['read', 'create', 'update'],
 };
 
 /** Gotowe zestawy uprawnień w formularzu agenta. */
@@ -361,7 +366,7 @@ export interface EventDto {
   type: string;
   at: string;
   actor: PrincipalRef | null;
-  objectType: 'project' | 'task' | 'note' | 'diagram' | 'artifact';
+  objectType: 'project' | 'task' | 'note' | 'diagram' | 'artifact' | 'chat_message' | 'chat_channel';
   objectId: string;
   /** Klucz obiektu w chwili zdarzenia (WEB-12, N-3, WEB). */
   objectKey: string | null;

@@ -96,6 +96,16 @@ beforeAll(async () => {
   if (hook.status === 201) ctx.webhookId = hook.body.webhook.id;
   const proposals = (await web('get', '/proposals?status=pending').expect(200)).body as { id: string }[];
   ctx.proposalId = proposals.at(-1)!.id;
+  // Czat (ADR-028): wiadomość z wzmianką, odnośnikiem, reakcją, odpowiedzią i przypięciem.
+  const chat = (
+    await web('post', '/chat/channels/ogolny/messages', { body: '@Piotr Kowal zobacz #WEB-1 i #A-1' }).expect(
+      201,
+    )
+  ).body as { id: string };
+  ctx.chatMessageId = chat.id;
+  await web('post', '/chat/channels/ogolny/messages', { body: 'Odpowiedź', parentId: chat.id }).expect(201);
+  await web('put', `/chat/messages/${chat.id}/reactions/like`).expect(200);
+  await web('put', `/chat/messages/${chat.id}/pin`).expect(200);
   ctx.taskRevisionId = String(((await web('get', '/tasks/WEB-1/revisions')).body as { id: number }[])[0]?.id);
 }, 180_000);
 afterAll(() => t.close());
@@ -109,10 +119,12 @@ function resolve(path: string): string | null {
     ['/notes/{key}', 'N-1'],
     ['/diagrams/{key}', 'D-1'],
     ['/artifacts/{key}', 'A-1'],
+    ['/chat/channels/{slug}', 'ogolny'],
   ];
-  for (const [prefix, v] of keys) if (out.startsWith(prefix)) out = out.replace('{key}', v);
+  for (const [prefix, v] of keys) if (out.startsWith(prefix)) out = out.replace(/\{(key|slug)\}/, v);
   const ids: [RegExp, string | undefined][] = [
     [/^\/proposals\/\{id\}/, ctx.proposalId],
+    [/^\/chat\/messages\/\{id\}/, ctx.chatMessageId],
     [/^\/agents\/\{id\}/, ctx.agentId],
     [/^\/webhooks\/\{id\}/, ctx.webhookId],
     [/^\/users\/\{id\}/, ctx.piotrId],

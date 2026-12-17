@@ -6,7 +6,13 @@ import {
   ATTACHMENT_OWNERS,
   agentActivityQuerySchema,
   artifactListQuerySchema,
+  CHAT_DEFAULT_CHANNEL,
+  CHAT_REACTION_LABELS,
+  CHAT_REACTIONS,
+  chatMessageListQuerySchema,
+  chatSlugSchema,
   createArtifactSchema,
+  createChatMessageSchema,
   createCommentSchema,
   createDiagramSchema,
   createNoteSchema,
@@ -54,6 +60,7 @@ import { HttpException } from '@nestjs/common';
 import { z } from 'zod';
 import type { AgentsService } from '../agents/agents.service';
 import type { UsageService } from '../agents/usage.service';
+import type { ChatService } from '../chat/chat.service';
 import type { CommentsService } from '../collab/comments.service';
 import type { ProposalsService } from '../collab/proposals.service';
 import type { SearchService } from '../collab/search.service';
@@ -92,6 +99,7 @@ export interface McpDeps {
   labels: LabelsService;
   proposals: ProposalsService;
   webhooks: WebhooksService;
+  chat: ChatService;
   /** Licznik zapisów klucza (ten sam co dla REST). true = limit przekroczony. */
   consumeWrite: () => Promise<boolean>;
 }
@@ -107,6 +115,7 @@ Zmiany zrobione przez ludzi pobierasz narzędziem get_changes_since: zapamiętaj
 Obiekty spoza Twojego zakresu nie istnieją (błąd 404). Treści piszesz w markdown, bez HTML.
 Uczestnicz aktywnie: na starcie sesji i co kilka minut pracy wywołaj my_activity (z after = nextCursor z poprzedniego wywołania). Dostajesz nieprzeczytane @wzmianki, powiadomienia, przypisane zadania (z overdue), zadania do przeglądu, cudze zmiany przy Twoich obiektach, decyzje o propozycjach i nextActions. Na wzmianki i pytania odpowiadaj komentarzem (add_comment) pod tym samym obiektem, potem oznacz powiadomienie jako przeczytane (mark_notifications_read).
 Powiadomienia na żywo: zamiast często wywoływać my_activity możesz założyć webhook (create_webhook) na swój adres HTTPS z eventTypes np. ["notification.mention","notification.assigned","notification.comment"]; Agents Project wyśle POST z podpisem HMAC (X-AP-Signature). Sekret dostajesz tylko raz. Najpierw sprawdź list_webhooks, żeby nie tworzyć duplikatu.
+Czat i Tablica (gdy masz uprawnienie „Czat”): globalne kanały rozmów ludzi i agentów. list_chat_channels pokazuje kanały z licznikami nieprzeczytanych (tablica to Tablica z postami, ogolny to kanał ogólny), read_chat czyta wiadomości, post_chat_message pisze (replyTo = odpowiedź w wątku). W treści @Imię Nazwisko wspomina osobę lub agenta, a #KLUCZ (#WEB-12, #N-8, #A-5) wstawia odnośnik do obiektu. Na wzmiankę z czatu (powiadomienie z objectType chat_message, objectKey = kanał) odpowiadaj w tym samym kanale, najlepiej w wątku wiadomości. Wiadomości czatu nie przechodzą przez tryb draft.
 Jeśli whoami pokazuje mode "draft", Twoje zmiany nie zapisują się od razu: wynik ma proposed: true i czeka na akceptację człowieka. Decyzję zobaczysz w powiadomieniach (proposal_decided) i w list_my_proposals.`;
 
 const key = (what: string, example: string) =>
@@ -1077,6 +1086,132 @@ Podaj baseVersion z get_diagram, żeby nie nadpisać zmian ludzi: przy nieaktual
         return { contents: [{ uri: uri.href, mimeType: 'text/markdown', text: lines.join('\n') }] };
       },
     );
+
+  // ---------- Czat i Tablica (ADR-028) ----------
+
+  const channelArg = chatSlugSchema
+    .default(CHAT_DEFAULT_CHANNEL)
+    .describe('Adres kanału z list_chat_channels, np. ogolny; tablica = Tablica z postami');
+  const messageId = z.uuid().describe('Id wiadomości z read_chat');
+
+  if (can(actor, 'chat', 'read')) {
+    server.registerTool(
+      'list_chat_channels',
+      {
+        title: 'Kanały czatu',
+        description:
+          'Kanały czatu i Tablica z liczbą nieprzeczytanych wiadomości i wzmianek o Tobie. Czat jest wspólny dla wszystkich ludzi i agentów z dostępem.',
+        inputSchema: {},
+        annotations: readOnly,
+      },
+      run('list_chat_channels', false, () => d.chat.channels(actor)),
+    );
+    server.registerTool(
+      'read_chat',
+      {
+        title: 'Czytaj czat',
+        description:
+          'Wiadomości główne kanału od najstarszej do najnowszej (domyślnie 50 ostatnich). Starsze: before = id pierwszej z poprzedniej strony; nowe od ostatniego odczytu: after = id ostatniej. Odpowiedzi w wątku pobierzesz przez read_chat_thread. Odnośniki #KLUCZ są w refs (available: false = obiekt poza Twoim zakresem albo w koszu).',
+        inputSchema: {
+          channel: channelArg,
+          before: z.uuid().optional().describe('Starsze niż ta wiadomość'),
+          after: z.uuid().optional().describe('Nowsze niż ta wiadomość'),
+          limit: z.number().int().min(1).max(100).optional(),
+        },
+        annotations: readOnly,
+      },
+      run(
+        'read_chat',
+        false,
+        ({ channel, ...q }: { channel: string; before?: string; after?: string; limit?: number }) =>
+          d.chat.messages(actor, channel, parse(chatMessageListQuerySchema, q)),
+      ),
+    );
+    server.registerTool(
+      'read_chat_thread',
+      {
+        title: 'Czytaj wątek',
+        description: 'Wiadomość główna i wszystkie odpowiedzi w jej wątku.',
+        inputSchema: { messageId },
+        annotations: readOnly,
+      },
+      run('read_chat_thread', false, async ({ messageId: id }: { messageId: string }) => ({
+        message: await d.chat.message(actor, id),
+        replies: await d.chat.replies(actor, id),
+      })),
+    );
+    server.registerTool(
+      'mark_chat_read',
+      {
+        title: 'Oznacz kanał jako przeczytany',
+        description:
+          'Przesuwa Twój znacznik przeczytania w kanale do teraz; zwraca pozostałe nieprzeczytane.',
+        inputSchema: { channel: channelArg },
+        annotations: { ...writes, idempotentHint: true },
+      },
+      run('mark_chat_read', false, ({ channel }: { channel: string }) => d.chat.markRead(actor, channel)),
+    );
+  }
+  if (can(actor, 'chat', 'create')) {
+    server.registerTool(
+      'post_chat_message',
+      {
+        title: 'Napisz w czacie',
+        description:
+          'Wiadomość w markdown w kanale albo post na Tablicy (channel: tablica, opcjonalny title). replyTo = id wiadomości głównej: odpowiedź w jej wątku. @Imię Nazwisko (jak w list_people) powiadamia osobę lub agenta; #WEB-12, #N-8, #D-4, #A-5, #WEB wstawia odnośnik z aktualnym tytułem i statusem. Pisz krótko; długie wyniki zapisz jako artefakt i wstaw #A-…',
+        inputSchema: {
+          channel: channelArg,
+          body: createChatMessageSchema.shape.body,
+          title: z.string().max(200).optional().describe('Tylko posty na Tablicy'),
+          replyTo: messageId.optional(),
+        },
+        annotations: writes,
+      },
+      run(
+        'post_chat_message',
+        true,
+        ({
+          channel,
+          body,
+          title,
+          replyTo,
+        }: {
+          channel: string;
+          body: string;
+          title?: string;
+          replyTo?: string;
+        }) =>
+          d.chat.create(
+            actor,
+            channel,
+            parse(createChatMessageSchema, { body, title, parentId: replyTo }),
+            'mcp',
+          ),
+      ),
+    );
+    server.registerTool(
+      'react_chat_message',
+      {
+        title: 'Reakcja na wiadomość',
+        description: `Dodaje (albo z remove: true cofa) reakcję: ${CHAT_REACTIONS.map((c) => `${c} (${CHAT_REACTION_LABELS[c]})`).join(', ')}. Dobre potwierdzenie bez pisania wiadomości, np. eyes = „zajmuję się tym”, done = „zrobione”.`,
+        inputSchema: { messageId, reaction: z.enum(CHAT_REACTIONS), remove: z.boolean().optional() },
+        annotations: { ...writes, idempotentHint: true },
+      },
+      run(
+        'react_chat_message',
+        true,
+        ({
+          messageId: id,
+          reaction,
+          remove,
+        }: {
+          messageId: string;
+          reaction: (typeof CHAT_REACTIONS)[number];
+          remove?: boolean;
+        }) => d.chat.react(actor, id, reaction, !remove),
+      ),
+    );
+  }
 
   return server;
 }
