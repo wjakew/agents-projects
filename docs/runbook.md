@@ -4,6 +4,7 @@ Dokument dla osoby, która utrzymuje produkcję. Każdy alert z `deploy/observab
 
 - Cele: **RTO 4 h** (przywrócenie działania po awarii), **RPO 24 h** (maksymalna utrata danych przy codziennym backupie; zob. [Backup](#backup)).
 - Docelowa wydajność: p95 API < 200 ms przy 25 agentach (pomiar: [testy obciążeniowe](testy-obciazeniowe.md)).
+- Instancja demo z danymi przykładowymi dla recenzji aplikacji iOS ma osobny runbook: [instancja-demo.md](instancja-demo.md).
 - Hosting (ADR-006) nie jest jeszcze rozstrzygnięty. Runbook opisuje wariant z jednym serwerem i Docker Compose; obrazy i skrypty nie zależą od dostawcy.
 
 ## Spis treści
@@ -244,3 +245,4 @@ Bez `API_KEY_PEPPER` z sejfu dane wrócą, ale wszystkie klucze API agentów i s
 | Przegląd agentów i kluczy (wygasające, nieużywane) | co miesiąc |
 | Pełne ćwiczenie DR na czystym serwerze | co pół roku |
 | Przegląd bezpieczeństwa (ASVS L2, `docs/bezpieczenstwo.md`) | przed każdym większym wydaniem |
+| Instancja demo dla App Review: log codziennego resetu, odświeżenie migawki ([instancja-demo.md](instancja-demo.md)) | co miesiąc i przed każdą wysyłką aplikacji iOS do recenzji |

@@ -159,6 +159,9 @@ importers:
       '@types/supertest':
         specifier: 7.2.1
         version: 7.2.1
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
       supertest:
         specifier: 7.3.2
         version: 7.3.2

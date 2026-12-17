@@ -5,6 +5,7 @@ import { hashToken, newToken } from '../common/crypto';
 import type { AuthUser, SessionRef } from '../common/decorators';
 import { type AppConfig, CONFIG } from '../config';
 import { InjectDb } from '../db/db.module';
+import { accountSetup, isDemo } from './demo';
 
 export const SESSION_COOKIE = 'ap_session';
 const REFRESH_AFTER_MS = 60 * 60 * 1000;
@@ -55,6 +56,7 @@ export class SessionService {
         avatarColor: principals.avatarColor,
         mustChangePassword: users.mustChangePassword,
         totpEnabledAt: users.totpEnabledAt,
+        demoFlag: users.demo,
       })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
@@ -69,10 +71,11 @@ export class SessionService {
       )
       .limit(1);
     if (!row) return null;
-    const { lastSeenAt, createdAt, mustChangePassword, totpEnabledAt, ...rest } = row;
-    // Kolejność kroków: najpierw własne hasło, potem weryfikacja dwuetapowa (wymagana dla wszystkich).
-    const setup = mustChangePassword ? 'password' : totpEnabledAt ? null : 'totp';
-    const user: AuthUser = { kind: 'user', ...rest, setup };
+    const { lastSeenAt, createdAt, mustChangePassword, totpEnabledAt, demoFlag, ...rest } = row;
+    // Kolejność kroków: najpierw własne hasło, potem weryfikacja dwuetapowa (wymagana poza kontem pokazowym).
+    const demo = isDemo(this.cfg, { demo: demoFlag, role: rest.role });
+    const setup = accountSetup(mustChangePassword, !!totpEnabledAt, demo);
+    const user: AuthUser = { kind: 'user', ...rest, setup, demo };
     if (now.getTime() - lastSeenAt.getTime() < REFRESH_AFTER_MS) return { user };
     // Przedłużenie przy aktywności, ale nie dalej niż bezwzględny limit od zalogowania.
     const renewed = new Date(Math.min(now.getTime() + this.ttlMs(), createdAt.getTime() + this.maxMs()));

@@ -1,6 +1,8 @@
 import {
   type ChangePasswordInput,
   changePasswordSchema,
+  type DeleteAccountInput,
+  deleteAccountSchema,
   type LoginInput,
   type LoginResultDto,
   type LoginTotpInput,
@@ -25,6 +27,7 @@ import {
   CurrentUser,
   clientMeta,
   Public,
+  RequireDpop,
   Sensitive,
 } from '../common/decorators';
 import { ZodPipe } from '../common/zod.pipe';
@@ -87,6 +90,25 @@ export class AuthController {
   @HttpCode(204)
   async logout(@CurrentUser() user: AuthUser, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(user);
+    res.clearCookie(SESSION_COOKIE, { path: '/' });
+  }
+
+  /**
+   * Usunięcie własnego konta (ADR-027, wytyczna App Store 5.1.1(v)). Potwierdzenie hasłem i kodem w treści,
+   * więc bez step-upu; z aplikacji z dowodem DPoP. Dostępne też w trakcie konfiguracji konta.
+   */
+  @AllowDuringSetup()
+  @RequireDpop()
+  @authLimit()
+  @Post('account/delete')
+  @HttpCode(204)
+  async deleteAccount(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodPipe(deleteAccountSchema)) body: DeleteAccountInput,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.auth.deleteAccount(user, body, clientMeta(req));
     res.clearCookie(SESSION_COOKIE, { path: '/' });
   }
 

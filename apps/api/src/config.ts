@@ -41,6 +41,8 @@ const envSchema = z.object({
   REDIS_PREFIX: z.string().default('ap'),
   /** Worker (outbox, webhooki, kosz, przypomnienia) w procesie API. Na produkcji osobny kontener. */
   RUN_WORKER: bool.default(true),
+  /** Konta pokazowe bez TOTP (ADR-026), tylko na instancji demo. */
+  DEMO_ACCOUNTS: bool.default(false),
   /** Webhooki na adresy prywatne i localhost: tylko dev i testy (ochrona przed SSRF). */
   WEBHOOK_ALLOW_PRIVATE: bool.optional(),
   /** Podstawa opóźnień ponowień webhooków (domyślnie 10 s → ~24 h przy ostatniej próbie). */

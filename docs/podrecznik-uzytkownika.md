@@ -10,6 +10,7 @@ Agents Project to menedżer zadań i notatek dla zespołu, w którym część pr
 - Sesja wygasa po 14 dniach bez aktywności i najpóźniej 30 dni po zalogowaniu.
 - **Menu konta** (awatar w prawym górnym rogu):
   - **Hasło i sesje**: zmiana hasła (wymaga obecnego; wylogowuje Twoje inne urządzenia) i „Wyloguj ze wszystkich urządzeń”.
+  - **Usuń konto** (na dole okna, w aplikacji: Konto → Usuń konto): hasło i kod z aplikacji uwierzytelniającej albo kod zapasowy. Znikają e-mail, nazwa, hasło, weryfikacja dwuetapowa, sesje, urządzenia, powiadomienia i zapisane filtry. Zadania, komentarze i notatki zostają w projektach, podpisane „Usunięty użytkownik”. Nie da się tego cofnąć; żeby wrócić, administrator musi Cię zaprosić ponownie. Ostatni administrator najpierw nadaje rolę komuś innemu.
   - Motyw: jasny, ciemny albo systemowy.
   - Skróty klawiszowe, wylogowanie.
 
@@ -94,6 +95,21 @@ Paleta **⌘K / Ctrl+K** wyszukuje zadania, notatki i projekty (toleruje literó
 ## Kosz
 
 Usunięte zadania, notatki, diagramy i projekty trafiają do **Kosza**, skąd można je przywrócić przez 30 dni. Potem są usuwane trwale.
+
+<a id="aplikacja-na-iphone-i-ipad"></a>
+## Aplikacja na iPhone i iPad
+
+Aplikacja **Agents Project** z App Store (iOS i iPadOS 27) działa z tym samym kontem, danymi i uprawnieniami co przeglądarka. Działa tylko wtedy, gdy administrator włączył aplikację mobilną na serwerze.
+
+- **Połączenie z serwerem** (raz na telefon): wpisz adres serwera, z którego korzystasz w przeglądarce, i stuknij **Dalej**. Potem **Zeskanuj kod QR** od administratora (Administracja → Aplikacja mobilna → Klucze) albo wybierz zdjęcie lub zrzut ekranu z kodem. Link `agentsproject://connect?…` otwarty na telefonie (np. z wiadomości od administratora) robi to samo. Kodu nie da się przepisać ręcznie.
+- **Logowanie**: e-mail, hasło i kod z aplikacji uwierzytelniającej (albo **Użyj kodu zapasowego**). Konto z hasłem tymczasowym albo bez weryfikacji dwuetapowej przechodzi konfigurację w aplikacji. Ostrzeżenie o zegarze na ekranie logowania oznacza, że czas w telefonie różni się od serwera o ponad minutę: kody TOTP wtedy nie przejdą, włącz automatyczny czas w Ustawieniach.
+- **Każdy telefon to osobne urządzenie** na liście w menu konta (Konto → Urządzenia); stamtąd wylogujesz zgubiony telefon. Zmiana hasła w przeglądarce i blokada konta wylogowują też telefony. Operacje wrażliwe (zmiana hasła, wylogowanie innego urządzenia, administracja) pytają o świeży kod z aplikacji uwierzytelniającej.
+- **Blokada Face ID**: Konto → Bezpieczeństwo, z czasem od „Od razu” do „Po godzinie”. Administrator może wymagać blokady dla wszystkich. Gdy aplikacja jest w tle, przełącznik aplikacji nie pokazuje sekretów (klucze, kody).
+- **Powiadomienia**: po pierwszym logowaniu aplikacja wyjaśnia, co przychodzi, i dopiero wtedy prosi o zgodę. Z ekranu blokady możesz zaakceptować lub odrzucić propozycję agenta (po odblokowaniu telefonu), odpowiedzieć na wzmiankę albo oznaczyć powiadomienie jako przeczytane. W Konto → Powiadomienia push wybierasz typy powiadomień i godziny ciszy dla tego telefonu. Domyślnie na ekranie blokady widać tylko „Nowe powiadomienie”, a treść pojawia się po pobraniu z serwera.
+- **Bez sieci**: zadania i projekty są dostępne z pamięci telefonu. Zmiana statusu, priorytetu, osoby, nowy komentarz, podzadanie i oznaczenie jako przeczytane czekają w kolejce i wysyłają się same po powrocie sieci (bez duplikatów). Inne zmiany, np. edycja notatki, wymagają połączenia. Wylogowanie czyści pamięć telefonu.
+- **Propozycje przy zapisie**: gdy serwer zamieni Twoją zmianę na propozycję, aplikacja to pokaże i zostawi poprzednią wartość do czasu decyzji.
+- **iPad**: lista i szczegóły obok siebie (⌘⇧L chowa listę), zadanie w inspektorze obok tablicy, wiele okien i Stage Manager (zadanie, notatkę i diagram otworzysz w nowym oknie), przeciąganie zadań między kolumnami i oknami. Z klawiaturą: ⌘K szukaj, ⌘N nowe zadanie, ⌘F filtr, ⌘R odśwież, strzałki i spacja na listach i tablicy, ⌘⏎ wysyła komentarz; pełna lista po przytrzymaniu ⌘. Diagramy edytujesz na iPadzie na płótnie, na iPhonie z menu węzła.
+- **Inny serwer pod tym samym adresem**: jeśli pod zapisanym adresem odpowie inna instalacja, aplikacja ostrzeże i nie wyśle tam danych logowania. Wylogowanie jest w Konto; inny serwer wybierzesz po wylogowaniu przyciskiem **Zmień** przy nazwie serwera na ekranie logowania (potrzebny będzie nowy kod QR).
 
 ## Dostępność
 

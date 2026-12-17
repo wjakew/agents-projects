@@ -182,6 +182,122 @@ function TotpSection() {
   );
 }
 
+/**
+ * Usunięcie własnego konta (ADR-027): hasło i kod z aplikacji (albo kod zapasowy). Konto zostaje zanonimizowane,
+ * treści zostają podpisane „Usunięty użytkownik”.
+ */
+function DeleteAccountDialog({
+  open,
+  onOpenChange,
+  me,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  me?: MeDto;
+}) {
+  const router = useRouter();
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [useRecovery, setUseRecovery] = useState(false);
+  const needsCode = !!me?.totpEnabled && !me?.demo;
+  const remove = useMutation({
+    mutationFn: () =>
+      api<void>('/auth/account/delete', {
+        body: {
+          password,
+          ...(needsCode
+            ? useRecovery
+              ? { recoveryCode: code.trim() }
+              : { code: normalizeTotpCode(code) }
+            : {}),
+        },
+      }),
+    onSuccess: () => {
+      router.replace('/login?usunieto=1');
+      router.refresh();
+    },
+  });
+  const err = remove.error instanceof ApiError ? remove.error : null;
+  const fieldErr = (k: string) => err?.fieldErrors[k];
+  const general = err && !Object.keys(err.fieldErrors).length ? err.message : null;
+  const close = (o: boolean) => {
+    onOpenChange(o);
+    if (!o) {
+      remove.reset();
+      setPassword('');
+      setCode('');
+      setUseRecovery(false);
+    }
+  };
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={close}
+      icon={Icons.trash}
+      title="Usunąć konto?"
+      description="Konto zostanie usunięte na stałe. Tego nie da się cofnąć."
+      confirmLabel="Usuń konto"
+      irreversible
+      busy={remove.isPending}
+      error={general}
+      onConfirm={() => {
+        if (password && (!needsCode || code)) remove.mutate();
+      }}
+    >
+      <ul className="mb-4 grid gap-1.5 text-[13px]">
+        <li>• Znikną Twój e-mail, nazwa, hasło, weryfikacja dwuetapowa, powiadomienia i zapisane filtry.</li>
+        <li>• Zostaniesz wylogowany ze wszystkich przeglądarek i urządzeń.</li>
+        <li>• Zadania, komentarze i notatki zostaną w projektach, podpisane „Usunięty użytkownik”.</li>
+        <li>
+          • Agenci, których jesteś właścicielem, działają dalej; nowego właściciela ustawi administrator.
+        </li>
+      </ul>
+      <Field label="Hasło" error={fieldErr('password')}>
+        {(id, d) => (
+          <PasswordInput
+            id={id}
+            autoComplete="current-password"
+            value={password}
+            onChange={setPassword}
+            invalid={!!fieldErr('password')}
+            describedBy={d}
+          />
+        )}
+      </Field>
+      {needsCode ? (
+        <Field
+          label={useRecovery ? 'Kod zapasowy' : 'Kod z aplikacji uwierzytelniającej'}
+          error={fieldErr(useRecovery ? 'recoveryCode' : 'code')}
+        >
+          {(id, d) => (
+            <Input
+              id={id}
+              inputMode={useRecovery ? 'text' : 'numeric'}
+              autoComplete="one-time-code"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              aria-invalid={!!fieldErr(useRecovery ? 'recoveryCode' : 'code')}
+              aria-describedby={d}
+            />
+          )}
+        </Field>
+      ) : null}
+      {needsCode ? (
+        <button
+          type="button"
+          className="text-xs font-semibold text-blue hover:underline"
+          onClick={() => {
+            setUseRecovery(!useRecovery);
+            setCode('');
+          }}
+        >
+          {useRecovery ? 'Użyj kodu z aplikacji' : 'Użyj kodu zapasowego'}
+        </button>
+      ) : null}
+    </ConfirmDialog>
+  );
+}
+
 export function AccountSecurityModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
   const [current, setCurrent] = useState('');
@@ -189,6 +305,10 @@ export function AccountSecurityModal({ open, onClose }: { open: boolean; onClose
   const [repeat, setRepeat] = useState('');
   const [done, setDone] = useState(false);
   const [confirmAll, setConfirmAll] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const me = useQuery({ queryKey: ['me', 'security'], queryFn: () => api<MeDto>('/auth/me'), enabled: open });
+  // Konto pokazowe (ADR-026) dzielą osoby, którym je udostępniono: hasła i TOTP nie da się zmienić.
+  const demo = !!me.data?.demo;
   const change = useMutation({
     mutationFn: () => api<void>('/auth/password', { body: { currentPassword: current, newPassword: next } }),
     onSuccess: () => {
@@ -243,15 +363,17 @@ export function AccountSecurityModal({ open, onClose }: { open: boolean; onClose
             <Button variant="subtle" onClick={close}>
               Zamknij
             </Button>
-            <Button
-              variant="primary"
-              type="submit"
-              form="change-password"
-              busy={change.isPending}
-              disabled={!ready}
-            >
-              Zmień hasło
-            </Button>
+            {demo ? null : (
+              <Button
+                variant="primary"
+                type="submit"
+                form="change-password"
+                busy={change.isPending}
+                disabled={!ready}
+              >
+                Zmień hasło
+              </Button>
+            )}
           </>
         }
       >
@@ -260,86 +382,95 @@ export function AccountSecurityModal({ open, onClose }: { open: boolean; onClose
             Inne urządzenia zostały wylogowane. Przy następnym logowaniu użyj nowego hasła.
           </Callout>
         ) : null}
-        <DialogSection
-          title="Zmiana hasła"
-          description="Najpierw podaj obecne hasło, żeby potwierdzić, że to Ty."
-        >
-          <form id="change-password" onSubmit={submit} noValidate>
-            {err && !Object.keys(err.fieldErrors).length ? <Alert>{err.message}</Alert> : null}
-            <Field label="Obecne hasło" error={err?.fieldErrors.currentPassword}>
-              {(id, d) => (
-                <PasswordInput
-                  id={id}
-                  autoComplete="current-password"
-                  autoFocus
-                  value={current}
-                  onChange={setCurrent}
-                  invalid={!!err?.fieldErrors.currentPassword}
-                  describedBy={d}
-                />
-              )}
-            </Field>
-            <div className="grid gap-x-4 sm:grid-cols-2">
-              <Field label="Nowe hasło" error={err?.fieldErrors.newPassword}>
-                {(id, d) => (
-                  <PasswordInput
-                    id={id}
-                    autoComplete="new-password"
-                    value={next}
-                    onChange={setNext}
-                    invalid={!!err?.fieldErrors.newPassword}
-                    describedBy={d}
-                  />
-                )}
-              </Field>
-              <Field
-                label="Powtórz nowe hasło"
-                error={repeat && !rules.match ? 'Hasła się różnią' : undefined}
-              >
-                {(id, d) => (
-                  <PasswordInput
-                    id={id}
-                    autoComplete="new-password"
-                    value={repeat}
-                    onChange={setRepeat}
-                    invalid={!!repeat && !rules.match}
-                    describedBy={d}
-                  />
-                )}
-              </Field>
-            </div>
-          </form>
-          <div className="rounded-lg border border-line bg-side px-3.5 py-3">
-            <div className="mb-2 flex items-center gap-3">
-              <span className="text-xs font-semibold text-sub">Siła hasła</span>
-              <div className="flex flex-1 gap-1" aria-hidden>
-                {[0, 1, 2].map((n) => (
-                  <span
-                    key={n}
-                    className={cx(
-                      'h-1.5 flex-1 rounded-full transition-colors',
-                      next && n < Math.max(1, level) ? LEVELS[level].bar : 'bg-line',
+        {demo ? (
+          <Callout tone="blue" title="Konto pokazowe">
+            Logujesz się bez weryfikacji dwuetapowej. Hasła i ustawień weryfikacji nie da się zmienić, bo z
+            konta korzysta więcej osób. Ustawia je administrator serwera.
+          </Callout>
+        ) : (
+          <>
+            <DialogSection
+              title="Zmiana hasła"
+              description="Najpierw podaj obecne hasło, żeby potwierdzić, że to Ty."
+            >
+              <form id="change-password" onSubmit={submit} noValidate>
+                {err && !Object.keys(err.fieldErrors).length ? <Alert>{err.message}</Alert> : null}
+                <Field label="Obecne hasło" error={err?.fieldErrors.currentPassword}>
+                  {(id, d) => (
+                    <PasswordInput
+                      id={id}
+                      autoComplete="current-password"
+                      autoFocus
+                      value={current}
+                      onChange={setCurrent}
+                      invalid={!!err?.fieldErrors.currentPassword}
+                      describedBy={d}
+                    />
+                  )}
+                </Field>
+                <div className="grid gap-x-4 sm:grid-cols-2">
+                  <Field label="Nowe hasło" error={err?.fieldErrors.newPassword}>
+                    {(id, d) => (
+                      <PasswordInput
+                        id={id}
+                        autoComplete="new-password"
+                        value={next}
+                        onChange={setNext}
+                        invalid={!!err?.fieldErrors.newPassword}
+                        describedBy={d}
+                      />
                     )}
-                  />
-                ))}
+                  </Field>
+                  <Field
+                    label="Powtórz nowe hasło"
+                    error={repeat && !rules.match ? 'Hasła się różnią' : undefined}
+                  >
+                    {(id, d) => (
+                      <PasswordInput
+                        id={id}
+                        autoComplete="new-password"
+                        value={repeat}
+                        onChange={setRepeat}
+                        invalid={!!repeat && !rules.match}
+                        describedBy={d}
+                      />
+                    )}
+                  </Field>
+                </div>
+              </form>
+              <div className="rounded-lg border border-line bg-side px-3.5 py-3">
+                <div className="mb-2 flex items-center gap-3">
+                  <span className="text-xs font-semibold text-sub">Siła hasła</span>
+                  <div className="flex flex-1 gap-1" aria-hidden>
+                    {[0, 1, 2].map((n) => (
+                      <span
+                        key={n}
+                        className={cx(
+                          'h-1.5 flex-1 rounded-full transition-colors',
+                          next && n < Math.max(1, level) ? LEVELS[level].bar : 'bg-line',
+                        )}
+                      />
+                    ))}
+                  </div>
+                  <span className={cx('text-xs font-semibold', next ? LEVELS[level].text : 'text-sub')}>
+                    {next ? LEVELS[level].label : '—'}
+                  </span>
+                </div>
+                <ul className="grid gap-1 text-[13px] sm:grid-cols-2" aria-label="Wymagania hasła">
+                  <Rule ok={rules.length}>{`Co najmniej ${PASSWORD_MIN} znaków`}</Rule>
+                  <Rule ok={rules.common}>Nie z listy popularnych haseł</Rule>
+                  <Rule ok={rules.differs}>Inne niż obecne</Rule>
+                  <Rule ok={rules.match}>Oba pola są takie same</Rule>
+                </ul>
+                <p className="mt-2 text-xs text-sub">
+                  Dobre hasło to kilka przypadkowych słów, np. z menedżera haseł. Wielkie litery i cyfry
+                  pomagają mniej niż długość.
+                </p>
               </div>
-              <span className={cx('text-xs font-semibold', next ? LEVELS[level].text : 'text-sub')}>
-                {next ? LEVELS[level].label : '—'}
-              </span>
-            </div>
-            <ul className="grid gap-1 text-[13px] sm:grid-cols-2" aria-label="Wymagania hasła">
-              <Rule ok={rules.length}>{`Co najmniej ${PASSWORD_MIN} znaków`}</Rule>
-              <Rule ok={rules.common}>Nie z listy popularnych haseł</Rule>
-              <Rule ok={rules.differs}>Inne niż obecne</Rule>
-              <Rule ok={rules.match}>Oba pola są takie same</Rule>
-            </ul>
-            <p className="mt-2 text-xs text-sub">
-              Dobre hasło to kilka przypadkowych słów, np. z menedżera haseł. Wielkie litery i cyfry pomagają
-              mniej niż długość.
-            </p>
-          </div>
-        </DialogSection>
-        <TotpSection />
+            </DialogSection>
+            <TotpSection />
+          </>
+        )}
         <DialogSection
           title="Sesje"
           description="Sesja to zalogowana przeglądarka. Wygasa sama według zasad poniżej."
@@ -365,7 +496,25 @@ export function AccountSecurityModal({ open, onClose }: { open: boolean; onClose
             </Button>
           </div>
         </DialogSection>
+        <DialogSection
+          title="Usunięcie konta"
+          description="Na stałe usuwa Twoje dane osobowe i dostęp. Treści w projektach zostają."
+        >
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-red/30 bg-redbg/50 px-3.5 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">Usuń konto</p>
+              <p className="text-xs text-sub">
+                Wymaga hasła{me.data?.totpEnabled && !me.data?.demo ? ' i kodu z aplikacji' : ''}. Nie da się
+                tego cofnąć.
+              </p>
+            </div>
+            <Button variant="danger" onClick={() => setConfirmDelete(true)}>
+              {Icons.trash} Usuń konto
+            </Button>
+          </div>
+        </DialogSection>
       </Modal>
+      <DeleteAccountDialog open={confirmDelete} onOpenChange={setConfirmDelete} me={me.data} />
       <ConfirmDialog
         open={confirmAll}
         onOpenChange={(o) => {

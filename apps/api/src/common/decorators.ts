@@ -14,6 +14,8 @@ export interface AuthUser {
   sessionId: string;
   /** Wymagany krok konfiguracji konta (hasło tymczasowe, TOTP); do tego czasu działa tylko część endpointów. */
   setup: AccountSetup | null;
+  /** Konto pokazowe z działającym zwolnieniem z TOTP (ADR-026): flaga, DEMO_ACCOUNTS=true i rola inna niż admin. */
+  demo?: boolean;
   /** Ustawione dla żądań z aplikacji mobilnej (token ap_mat_, ADR-022). */
   mobile?: MobileContext;
 }

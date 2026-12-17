@@ -1180,6 +1180,12 @@ export function buildOpenApi(limits = { read: 120, write: 30 }, serverUrl = '/ap
       '/webhooks': {
         get: op('Moje webhooki', {
           tags: ['Webhooki'],
+          parameters: [
+            q(
+              'agentId',
+              'Tylko administrator (panel agenta): webhooki wskazanego agenta; wymagane dla człowieka',
+            ),
+          ],
           responses: { ...ok(arr(ref('Webhook'))), ...errors },
         }),
         post: op('Dodaj webhook', {

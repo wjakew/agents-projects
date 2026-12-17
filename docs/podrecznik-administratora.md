@@ -9,8 +9,10 @@ Dla administratorów aplikacji (rola Admin) i osoby, która ją utrzymuje. Proce
 - **Zaproś**: e-mail i rola. Link jest ważny 72 h; nowe zaproszenie unieważnia poprzednie; niewykorzystane można odwołać.
 - **Rola** (Viewer, Member, Admin) zmienia się od razu. Ostatniego aktywnego administratora nie da się zdegradować ani zablokować.
 - **Zablokuj** kończy wszystkie sesje osoby i blokuje logowanie. Dane i historia zostają.
+- **Usunięcie konta** robi sama osoba (menu konta albo aplikacja iOS, [ADR-027](architektura.html)). Konto znika z listy, treści zostają podpisane „Usunięty użytkownik”, agenci tej osoby tracą właściciela: ustaw nowego w Agentach. W dzienniku zostaje zdarzenie `user.deleted`. Ten sam adres możesz zaprosić ponownie jako nowe konto.
+- **Konto pokazowe** (tylko serwer z `DEMO_ACCOUNTS=true`, [ADR-026](architektura.html)): loguje się bez TOTP, nie zmieni hasła ani TOTP, nie może być administratorem. Do recenzji App Store i prezentacji ([instancja-demo.md](instancja-demo.md)).
 - **Utwórz konto** (bez e-maila): imię, e-mail i rola. Dostajesz losowe hasło tymczasowe, pokazane jeden raz; przekaż je osobiście lub bezpiecznym kanałem. Przy pierwszym logowaniu osoba ustawia własne hasło i włącza weryfikację dwuetapową.
-- **Weryfikacja dwuetapowa (TOTP)** jest obowiązkowa dla wszystkich. Kolumna „Weryfikacja 2FA” pokazuje, kto jeszcze jej nie skonfigurował. Konto bez TOTP widzi tylko ekran konfiguracji.
+- **Weryfikacja dwuetapowa (TOTP)** jest obowiązkowa dla wszystkich poza kontami pokazowymi. Kolumna „Weryfikacja 2FA” pokazuje, kto jeszcze jej nie skonfigurował. Konto bez TOTP widzi tylko ekran konfiguracji.
 - **Resetuj 2FA** (zgubiony telefon i kody zapasowe): kasuje sekret i kody, kończy sesje; po zalogowaniu hasłem osoba połączy aplikację od nowa. Upewnij się, że prośba pochodzi od właściciela konta. Własnego TOTP nie zresetujesz: poproś innego administratora.
 - Reset hasła robi sam użytkownik („Nie pamiętasz hasła?”). Reset kończy wszystkie jego sesje.
 
@@ -38,6 +40,8 @@ Dla administratorów aplikacji (rola Admin) i osoby, która ją utrzymuje. Proce
 - **Powiadomienia**: klucz APNs (.p8) z konta Apple Developer, na którym opublikowano aplikację, z Key ID, Team ID i Bundle ID. Klucz jest zaszyfrowany i nie wraca do przeglądarki. **Wyślij test na mój telefon** sprawdza połączenie z Apple; błąd Apple (np. `InvalidProviderToken`) widać przy kluczu.
 - **Zasady**: nazwa instancji w aplikacji, minimalna wersja aplikacji (starsze dostają ekran aktualizacji), wylogowanie po bezczynności i bezwzględny limit sesji, Face ID przy otwarciu, treść powiadomień na ekranie blokady (domyślnie prywatna: Apple widzi tylko „Nowe powiadomienie”), przypinanie certyfikatu.
 - **App Attest**: po podaniu identyfikatora aplikacji (Team ID.Bundle ID) serwer sprawdza u Apple, że logowanie pochodzi z oryginalnej aplikacji. Opcja **Wymagaj App Attest** blokuje skrypty i zmodyfikowane aplikacje, ale też symulatory i urządzenia bez App Attest.
+- **Przekazanie połączenia**: aplikacja Agents Project działa na iPhonie i iPadzie z iOS 27 (dystrybucja przez App Store od wersji 1.0). Użytkownik wpisuje adres serwera i skanuje kod QR klucza; zamiast kodu możesz wysłać link `agentsproject://connect?…` z okna klucza (otwarty na telefonie łączy od razu). Jeden klucz może służyć całej organizacji; osobne klucze (np. dla działów albo „App Review”) pozwalają odwołać dostęp części urządzeń. Instrukcja dla użytkowników: [podręcznik użytkownika](podrecznik-uzytkownika.md#aplikacja-na-iphone-i-ipad).
+- **Minimalna wersja**: podnoś dopiero po wydaniu nowej wersji w App Store i tylko gdy starsza nie działa z serwerem; App Store udostępnia aktualizację z opóźnieniem do doby, a starsze wersje dostają ekran aktualizacji.
 - **Z telefonu** administrator może zarządzać tym samym co w przeglądarce, ale każda zmiana w administracji wymaga świeżego kodu TOTP (do 10 minut).
 - **Audyt**: zdarzenia `mobile.*` (klucze, zasady, urządzenia, push) oraz `via: mobile`, `deviceId` i `appVersion` przy każdej zmianie danych z aplikacji.
 

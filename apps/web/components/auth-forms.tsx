@@ -121,6 +121,7 @@ export function LoginForm() {
       {params.get('reset') === '1' ? (
         <Alert tone="green">Hasło zmienione. Zaloguj się nowym hasłem.</Alert>
       ) : null}
+      {params.get('usunieto') === '1' ? <Alert tone="green">Konto zostało usunięte.</Alert> : null}
       {s.error && !Object.keys(s.error.fieldErrors).length ? <Alert>{s.error.message}</Alert> : null}
       <Field label="E-mail" error={s.error?.fieldErrors.email}>
         {(id, d) => (

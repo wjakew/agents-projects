@@ -7,6 +7,7 @@ import {
   ROLES,
   type Role,
   type UserDto,
+  type UsersSettingsDto,
 } from '@ap/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
@@ -361,6 +362,7 @@ function CreateUserDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
 
 /** Stan weryfikacji dwuetapowej w tabeli użytkowników. */
 function TwoFactor({ u }: { u: UserDto }) {
+  if (u.demo) return <Lozenge tone="blue">Konto pokazowe</Lozenge>;
   if (u.mustChangePassword) return <Lozenge tone="amber">Hasło tymczasowe</Lozenge>;
   return u.totpEnabled ? (
     <Lozenge tone="green">Włączona</Lozenge>
@@ -386,6 +388,10 @@ export function UsersAdmin({ meId }: { meId: string }) {
     },
   });
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<UserDto[]>('/users') });
+  const settings = useQuery({
+    queryKey: ['users', 'settings'],
+    queryFn: () => api<UsersSettingsDto>('/users/settings'),
+  });
   const invitations = useQuery({
     queryKey: ['invitations'],
     queryFn: () => api<InvitationDto[]>('/invitations'),
@@ -393,8 +399,11 @@ export function UsersAdmin({ meId }: { meId: string }) {
 
   const onError = (e: Error) => toast.show(e.message, 'red');
   const update = useMutation({
-    mutationFn: (v: { id: string; role?: Role; status?: 'active' | 'disabled' }) =>
-      api<UserDto>(`/users/${v.id}`, { method: 'PATCH', body: { role: v.role, status: v.status } }),
+    mutationFn: (v: { id: string; role?: Role; status?: 'active' | 'disabled'; demo?: boolean }) =>
+      api<UserDto>(`/users/${v.id}`, {
+        method: 'PATCH',
+        body: { role: v.role, status: v.status, demo: v.demo },
+      }),
     onSuccess: (u) => {
       qc.invalidateQueries({ queryKey: ['users'] });
       toast.show(`Zapisano zmiany: ${u.name}`);
@@ -501,6 +510,21 @@ export function UsersAdmin({ meId }: { meId: string }) {
                   {u.id !== meId && u.totpEnabled ? (
                     <Button variant="subtle" onClick={() => setResetFor(u)}>
                       Resetuj 2FA
+                    </Button>
+                  ) : null}
+                  {/* Konto pokazowe (ADR-026): logowanie bez TOTP, tylko na instancji demo i nie dla administratora. */}
+                  {u.id !== meId && u.role !== 'admin' && (u.demo || settings.data?.demoAccounts) ? (
+                    <Button
+                      variant="subtle"
+                      disabled={update.isPending}
+                      title={
+                        u.demo
+                          ? 'Przywróć wymaganie weryfikacji dwuetapowej'
+                          : 'Logowanie bez weryfikacji dwuetapowej, bez zmiany hasła (np. dla recenzji App Store)'
+                      }
+                      onClick={() => update.mutate({ id: u.id, demo: !u.demo })}
+                    >
+                      {u.demo ? 'Zwykłe konto' : 'Konto pokazowe'}
                     </Button>
                   ) : null}
                   {u.id !== meId ? (

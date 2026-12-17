@@ -73,6 +73,22 @@ const SEC = {
 
 const tagAccess = (s: string) => `\n\nDostęp: ${s}.`;
 
+const deviceProps = {
+  id: uuid,
+  name: str(),
+  model: str(undefined, { examples: ['iPhone17,1'] }),
+  osVersion: str(),
+  appVersion: str(),
+  push: ref('MobileDevicePush'),
+  attest: nullable(
+    str('Wynik App Attest przy logowaniu; development = kompilacja z Xcode', {
+      enum: ['production', 'development'],
+    }),
+  ),
+  lastSeenAt: dateTime,
+  createdAt: dateTime,
+};
+
 const schemas: Record<string, Json> = {
   Problem: obj(
     {
@@ -165,20 +181,8 @@ const schemas: Record<string, Json> = {
     quietHours: nullable(obj({ start: str(), end: str(), timeZone: str() })),
   }),
   MobileDevice: obj({
-    id: uuid,
-    name: str(),
-    model: str(undefined, { examples: ['iPhone17,1'] }),
-    osVersion: str(),
-    appVersion: str(),
+    ...deviceProps,
     current: { type: 'boolean', description: 'Urządzenie, z którego przyszło żądanie' },
-    push: ref('MobileDevicePush'),
-    attest: nullable(
-      str('Wynik App Attest przy logowaniu; development = kompilacja z Xcode', {
-        enum: ['production', 'development'],
-      }),
-    ),
-    lastSeenAt: dateTime,
-    createdAt: dateTime,
   }),
   MobileBootstrap: obj({
     me: { type: 'object', description: 'Jak GET /auth/me (MeDto)' },
@@ -256,17 +260,14 @@ const schemas: Record<string, Json> = {
       }),
     ],
   },
-  AdminMobileDevice: {
-    allOf: [
-      ref('MobileDevice'),
-      obj({
-        user: obj({ id: uuid, name: str(), email: str() }),
-        appKey: obj({ id: uuid, name: str(), prefix: str() }),
-        revokedAt: nullable(dateTime),
-        lastIp: nullable(str()),
-      }),
-    ],
-  },
+  /** Lista administratora: bez pola `current` (urządzenia innych osób). */
+  AdminMobileDevice: obj({
+    ...deviceProps,
+    user: obj({ id: uuid, name: str(), email: str() }),
+    appKey: obj({ id: uuid, name: str(), prefix: str() }),
+    revokedAt: nullable(dateTime),
+    lastIp: nullable(str()),
+  }),
   MobileLogin: input(mobileLoginSchema),
   MobileLoginTotp: input(mobileLoginTotpSchema),
   MobileRefresh: input(mobileRefreshSchema),
