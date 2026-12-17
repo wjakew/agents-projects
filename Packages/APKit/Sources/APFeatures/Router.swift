@@ -65,6 +65,12 @@ final class Router {
       return
     }
     taskSheet = nil
+    // Projekt ma własne miejsce: kartę Projekty na iPhonie, pozycję w pasku bocznym na iPadzie.
+    if case .project(let key) = route {
+      tab = compact ? .projects : .project(key)
+      paths[tab] = compact ? [route] : []
+      return
+    }
     if !compact, let tab = Self.listTab(for: route) {
       self.tab = tab
       paths[tab] = []

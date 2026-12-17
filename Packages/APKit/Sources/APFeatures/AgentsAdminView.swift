@@ -47,7 +47,8 @@ struct AgentsAdminView: View {
       .navigationTitle("Agenci i klucze API")
       .toolbar {
         ToolbarItem(placement: .primaryAction) {
-          Button("Nowy agent", systemImage: "plus") { creating = true }
+          // Inna ikona niż „+” nowego zadania obok: w kolumnie listy na iPadzie stoją w jednym pasku.
+          Button("Nowy agent", systemImage: "person.badge.plus") { creating = true }
         }
       }
       .task {
@@ -209,10 +210,17 @@ struct AgentAdminRow: View {
     HStack(alignment: .top, spacing: 10) {
       Avatar(agentNamed: agent.name, size: 32)
       VStack(alignment: .leading, spacing: 4) {
-        HStack(spacing: 6) {
-          SwiftUI.Text(agent.name).font(.subheadline.weight(.semibold)).adaptiveLineLimit(1)
-          Spacer(minLength: 4)
-          AgentStateLozenge(agent: agent)
+        // W wąskiej kolumnie (iPad) stan pod nazwą zamiast ucinania obu.
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 6) {
+            SwiftUI.Text(agent.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+            Spacer(minLength: 4)
+            AgentStateLozenge(agent: agent).fixedSize()
+          }
+          VStack(alignment: .leading, spacing: 4) {
+            SwiftUI.Text(agent.name).font(.subheadline.weight(.semibold)).adaptiveLineLimit(2)
+            AgentStateLozenge(agent: agent).fixedSize()
+          }
         }
         SwiftUI.Text(agent.description.isEmpty ? (agent.owner.map { "Właściciel: \($0.name)" } ?? "Bez opisu") : agent.description)
           .font(.caption).foregroundStyle(APColor.sub).adaptiveLineLimit(1)

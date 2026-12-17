@@ -32,14 +32,12 @@
 /* Begin PBXCopyFilesBuildPhase section */
 		E6E8DD0D30D19A8C00D8FD86 /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
 			dstPath = "";
-			dstSubfolderSpec = 13;
+			dstSubfolder = PlugIns;
 			files = (
 				E6E8DD0C30D19A8C00D8FD86 /* NotificationService.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
-			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
 
@@ -169,8 +167,6 @@
 			);
 			buildRules = (
 			);
-			dependencies = (
-			);
 			fileSystemSynchronizedGroups = (
 				E6E8DD0130D19A8C00D8FD86 /* NotificationService */,
 			);
@@ -199,8 +195,6 @@
 				E6E8DE0230D19A8C00D8FD86 /* agents-project-iosUITests */,
 			);
 			name = "agents-project-iosUITests";
-			packageProductDependencies = (
-			);
 			productName = "agents-project-iosUITests";
 			productReference = E6E8DE0130D19A8C00D8FD86 /* agents-project-iosUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
