@@ -11,6 +11,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { SkipThrottle, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AgentsModule } from './agents/agents.module';
 import { UsageMiddleware } from './agents/usage.service';
+import { AssistantModule } from './assistant/assistant.module';
 import { AuditService } from './audit/audit.service';
 import { AuthModule } from './auth/auth.module';
 import { AuthGuard, RolesGuard } from './auth/guards';
@@ -90,6 +91,7 @@ class CommonModule {}
     McpModule,
     CollabModule,
     ChatModule,
+    AssistantModule,
     DashboardModule,
     SelfModule,
     MobileModule,

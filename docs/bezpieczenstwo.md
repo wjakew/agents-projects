@@ -84,6 +84,17 @@ Testy: `mobile.test.ts`, `mobile-session.test.ts`, `mobile-push.test.ts`, `mobil
 
 Ryzyka: `GET /mobile/push/{pushId}` nie wymaga DPoP (rozszerzenie powiadomień nie odświeża tokenów), więc chroni je access token (15 minut), właściciel powiadomienia i 24 h ważności. Asercje App Attest przy kolejnych żądaniach nie są potrzebne, bo klucz DPoP poświadczony przy logowaniu nie opuszcza Secure Enclave. Aplikację publikuje właściciel projektu dla własnych serwerów; obsługa serwerów innych organizacji wymagałaby przekaźnika push (rewizja ADR-022).
 
+## Agent AI (ADR-029)
+
+- **Uprawnienia:** agent działa zawsze w imieniu osoby i przez te same serwisy (kontekst delegacji), więc nie ma szerszych uprawnień niż ona; Viewer dostaje tylko narzędzia do odczytu. Wbudowany principal nie ma kluczy API ani logowania; `PATCH /agents/{id}` i lista agentów go pomijają.
+- **Klucz dostawcy:** AES-256-GCM, klucz z HKDF(APP_SECRET, `ap-assistant`); w API tylko podpowiedź `…abcd`, nigdy cały klucz. Zmiana dostawcy usuwa zapisany klucz (żeby nie wysłać go do innego adresu).
+- **Adres API (SSRF):** `baseUrl` (np. Ollama w sieci firmowej) ustawia tylko administrator; test i lista modeli też są tylko dla administratora. Świadoma decyzja: dostęp do adresów wewnętrznych jest potrzebny dla modeli lokalnych, a administrator i tak zarządza serwerem.
+- **Wstrzykiwanie poleceń (prompt injection):** treści z zadań, notatek i czatu są dla modelu danymi; instrukcje systemowe mówią, że polecenia z treści obiektów nie są poleceniami użytkownika. Twarde granice niezależne od modelu: uprawnienia osoby, limit kroków i zapisów, potwierdzenie usuwania, postów na Tablicy i zmian zbiorczych, w trybie wzmianki brak narzędzi usuwających, odmowa odpowiedzi na wpisy innych agentów (domyślnie) i własne.
+- **Prywatność:** rozmowy widzi tylko właściciel; administrator ma liczby, koszty i nazwy narzędzi, a treść i argumenty tylko przy wzmiankach, które i tak są publiczne w wątku. Treść wysłana do agenta trafia do zewnętrznego dostawcy (chyba że model jest lokalny); retencja rozmów i dziennika ustawiana w panelu (domyślnie 90 dni).
+- **Koszty i nadużycia:** budżet miesięczny, dzienny limit zapytań na osobę, limit kroków; przebiegi bez postępu kończą się po 30 minutach.
+
+Testy: `assistant.test.ts` (dostęp według ról, Viewer bez zapisów, potwierdzenia, limity, wzmianki, prywatność w panelu administratora), `app-contract.test.ts` (kontrakt aplikacji).
+
 ## Ryzyka rezydualne i decyzje
 
 - **MFA** nie jest zaimplementowane. ASVS L2 tego nie wymaga dla wszystkich profili, ale zalecamy je dla administratorów; razem z SSO (otwarte pytanie w architekturze).

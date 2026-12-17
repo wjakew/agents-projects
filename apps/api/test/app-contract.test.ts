@@ -1,6 +1,8 @@
 import Ajv2020 from 'ajv/dist/2020';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AssistantRunnerService } from '../src/assistant/assistant-runner.service';
 import { buildAppOpenApi } from '../src/docs/openapi-app';
+import { startFakeLlm } from './fake-llm';
 import { startApp, type TestApp } from './helpers';
 import { Phone, PHONE_PW as PW } from './phone';
 
@@ -38,6 +40,7 @@ const EXCLUDED: Record<string, string> = {
 };
 
 let t: TestApp;
+let llm: Awaited<ReturnType<typeof startFakeLlm>>;
 let phone: Phone;
 const ctx: Record<string, string> = {};
 
@@ -107,8 +110,52 @@ beforeAll(async () => {
   await web('put', `/chat/messages/${chat.id}/reactions/like`).expect(200);
   await web('put', `/chat/messages/${chat.id}/pin`).expect(200);
   ctx.taskRevisionId = String(((await web('get', '/tasks/WEB-1/revisions')).body as { id: number }[])[0]?.id);
+  await web('post', '/projects/WEB/comments', { body: 'Dyskusja o zakresie' }).expect(201);
+
+  // Agent AI (ADR-029) na fałszywym dostawcy: rozmowa z jednym krokiem narzędzia i zakończony przebieg.
+  llm = await startFakeLlm();
+  await web('put', '/admin/assistant/settings', {
+    enabled: true,
+    provider: 'compatible',
+    model: 'fake-1',
+    baseUrl: llm.baseUrl,
+    displayName: 'Agent AI',
+    instructions: '',
+    allowedRoles: ['admin', 'member', 'viewer'],
+    mentionsEnabled: true,
+    answerAgents: false,
+    monthlyBudgetUsd: 0,
+    dailyRequestsPerUser: 100,
+    maxSteps: 12,
+    maxWritesPerRun: 20,
+    priceInputUsd: 4,
+    priceOutputUsd: 20,
+    priceCachedUsd: 0.2,
+    retentionDays: 90,
+  }).expect(200);
+  llm.script.push(
+    { tools: [{ name: 'get_task', args: { key: 'WEB-1' } }] },
+    { text: 'WEB-1 jest **w toku**.' },
+  );
+  const start = (await web('post', '/assistant/conversations', { message: 'Co z WEB-1?' }).expect(202))
+    .body as {
+    conversation: { id: string };
+    run: { id: string };
+  };
+  ctx.conversationId = start.conversation.id;
+  ctx.assistantRunId = start.run.id;
+  const runner = t.moduleRef.get(AssistantRunnerService);
+  for (let i = 0; i < 200; i++) {
+    runner.kick();
+    const r = (await web('get', `/assistant/runs/${start.run.id}`).expect(200)).body as { status: string };
+    if (!['queued', 'running'].includes(r.status)) break;
+    await new Promise((res) => setTimeout(res, 50));
+  }
 }, 180_000);
-afterAll(() => t.close());
+afterAll(async () => {
+  await t.close();
+  await llm?.close();
+});
 
 /** Wartość parametru ścieżki dla operacji GET (te same obiekty, które utworzył beforeAll). */
 function resolve(path: string): string | null {
@@ -129,6 +176,8 @@ function resolve(path: string): string | null {
     [/^\/webhooks\/\{id\}/, ctx.webhookId],
     [/^\/users\/\{id\}/, ctx.piotrId],
     [/^\/invitations\/token\/\{token\}/, ctx.inviteToken],
+    [/^\/assistant\/conversations\/\{id\}/, ctx.conversationId],
+    [/^\/(admin\/)?assistant\/runs\/\{id\}/, ctx.assistantRunId],
   ];
   for (const [re, v] of ids) if (re.test(out)) out = out.replace(/\{(id|token)\}/, v ?? '{brak}');
   if (out.includes('{')) return null;

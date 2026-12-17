@@ -1,5 +1,6 @@
 import {
   ACTIVITY_SECTIONS,
+  AGENT_ALLOWED_ACTIONS,
   type AgentAction,
   type AgentResource,
   ARTIFACT_LIMITS,
@@ -64,7 +65,7 @@ import type { ChatService } from '../chat/chat.service';
 import type { CommentsService } from '../collab/comments.service';
 import type { ProposalsService } from '../collab/proposals.service';
 import type { SearchService } from '../collab/search.service';
-import type { AgentActor } from '../common/decorators';
+import type { Actor } from '../common/decorators';
 import type { EventsService } from '../events/events.service';
 import type { ActivityService } from '../self/activity.service';
 import type { SelfService } from '../self/self.service';
@@ -128,7 +129,15 @@ const ok = (data: unknown): CallToolResult => ({
       : { items: data },
 });
 
-function can(actor: AgentActor, r: AgentResource, a: AgentAction) {
+/**
+ * Agent: macierz uprawnień z klucza. Osoba (Agent AI w jej imieniu, ADR-029): rola, jak w interfejsie;
+ * zakres i uprawnienia do konkretnych obiektów i tak sprawdzają serwisy.
+ */
+function can(actor: Actor, r: AgentResource, a: AgentAction) {
+  if (actor.kind === 'user') {
+    if (a === 'read') return true;
+    return actor.role !== 'viewer' && AGENT_ALLOWED_ACTIONS[r].includes(a);
+  }
   return actor.permissions[r]?.includes(a) ?? false;
 }
 
@@ -178,7 +187,7 @@ function written(r: DiagramWriteDto | ProposedDto) {
  * Serwer MCP dla jednego żądania (tryb bezstanowy) z tożsamością agenta z klucza API.
  * Narzędzia wywołują te same serwisy co REST, więc uprawnienia, zakres i audyt działają identycznie.
  */
-export function buildMcpServer(actor: AgentActor, d: McpDeps): McpServer {
+export function buildMcpServer(actor: Actor, d: McpDeps): McpServer {
   const server = new McpServer(
     { name: 'agents-project', title: 'Agents Project', version: '1.0.0' },
     { instructions: INSTRUCTIONS },
@@ -203,9 +212,10 @@ export function buildMcpServer(actor: AgentActor, d: McpDeps): McpServer {
               : status === 500
                 ? 'Błąd serwera'
                 : (e as Error).message;
-        d.usage.fireAndForget(
-          d.usage.recordError(actor, { method: 'MCP', path: `tools/${name}`, status, detail: message }),
-        );
+        if (actor.kind === 'agent')
+          d.usage.fireAndForget(
+            d.usage.recordError(actor, { method: 'MCP', path: `tools/${name}`, status, detail: message }),
+          );
         return { isError: true, content: [{ type: 'text', text: `Błąd ${status}: ${message}` }] };
       }
     };
@@ -215,80 +225,83 @@ export function buildMcpServer(actor: AgentActor, d: McpDeps): McpServer {
 
   // ---------- Tożsamość ----------
 
-  server.registerTool(
-    'whoami',
-    {
-      title: 'Kim jestem',
-      description: 'Twoja tożsamość, macierz uprawnień i zakres projektów. Wywołaj na początku.',
-      annotations: readOnly,
-    },
-    run('whoami', false, () => d.agents.whoami(actor)),
-  );
-  server.registerTool(
-    'health',
-    {
-      title: 'Stan usługi',
-      description:
-        'Czy usługa działa (baza, Redis), ważność Twojego klucza API i ostrzeżenia (np. klucz wygasa, tryb draft). Wywołaj na początku sesji.',
-      annotations: readOnly,
-    },
-    run('health', false, () => d.self.health(actor)),
-  );
-  server.registerTool(
-    'skill_version',
-    {
-      title: 'Wersja skilla',
-      description:
-        'Czy Twój skill „agents-project” jest aktualny. Podaj current (zawartość pliku VERSION, np. 1.0.0+3f9a1c0b2e). Przy upToDate: false pobierz get_skill_bundle i nadpisz pliki skilla.',
-      inputSchema: skillVersionQuerySchema.shape,
-      annotations: readOnly,
-    },
-    run('skill_version', false, (a: unknown) =>
-      d.self.skillVersion(actor, parse(skillVersionQuerySchema, a)),
-    ),
-  );
-  server.registerTool(
-    'get_skill_bundle',
-    {
-      title: 'Pobierz aktualny skill',
-      description:
-        'Pliki aktualnego skilla (path względem katalogu nadrzędnego, content). Zapisz je w miejscu starych; .env i START_PROMPT.md zostaw bez zmian.',
-      annotations: readOnly,
-    },
-    run('get_skill_bundle', false, () => d.self.skillUpdate(actor)),
-  );
-  server.registerTool(
-    'check_permissions',
-    {
-      title: 'Sprawdź uprawnienia',
-      description:
-        'Pełna macierz uprawnień, zakres, limity i lista możliwości. Podaj check (zasób:akcja, np. tasks:update) i opcjonalnie object (klucz, np. WEB-12), żeby sprawdzić konkretną akcję przed jej wykonaniem.',
-      inputSchema: permissionCheckQuerySchema.shape,
-      annotations: readOnly,
-    },
-    run('check_permissions', false, (a: unknown) =>
-      d.self.permissions(actor, parse(permissionCheckQuerySchema, a)),
-    ),
-  );
-
-  server.registerTool(
-    'my_activity',
-    {
-      title: 'Moja skrzynka',
-      description:
-        'Wszystko, co czeka na Ciebie, w jednym wywołaniu: nieprzeczytane @wzmianki (mentions), inne powiadomienia, otwarte zadania przypisane do Ciebie (tasks, z overdue), zadania do przeglądu (reviews), cudze zmiany przy Twoich obiektach od kursora (changes), Twoje propozycje (proposals) i podpowiedzi następnych kroków (nextActions). Podaj after = nextCursor z poprzedniego wywołania; bez after dostajesz zmiany z ostatniej doby. Wywołuj na starcie sesji i co kilka minut pracy.',
-      inputSchema: {
-        after: z.number().int().min(0).optional().describe('nextCursor z poprzedniego wywołania'),
-        limit: z.number().int().min(1).max(100).default(50),
-        include: z
-          .array(z.enum(ACTIVITY_SECTIONS))
-          .optional()
-          .describe('Tylko wybrane sekcje (domyślnie wszystkie)'),
+  // Narzędzia tożsamości, skilla i skrzynki są tylko dla agentów z kluczem (Agent AI działa jako osoba).
+  if (actor.kind === 'agent') {
+    server.registerTool(
+      'whoami',
+      {
+        title: 'Kim jestem',
+        description: 'Twoja tożsamość, macierz uprawnień i zakres projektów. Wywołaj na początku.',
+        annotations: readOnly,
       },
-      annotations: readOnly,
-    },
-    run('my_activity', false, (a: unknown) => d.activity.get(actor, parse(agentActivityQuerySchema, a))),
-  );
+      run('whoami', false, () => d.agents.whoami(actor)),
+    );
+    server.registerTool(
+      'health',
+      {
+        title: 'Stan usługi',
+        description:
+          'Czy usługa działa (baza, Redis), ważność Twojego klucza API i ostrzeżenia (np. klucz wygasa, tryb draft). Wywołaj na początku sesji.',
+        annotations: readOnly,
+      },
+      run('health', false, () => d.self.health(actor)),
+    );
+    server.registerTool(
+      'skill_version',
+      {
+        title: 'Wersja skilla',
+        description:
+          'Czy Twój skill „agents-project” jest aktualny. Podaj current (zawartość pliku VERSION, np. 1.0.0+3f9a1c0b2e). Przy upToDate: false pobierz get_skill_bundle i nadpisz pliki skilla.',
+        inputSchema: skillVersionQuerySchema.shape,
+        annotations: readOnly,
+      },
+      run('skill_version', false, (a: unknown) =>
+        d.self.skillVersion(actor, parse(skillVersionQuerySchema, a)),
+      ),
+    );
+    server.registerTool(
+      'get_skill_bundle',
+      {
+        title: 'Pobierz aktualny skill',
+        description:
+          'Pliki aktualnego skilla (path względem katalogu nadrzędnego, content). Zapisz je w miejscu starych; .env i START_PROMPT.md zostaw bez zmian.',
+        annotations: readOnly,
+      },
+      run('get_skill_bundle', false, () => d.self.skillUpdate(actor)),
+    );
+    server.registerTool(
+      'check_permissions',
+      {
+        title: 'Sprawdź uprawnienia',
+        description:
+          'Pełna macierz uprawnień, zakres, limity i lista możliwości. Podaj check (zasób:akcja, np. tasks:update) i opcjonalnie object (klucz, np. WEB-12), żeby sprawdzić konkretną akcję przed jej wykonaniem.',
+        inputSchema: permissionCheckQuerySchema.shape,
+        annotations: readOnly,
+      },
+      run('check_permissions', false, (a: unknown) =>
+        d.self.permissions(actor, parse(permissionCheckQuerySchema, a)),
+      ),
+    );
+
+    server.registerTool(
+      'my_activity',
+      {
+        title: 'Moja skrzynka',
+        description:
+          'Wszystko, co czeka na Ciebie, w jednym wywołaniu: nieprzeczytane @wzmianki (mentions), inne powiadomienia, otwarte zadania przypisane do Ciebie (tasks, z overdue), zadania do przeglądu (reviews), cudze zmiany przy Twoich obiektach od kursora (changes), Twoje propozycje (proposals) i podpowiedzi następnych kroków (nextActions). Podaj after = nextCursor z poprzedniego wywołania; bez after dostajesz zmiany z ostatniej doby. Wywołuj na starcie sesji i co kilka minut pracy.',
+        inputSchema: {
+          after: z.number().int().min(0).optional().describe('nextCursor z poprzedniego wywołania'),
+          limit: z.number().int().min(1).max(100).default(50),
+          include: z
+            .array(z.enum(ACTIVITY_SECTIONS))
+            .optional()
+            .describe('Tylko wybrane sekcje (domyślnie wszystkie)'),
+        },
+        annotations: readOnly,
+      },
+      run('my_activity', false, (a: unknown) => d.activity.get(actor, parse(agentActivityQuerySchema, a))),
+    );
+  }
 
   // ---------- Projekty ----------
 
@@ -838,14 +851,20 @@ Podaj baseVersion z get_diagram, żeby nie nadpisać zmian ludzi: przy nieaktual
   // ---------- Komentarze, powiadomienia, wyszukiwanie ----------
 
   const commentTarget = (k: string) =>
-    /^N-\d+$/.test(k) ? ('note' as const) : /^D-\d+$/.test(k) ? ('diagram' as const) : ('task' as const);
-  const targetKey = key('Klucz zadania, notatki albo diagramu', 'WEB-12, N-8 albo D-3');
+    /^N-\d+$/.test(k)
+      ? ('note' as const)
+      : /^D-\d+$/.test(k)
+        ? ('diagram' as const)
+        : /^[A-Z][A-Z0-9]*$/.test(k)
+          ? ('project' as const)
+          : ('task' as const);
+  const targetKey = key('Klucz zadania, notatki, diagramu albo projektu', 'WEB-12, N-8, D-3 albo WEB');
   if (can(actor, 'tasks', 'read') || can(actor, 'notes', 'read') || can(actor, 'diagrams', 'read'))
     server.registerTool(
       'list_comments',
       {
         title: 'Komentarze',
-        description: 'Komentarze pod zadaniem, notatką albo diagramem, od najstarszego.',
+        description: 'Komentarze pod zadaniem, notatką, diagramem albo projektem, od najstarszego.',
         inputSchema: { key: targetKey },
         annotations: readOnly,
       },
@@ -859,7 +878,7 @@ Podaj baseVersion z get_diagram, żeby nie nadpisać zmian ludzi: przy nieaktual
       {
         title: 'Dodaj komentarz',
         description:
-          'Komentarz w markdown pod zadaniem, notatką albo diagramem. Wspomnij osobę, pisząc @Imię Nazwisko (dokładnie jak w list_people): dostanie powiadomienie. Komentarze nie przechodzą przez tryb draft.',
+          'Komentarz w markdown pod zadaniem, notatką, diagramem albo projektem. Wspomnij osobę, pisząc @Imię Nazwisko (dokładnie jak w list_people): dostanie powiadomienie. Komentarze nie przechodzą przez tryb draft.',
         inputSchema: { key: targetKey, body: createCommentSchema.shape.body },
         annotations: writes,
       },
@@ -928,122 +947,124 @@ Podaj baseVersion z get_diagram, żeby nie nadpisać zmian ludzi: przy nieaktual
     );
   // ---------- Webhooki ----------
 
-  const hookId = z.uuid('Nieprawidłowy webhook').describe('id webhooka z list_webhooks');
-  server.registerTool(
-    'list_webhooks',
-    {
-      title: 'Moje webhooki',
-      description:
-        'Twoje webhooki: adres, typy zdarzeń, projekty, active, disabledReason (powód automatycznego wyłączenia) i ostatnie dostarczenie.',
-      annotations: readOnly,
-    },
-    run('list_webhooks', false, () => d.webhooks.list(actor)),
-  );
-  server.registerTool(
-    'get_webhook_deliveries',
-    {
-      title: 'Log dostarczeń webhooka',
-      description:
-        'Ostatnie dostarczenia webhooka (od najnowszego): typ, klucz obiektu, status (pending, succeeded, failed), liczba prób, kod odpowiedzi i błąd.',
-      inputSchema: { id: hookId, limit: z.number().int().min(1).max(200).default(50) },
-      annotations: readOnly,
-    },
-    run('get_webhook_deliveries', false, (a: { id: string; limit?: number }) =>
-      d.webhooks.deliveries(actor, parse(hookId, a.id), a.limit ?? 50),
-    ),
-  );
-  if (actor.selfWebhooks) {
-    const createWebhook = createWebhookSchema.omit({ agentId: true });
+  if (actor.kind === 'agent') {
+    const hookId = z.uuid('Nieprawidłowy webhook').describe('id webhooka z list_webhooks');
     server.registerTool(
-      'create_webhook',
+      'list_webhooks',
       {
-        title: 'Załóż webhook',
-        description: `POST z JSON na Twój adres HTTPS przy zdarzeniach z eventTypes. Powiadomienia o Tobie: ${WEBHOOK_NOTIFICATION_TYPES.join(', ')} (trzeba je wskazać jawnie). Zmiany z dziennika: np. task.status_changed, comment.created; pusta lista = wszystkie zmiany z dziennika bez powiadomień. Podpis: X-AP-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, t + "." + body)>. Wynik zawiera secret (whsec_…) – pokazywany tylko raz, zapisz go w sekretach. Najwyżej ${WEBHOOK_LIMIT} webhooków; sprawdź najpierw list_webhooks.`,
-        inputSchema: createWebhook.shape,
-        annotations: writes,
+        title: 'Moje webhooki',
+        description:
+          'Twoje webhooki: adres, typy zdarzeń, projekty, active, disabledReason (powód automatycznego wyłączenia) i ostatnie dostarczenie.',
+        annotations: readOnly,
       },
-      run('create_webhook', true, (a: unknown) => d.webhooks.create(actor, parse(createWebhook, a))),
+      run('list_webhooks', false, () => d.webhooks.list(actor)),
     );
     server.registerTool(
-      'update_webhook',
+      'get_webhook_deliveries',
       {
-        title: 'Zmień webhook',
+        title: 'Log dostarczeń webhooka',
         description:
-          'Zmień adres, opis, eventTypes, projectKeys, includeOwn albo active (false wyłącza, true włącza ponownie i zeruje licznik porażek). Podaj tylko zmieniane pola.',
-        inputSchema: { id: hookId, ...updateWebhookSchema.shape },
-        annotations: writes,
+          'Ostatnie dostarczenia webhooka (od najnowszego): typ, klucz obiektu, status (pending, succeeded, failed), liczba prób, kod odpowiedzi i błąd.',
+        inputSchema: { id: hookId, limit: z.number().int().min(1).max(200).default(50) },
+        annotations: readOnly,
       },
-      run('update_webhook', true, ({ id, ...rest }: { id: string } & Record<string, unknown>) =>
-        d.webhooks.update(actor, parse(hookId, id), parse(updateWebhookSchema, rest)),
+      run('get_webhook_deliveries', false, (a: { id: string; limit?: number }) =>
+        d.webhooks.deliveries(actor, parse(hookId, a.id), a.limit ?? 50),
       ),
     );
+    if (actor.selfWebhooks) {
+      const createWebhook = createWebhookSchema.omit({ agentId: true });
+      server.registerTool(
+        'create_webhook',
+        {
+          title: 'Załóż webhook',
+          description: `POST z JSON na Twój adres HTTPS przy zdarzeniach z eventTypes. Powiadomienia o Tobie: ${WEBHOOK_NOTIFICATION_TYPES.join(', ')} (trzeba je wskazać jawnie). Zmiany z dziennika: np. task.status_changed, comment.created; pusta lista = wszystkie zmiany z dziennika bez powiadomień. Podpis: X-AP-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, t + "." + body)>. Wynik zawiera secret (whsec_…) – pokazywany tylko raz, zapisz go w sekretach. Najwyżej ${WEBHOOK_LIMIT} webhooków; sprawdź najpierw list_webhooks.`,
+          inputSchema: createWebhook.shape,
+          annotations: writes,
+        },
+        run('create_webhook', true, (a: unknown) => d.webhooks.create(actor, parse(createWebhook, a))),
+      );
+      server.registerTool(
+        'update_webhook',
+        {
+          title: 'Zmień webhook',
+          description:
+            'Zmień adres, opis, eventTypes, projectKeys, includeOwn albo active (false wyłącza, true włącza ponownie i zeruje licznik porażek). Podaj tylko zmieniane pola.',
+          inputSchema: { id: hookId, ...updateWebhookSchema.shape },
+          annotations: writes,
+        },
+        run('update_webhook', true, ({ id, ...rest }: { id: string } & Record<string, unknown>) =>
+          d.webhooks.update(actor, parse(hookId, id), parse(updateWebhookSchema, rest)),
+        ),
+      );
+      server.registerTool(
+        'delete_webhook',
+        {
+          title: 'Usuń webhook',
+          description: 'Usuwa webhook razem z logiem dostarczeń. Nie da się tego cofnąć.',
+          inputSchema: { id: hookId },
+          annotations: deletes,
+        },
+        run('delete_webhook', true, async ({ id }: { id: string }) => {
+          await d.webhooks.remove(actor, parse(hookId, id));
+          return { deleted: true, id };
+        }),
+      );
+      server.registerTool(
+        'test_webhook',
+        {
+          title: 'Wyślij ping',
+          description:
+            'Wysyła testowe dostarczenie (type: "ping", event i notification null), żeby sprawdzić adres i weryfikację podpisu. Wynik sprawdzisz w get_webhook_deliveries.',
+          inputSchema: { id: hookId },
+          annotations: writes,
+        },
+        run('test_webhook', true, ({ id }: { id: string }) => d.webhooks.test(actor, parse(hookId, id))),
+      );
+      server.registerTool(
+        'rotate_webhook_secret',
+        {
+          title: 'Nowy sekret webhooka',
+          description:
+            'Generuje nowy sekret podpisu (stary przestaje działać od razu). Wynik zawiera secret – pokazywany tylko raz.',
+          inputSchema: { id: hookId },
+          annotations: writes,
+        },
+        run('rotate_webhook_secret', true, ({ id }: { id: string }) =>
+          d.webhooks.rotateSecret(actor, parse(hookId, id)),
+        ),
+      );
+      server.registerTool(
+        'retry_webhook_delivery',
+        {
+          title: 'Ponów dostarczenie',
+          description: 'Ponawia zakończone dostarczenie (failed albo succeeded) z pełną liczbą prób.',
+          inputSchema: { id: hookId, delivery_id: z.uuid('Nieprawidłowe dostarczenie') },
+          annotations: writes,
+        },
+        run('retry_webhook_delivery', true, (a: { id: string; delivery_id: string }) =>
+          d.webhooks.retry(actor, parse(hookId, a.id), a.delivery_id),
+        ),
+      );
+    }
+
     server.registerTool(
-      'delete_webhook',
+      'list_my_proposals',
       {
-        title: 'Usuń webhook',
-        description: 'Usuwa webhook razem z logiem dostarczeń. Nie da się tego cofnąć.',
-        inputSchema: { id: hookId },
-        annotations: deletes,
-      },
-      run('delete_webhook', true, async ({ id }: { id: string }) => {
-        await d.webhooks.remove(actor, parse(hookId, id));
-        return { deleted: true, id };
-      }),
-    );
-    server.registerTool(
-      'test_webhook',
-      {
-        title: 'Wyślij ping',
+        title: 'Moje propozycje',
         description:
-          'Wysyła testowe dostarczenie (type: "ping", event i notification null), żeby sprawdzić adres i weryfikację podpisu. Wynik sprawdzisz w get_webhook_deliveries.',
-        inputSchema: { id: hookId },
-        annotations: writes,
+          'Twoje propozycje zmian (tryb draft) i ich status: pending, accepted, rejected, failed albo all.',
+        inputSchema: { status: z.enum(['pending', 'accepted', 'rejected', 'failed', 'all']).default('all') },
+        annotations: readOnly,
       },
-      run('test_webhook', true, ({ id }: { id: string }) => d.webhooks.test(actor, parse(hookId, id))),
-    );
-    server.registerTool(
-      'rotate_webhook_secret',
-      {
-        title: 'Nowy sekret webhooka',
-        description:
-          'Generuje nowy sekret podpisu (stary przestaje działać od razu). Wynik zawiera secret – pokazywany tylko raz.',
-        inputSchema: { id: hookId },
-        annotations: writes,
-      },
-      run('rotate_webhook_secret', true, ({ id }: { id: string }) =>
-        d.webhooks.rotateSecret(actor, parse(hookId, id)),
-      ),
-    );
-    server.registerTool(
-      'retry_webhook_delivery',
-      {
-        title: 'Ponów dostarczenie',
-        description: 'Ponawia zakończone dostarczenie (failed albo succeeded) z pełną liczbą prób.',
-        inputSchema: { id: hookId, delivery_id: z.uuid('Nieprawidłowe dostarczenie') },
-        annotations: writes,
-      },
-      run('retry_webhook_delivery', true, (a: { id: string; delivery_id: string }) =>
-        d.webhooks.retry(actor, parse(hookId, a.id), a.delivery_id),
+      run(
+        'list_my_proposals',
+        false,
+        (a: { status?: 'pending' | 'accepted' | 'rejected' | 'failed' | 'all' }) =>
+          d.proposals.list(actor, { status: a.status ?? 'all' }),
       ),
     );
   }
-
-  server.registerTool(
-    'list_my_proposals',
-    {
-      title: 'Moje propozycje',
-      description:
-        'Twoje propozycje zmian (tryb draft) i ich status: pending, accepted, rejected, failed albo all.',
-      inputSchema: { status: z.enum(['pending', 'accepted', 'rejected', 'failed', 'all']).default('all') },
-      annotations: readOnly,
-    },
-    run(
-      'list_my_proposals',
-      false,
-      (a: { status?: 'pending' | 'accepted' | 'rejected' | 'failed' | 'all' }) =>
-        d.proposals.list(actor, { status: a.status ?? 'all' }),
-    ),
-  );
 
   // ---------- Zasoby ----------
 

@@ -3,6 +3,7 @@ import { buildOpenApi, type Json } from './openapi';
 import { buildMobileOpenApi } from './openapi-mobile';
 import { accountUi } from './openapi-ui/account';
 import { adminUi } from './openapi-ui/admin';
+import { assistantUi } from './openapi-ui/assistant';
 import { workUi } from './openapi-ui/work';
 
 /*
@@ -77,6 +78,8 @@ export const OPERATION_IDS: Record<string, string> = {
   'POST /notes/{key}/comments': 'createNoteComment',
   'GET /diagrams/{key}/comments': 'listDiagramComments',
   'POST /diagrams/{key}/comments': 'createDiagramComment',
+  'GET /projects/{key}/comments': 'listProjectComments',
+  'POST /projects/{key}/comments': 'createProjectComment',
   'PATCH /comments/{id}': 'updateComment',
   'GET /chat/channels': 'listChatChannels',
   'POST /chat/channels': 'createChatChannel',
@@ -193,7 +196,7 @@ export function buildAppOpenApi(serverUrl = '/api/v1') {
   for (const [p, item] of Object.entries(mobile.paths)) add(p, item, 'modułu mobile');
   for (const [p, item] of Object.entries(agent.paths))
     if (!AGENT_ONLY.includes(p)) add(p, item, 'API agentów');
-  for (const [name, part] of Object.entries({ accountUi, workUi, adminUi } satisfies Record<
+  for (const [name, part] of Object.entries({ accountUi, workUi, adminUi, assistantUi } satisfies Record<
     string,
     UiPart
   >)) {

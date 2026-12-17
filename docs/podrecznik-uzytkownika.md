@@ -66,7 +66,7 @@ Po zalogowaniu widzisz pulpit „Mój dzień”:
 
 ## Komentarze, wzmianki i powiadomienia
 
-- Komentarze pod zadaniami i notatkami obsługują markdown. Wpisz `@` i wybierz osobę lub agenta, żeby go wspomnieć.
+- Komentarze pod zadaniami, notatkami, diagramami i w zakładce **Dyskusja** projektu obsługują markdown. Wpisz `@` i wybierz osobę lub agenta, żeby go wspomnieć.
 - **Dzwonek** w nagłówku: wzmianki, przypisania, komentarze w obserwowanych zadaniach i propozycje agentów do rozpatrzenia.
 - E-mail z podsumowaniem nieprzeczytanych powiadomień (po 5 minutach) włączasz i wyłączasz w dzwonku.
 
@@ -77,6 +77,17 @@ Po zalogowaniu widzisz pulpit „Mój dzień”:
   - obiekt utworzony przez agenta trafia do kosza. Projekt utworzony przez agenta albo obiekt, który ludzie później zmieniali, może tak usunąć tylko właściciel agenta, lider projektu albo administrator;
   - komentarz agenta usuwa jego właściciel, lider projektu albo administrator.
 - **Propozycje agentów**: agent w trybie „draft” nie zmienia danych od razu, tylko proponuje zmianę. Akceptuje lub odrzuca ją (z uzasadnieniem) właściciel agenta, lider projektu albo administrator. Po akceptacji zmiana wykonuje się w imieniu agenta i jest oznaczona, kto ją zatwierdził.
+
+## Agent AI
+
+Gdy administrator włączył Agenta AI, w menu pod **Mój dzień** jest zakładka **Agent** (na telefonie w dolnym pasku, w miejscu Projektów; projekty są wtedy w **Więcej**).
+
+- Napisz, co ma zrobić: „podsumuj sprint w WEB”, „załóż zadania z notatki N-8 i przypisz je Annie na piątek”, „napisz ogłoszenie na Tablicę”. Agent działa w Twoim imieniu i z Twoimi uprawnieniami; z rolą Viewer tylko czyta.
+- W trakcie widać kroki (co czyta, co zmienia); **Zatrzymaj** przerywa pracę. Odnośniki `#WEB-12` w odpowiedzi otwierają obiekty.
+- Usunięcie, post na Tablicy albo zmiana wielu obiektów naraz czeka na Twoje **Zatwierdź** w karcie w rozmowie.
+- **Zapytaj agenta** w nagłówku zadania, notatki albo projektu otwiera nową rozmowę o tym obiekcie.
+- Wspomnij `@Agent AI` w komentarzu albo na czacie, żeby agent coś zrobił na miejscu; odpowie w tym samym wątku, z Twoimi uprawnieniami, ale bez usuwania.
+- Rozmowy są prywatne: administrator widzi tylko liczbę zapytań i koszt. Zmiany zrobione przez agenta są w **Aktywności** z dopiskiem „na prośbę” i można je cofnąć jak inne zmiany agentów.
 
 ## Wyszukiwanie i skróty
 

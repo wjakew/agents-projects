@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 import { api } from '@/lib/api';
+import { useAssistantStatus } from '@/lib/assistant';
 import { useChatUnread } from '@/lib/chat';
 import { useProposalCount } from '@/lib/collab';
 import { useProjects } from '@/lib/queries';
@@ -29,6 +30,8 @@ const TITLES: [string, string][] = [
   ['/admin/agents', 'Agenci'],
   ['/admin/app', 'Aplikacja mobilna'],
   ['/admin/mail', 'Poczta'],
+  ['/admin/assistant', 'Agent AI'],
+  ['/agent', 'Agent'],
   ['/more', 'Więcej'],
 ];
 export function sectionTitle(pathname: string): string {
@@ -56,7 +59,8 @@ export function showCreateFab(pathname: string): boolean {
  */
 export function hideTabBar(pathname: string, search: URLSearchParams): boolean {
   return (
-    /^\/(diagrams|artifacts|chat)\/[^/]+$/.test(pathname) || (pathname === '/notes' && search.has('note'))
+    /^\/(diagrams|artifacts|chat|agent)\/[^/]+$/.test(pathname) ||
+    (pathname === '/notes' && search.has('note'))
   );
 }
 
@@ -114,7 +118,9 @@ function ProposalsTab({ active }: { active: boolean }) {
 export function MobileTabBar() {
   const pathname = usePathname();
   const me = useMe();
-  const more = MORE.some((h) => isActive(pathname, h));
+  // Agent AI włączony: „Agent” zastępuje „Projekty”, a projekty są w „Więcej” (ADR-029).
+  const agent = !!useAssistantStatus().data?.available;
+  const more = [...MORE, ...(agent ? ['/projects'] : [])].some((h) => isActive(pathname, h));
   return (
     <nav
       aria-label="Nawigacja dolna"
@@ -122,7 +128,11 @@ export function MobileTabBar() {
     >
       <Tab href="/" label="Mój dzień" icon={Icons.home} active={pathname === '/'} />
       <Tab href="/tasks" label="Zadania" icon={Icons.list} active={isActive(pathname, '/tasks')} />
-      <Tab href="/projects" label="Projekty" icon={Icons.folder} active={isActive(pathname, '/projects')} />
+      {agent ? (
+        <Tab href="/agent" label="Agent" icon={Icons.agent} active={isActive(pathname, '/agent')} />
+      ) : (
+        <Tab href="/projects" label="Projekty" icon={Icons.folder} active={isActive(pathname, '/projects')} />
+      )}
       {me.role !== 'viewer' ? (
         <ProposalsTab active={isActive(pathname, '/proposals')} />
       ) : (
@@ -183,6 +193,7 @@ function Heading({ children }: { children: ReactNode }) {
 /** Ekran „Więcej”: pozostałe sekcje, projekty, administracja i konto. */
 export function MoreView() {
   const me = useMe();
+  const agent = !!useAssistantStatus().data?.available;
   const router = useRouter();
   const projects = useProjects();
   const { theme, setTheme } = useTheme();
@@ -206,6 +217,7 @@ export function MoreView() {
       </div>
       <nav aria-label="Pozostałe sekcje">
         <Heading>Praca</Heading>
+        {agent ? <Row href="/projects" icon={Icons.folder} label="Projekty" /> : null}
         <Row href="/notes" icon={Icons.note} label="Notatki" />
         <Row href="/diagrams" icon={Icons.diagram} label="Diagramy" />
         <Row href="/artifacts" icon={Icons.artifact} label="Artefakty" />
@@ -239,6 +251,7 @@ export function MoreView() {
             <Row href="/admin/agents" icon={Icons.bot} label="Agenci i klucze API" />
             <Row href="/admin/app" icon={Icons.phone} label="Aplikacja mobilna" />
             <Row href="/admin/mail" icon={Icons.mail} label="Poczta i powiadomienia" />
+            <Row href="/admin/assistant" icon={Icons.agent} label="Agent AI" />
           </>
         ) : null}
       </nav>

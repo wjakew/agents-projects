@@ -3,7 +3,7 @@
 import type { EventDto, EventPageDto } from '@ap/shared';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { describeEvent, EventObjectLink } from '@/components/events';
+import { describeEvent, EventObjectLink, OnBehalfOf } from '@/components/events';
 import { Alert, Button, cx, PageHeader, Spinner } from '@/components/ui';
 import { Person, useCanWrite } from '@/components/work';
 import { api } from '@/lib/api';
@@ -123,6 +123,7 @@ export function ActivityView() {
                   {e.project && e.objectType !== 'project' ? (
                     <span className="text-[13px] text-sub"> · {e.project.name}</span>
                   ) : null}
+                  <OnBehalfOf e={e} />
                   {e.data.revertOf ? <span className="text-[13px] text-sub"> · cofnięcie zmiany</span> : null}
                 </span>
                 {canWrite && e.actor?.kind === 'agent' && REVERTIBLE.test(e.type) && !e.data.revertOf ? (

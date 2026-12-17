@@ -103,6 +103,17 @@ Globalne kanały rozmów i Tablica z postami (ADR-028, plan: `docs/czat.md`). Up
 - Zdarzenia `chat_message.*` i `chat_channel.*` płyną przez SSE i webhooki (tylko wskazane jawnie w `eventTypes`), nie trafiają do `GET /events`.
 - MCP: `list_chat_channels`, `read_chat`, `read_chat_thread`, `mark_chat_read`, `post_chat_message`, `react_chat_message`.
 
+## Agent AI
+
+Wbudowany asystent (ADR-029, plan: `docs/agent-ai.md`). Działa w imieniu zalogowanej osoby, z jej uprawnieniami; zmiany, które robi, są zdarzeniami z autorem Agent AI i `data: {via: "assistant", onBehalfOf, runId}`. Dla ludzi (przeglądarka i aplikacja); klucz agenta dostaje 403.
+
+- `GET /assistant`: czy zakładka jest dostępna (`available`, `reason`), nazwa do wzmianek, model, dzienny limit (`limit.daily`, `limit.usedToday`), `readOnly` dla roli Viewer.
+- `GET /assistant/conversations?q=&before=&limit=`: moje rozmowy (prywatne). `POST` z `{message, context?: {type, key}}` → 202 `{conversation, message, run}`. `GET|PATCH|DELETE /assistant/conversations/:id`; `POST /assistant/conversations/:id/messages` z `{message}` → 202 (409, gdy agent jeszcze pracuje; 429 po dziennym limicie).
+- `GET /assistant/runs/:id/stream` (SSE, w aplikacji z DPoP): `text.delta`, `tool.started`, `tool.finished`, `confirm.required`, `run.finished`; każde zdarzenie ma `id`, `Last-Event-ID` albo `?after=` wznawia. Strumień kończy się na `run.finished`.
+- Potwierdzenia: usuwanie, posty na Tablicy i ponad 5 zmian w jednym kroku zatrzymują przebieg w `awaiting_confirmation` z kartą w wiadomości. `POST /assistant/runs/:id/confirm` z `{callId, approve}`; po decyzji o wszystkich kartach agent wraca do pracy. `POST /assistant/runs/:id/cancel` zatrzymuje.
+- Wzmianka `@Agent AI` (nazwa z ustawień) w komentarzu zadania, notatki, diagramu, projektu (`GET|POST /projects/:key/comments`) albo w czacie uruchamia agenta z uprawnieniami wspominającego; odpowiedź trafia w to samo miejsce. Bez narzędzi usuwających i bez potwierdzeń.
+- Administracja (`admin`): `GET|PUT /admin/assistant/settings`, `POST /admin/assistant/test`, `POST /admin/assistant/models` (body: opcjonalnie niezapisane `{provider, model, baseUrl, apiKey}`), `GET /admin/assistant/usage?days=`, `GET /admin/assistant/runs?before=&limit=&status=&trigger=&errors=true`, `GET /admin/assistant/runs/:id` (argumenty i odpowiedź tylko przy wzmiankach).
+
 ## Zmiany na żywo
 
 | Sposób | Kiedy |

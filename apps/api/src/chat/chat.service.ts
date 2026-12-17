@@ -64,6 +64,7 @@ import {
 import { AgentAuthService } from '../agents/agent-auth.service';
 import { AuditService } from '../audit/audit.service';
 import type { Actor } from '../common/decorators';
+import { authorId } from '../common/request-context';
 import { InjectDb } from '../db/db.module';
 import { assertCan, inScope } from '../work/access';
 import { asRef, iso, isoOrNull, pref } from '../work/common';
@@ -436,7 +437,7 @@ export class ChatService {
         .values({
           channelId: c.id,
           parentId: parent?.id ?? null,
-          authorId: actor.id,
+          authorId: authorId(actor.id),
           title,
           bodyMd: input.body,
           mentions,
@@ -494,6 +495,7 @@ export class ChatService {
       title: c.kind === 'wall' ? (title ?? 'Tablica') : `#${c.name}`,
       excerpt: excerpt(body, 200),
       projectId: null,
+      sourceId: messageId,
     };
   }
 

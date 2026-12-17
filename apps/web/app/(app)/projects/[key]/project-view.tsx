@@ -4,7 +4,9 @@ import type { ProjectDto } from '@ap/shared';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
+import { AskAgentButton } from '@/components/assistant/ask-agent';
 import { Board } from '@/components/board';
+import { Comments } from '@/components/comments';
 import { ActivityHeatmap } from '@/components/heatmap';
 import { HistoryButton } from '@/components/history';
 import { Picker } from '@/components/picker';
@@ -38,6 +40,7 @@ const TABS = [
   ['board', 'Tablica'],
   ['notes', 'Notatki'],
   ['files', 'Pliki'],
+  ['discussion', 'Dyskusja'],
   ['settings', 'Szczegóły'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
@@ -334,6 +337,7 @@ export function ProjectView({ projectKey }: { projectKey: string }) {
         <span className="font-mono text-sm text-sub">{p.key}</span>
         {p.status === 'archived' ? <Lozenge>Zarchiwizowany</Lozenge> : null}
         <span className="flex-1" />
+        <AskAgentButton type="project" objectKey={p.key} />
         <div className="flex" title={p.members.map((m) => m.name).join(', ')}>
           {p.members.slice(0, 8).map((m) => (
             <span key={m.id} className="-ml-1 rounded-full border-2 border-bg first:ml-0">
@@ -366,6 +370,11 @@ export function ProjectView({ projectKey }: { projectKey: string }) {
       {tab === 'board' ? <BoardTab p={p} /> : null}
       {tab === 'notes' ? <NotesTab p={p} /> : null}
       {tab === 'files' ? <FilesTab p={p} /> : null}
+      {tab === 'discussion' ? (
+        <div className="max-w-3xl">
+          <Comments target={{ type: 'project', key: p.key }} />
+        </div>
+      ) : null}
       {tab === 'settings' ? <SettingsTab p={p} /> : null}
     </>
   );

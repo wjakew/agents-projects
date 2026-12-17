@@ -10,6 +10,9 @@ import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { inject } from 'vitest';
 import { AppModule } from '../src/app.module';
+import { resetBuiltinAssistantCache } from '../src/assistant/assistant-queue';
+import { AssistantRunnerService } from '../src/assistant/assistant-runner.service';
+import { AssistantSettingsService } from '../src/assistant/assistant-settings.service';
 import { hashPassword } from '../src/auth/password';
 import { encryptTotpSecret, timeStep, totpAt } from '../src/auth/totp';
 import { loadConfig } from '../src/config';
@@ -80,6 +83,8 @@ export async function startApp(env: Record<string, string> = {}) {
       // Worker w tle czyta dziennik zdarzeń: zatrzymujemy go na czas TRUNCATE (inaczej deadlock).
       const worker = moduleRef.get(WorkerService);
       await worker.stop();
+      const assistant = moduleRef.get(AssistantRunnerService);
+      await assistant.stop();
       const redis = moduleRef.get(RedisService);
       const keys = [
         ...(await redis.client.keys(`${redis.prefix}:rl:*`)),
@@ -89,9 +94,14 @@ export async function startApp(env: Record<string, string> = {}) {
       ];
       if (keys.length) await redis.client.del(...keys);
       await db.execute(
-        sql`TRUNCATE principals, users, recovery_codes, sessions, invitations, password_resets, events, counters, projects, project_members, tasks, notes, diagrams, artifacts, artifact_versions, attachments, agents, agent_projects, api_keys, idempotency_keys, dispatch_state, webhooks, webhook_deliveries, api_usage, api_errors, labels, task_labels, comments, notifications, saved_filters, revisions, change_requests, app_keys, mobile_settings, mobile_devices, mobile_tokens, push_deliveries, mail_settings, email_deliveries, email_suppressions, email_templates, notification_policy, chat_channels, chat_messages, chat_reactions, chat_reads RESTART IDENTITY CASCADE`,
+        sql`TRUNCATE principals, users, recovery_codes, sessions, invitations, password_resets, events, counters, projects, project_members, tasks, notes, diagrams, artifacts, artifact_versions, attachments, agents, agent_projects, api_keys, idempotency_keys, dispatch_state, webhooks, webhook_deliveries, api_usage, api_errors, labels, task_labels, comments, notifications, saved_filters, revisions, change_requests, app_keys, mobile_settings, mobile_devices, mobile_tokens, push_deliveries, mail_settings, email_deliveries, email_suppressions, email_templates, notification_policy, chat_channels, chat_messages, chat_reactions, chat_reads, assistant_settings, assistant_conversations, assistant_messages, assistant_runs, assistant_tool_calls RESTART IDENTITY CASCADE`,
       );
-      if (workerOn) await worker.start();
+      resetBuiltinAssistantCache();
+      moduleRef.get(AssistantSettingsService).invalidate();
+      if (workerOn) {
+        await worker.start();
+        await assistant.start();
+      }
     },
     /** Konto testowe; domyślnie z włączonym TOTP (TEST_TOTP_SECRET), żeby sesja nie była w trybie konfiguracji. */
     async createUser(

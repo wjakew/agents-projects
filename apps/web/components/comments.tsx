@@ -294,7 +294,7 @@ function CommentItem({ c, target }: { c: CommentDto; target: CommentTarget }) {
   );
 }
 
-/** Wątek komentarzy pod zadaniem lub notatką. */
+/** Wątek komentarzy pod zadaniem, notatką, diagramem albo projektem. */
 export function Comments({ target }: { target: CommentTarget }) {
   const me = useMe();
   const canWrite = useCanWrite();

@@ -3,7 +3,9 @@ import type { NotificationDto, NotificationPageDto, NotificationType } from '@ap
 import { Injectable } from '@nestjs/common';
 import { and, count, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { AgentAuthService } from '../agents/agent-auth.service';
+import { builtinAssistantId, enqueueAssistantRun } from '../assistant/assistant-queue';
 import type { Actor } from '../common/decorators';
+import { authorId, requestContext } from '../common/request-context';
 import { InjectDb } from '../db/db.module';
 import { createPushDeliveries } from '../mobile/push-outbox';
 import { createNotificationDeliveries } from '../webhooks/notification-outbox';
@@ -25,6 +27,8 @@ export interface NotifyItem {
   title: string;
   excerpt?: string;
   projectId?: string | null;
+  /** Komentarz albo wiadomość, z której pochodzi wzmianka (dla odpowiedzi Agenta AI). */
+  sourceId?: string;
 }
 
 /**
@@ -60,8 +64,30 @@ export class NotificationsService {
     return inScope(a, { projectId, leadId });
   }
 
-  async notify(tx: DbOrTx, actorId: string | null, items: NotifyItem[]): Promise<void> {
+  async notify(tx: DbOrTx, by: string | null, all: NotifyItem[]): Promise<void> {
+    // Agent AI w imieniu osoby (ADR-029): powiadomienie jest od Agenta AI. W rozmowie (zakładka Agent)
+    // osoba, która zleciła zmianę, nie dostaje powiadomień o niej: widzi wynik w rozmowie.
+    const actorId = by ? authorId(by) : null;
+    const delegated = requestContext.getStore()?.assistant;
     const seen = new Set<string>(actorId ? [actorId] : []);
+    if (delegated?.trigger === 'chat') seen.add(delegated.userId);
+    let items = all;
+    // @Agent AI: zamiast powiadomienia przebieg w kolejce; nie odpowiada sam sobie.
+    const assistant = await builtinAssistantId(tx);
+    if (assistant && items.some((i) => i.recipientId === assistant)) {
+      const mention = items.find((i) => i.recipientId === assistant && i.type === 'mention');
+      items = items.filter((i) => i.recipientId !== assistant);
+      if (mention && by && actorId !== assistant)
+        await enqueueAssistantRun(tx, {
+          trigger: 'mention',
+          requestedBy: by,
+          objectType: mention.objectType,
+          objectId: mention.objectId,
+          objectKey: mention.objectKey,
+          projectId: mention.projectId ?? null,
+          sourceId: mention.sourceId ?? null,
+        });
+    }
     const unique = items.filter((i) => !seen.has(i.recipientId) && seen.add(i.recipientId));
     if (!unique.length) return;
     // Tylko aktywne osoby i agenci.
@@ -86,7 +112,7 @@ export class NotificationsService {
     }
     const rows = unique
       .filter((i) => ok.has(i.recipientId))
-      .map((i) => ({
+      .map(({ sourceId: _source, ...i }) => ({
         ...i,
         actorId,
         excerpt: (i.excerpt ?? '').slice(0, 300),

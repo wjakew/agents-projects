@@ -4,6 +4,9 @@ import {
   apiKeys,
   apiUsage,
   artifacts,
+  assistantConversations,
+  assistantRuns,
+  assistantSettings,
   attachments,
   comments,
   type Db,
@@ -106,6 +109,8 @@ export class MaintenanceService {
       const commentTargets = [
         t.length ? and(eq(comments.targetType, 'task'), inArray(comments.targetId, t)) : undefined,
         n.length ? and(eq(comments.targetType, 'note'), inArray(comments.targetId, n)) : undefined,
+        dg.length ? and(eq(comments.targetType, 'diagram'), inArray(comments.targetId, dg)) : undefined,
+        p.length ? and(eq(comments.targetType, 'project'), inArray(comments.targetId, p)) : undefined,
       ].filter(Boolean);
       if (commentTargets.length) await tx.delete(comments).where(or(...commentTargets));
       const all = [...p, ...t, ...n, ...dg];
@@ -157,6 +162,14 @@ export class MaintenanceService {
       .where(and(ne(webhookDeliveries.status, 'pending'), lt(webhookDeliveries.createdAt, ago(30))));
     await this.db.delete(apiErrors).where(lt(apiErrors.at, ago(14)));
     await this.db.delete(apiUsage).where(lt(apiUsage.hour, ago(90)));
+    // Agent AI (ADR-029): rozmowy i dziennik przebiegów po czasie z ustawień (domyślnie 90 dni).
+    const [as] = await this.db
+      .select({ days: assistantSettings.retentionDays })
+      .from(assistantSettings)
+      .limit(1);
+    const keep = as?.days ?? 90;
+    await this.db.delete(assistantConversations).where(lt(assistantConversations.updatedAt, ago(keep)));
+    await this.db.delete(assistantRuns).where(lt(assistantRuns.createdAt, ago(keep)));
     // Przeczytane powiadomienia po 90 dniach.
     await this.db
       .delete(notifications)

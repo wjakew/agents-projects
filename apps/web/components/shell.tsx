@@ -4,8 +4,18 @@ import { type MeDto, ROLE_LABELS } from '@ap/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { createContext, type ReactNode, Suspense, useContext, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  Fragment,
+  type ReactNode,
+  Suspense,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { api } from '@/lib/api';
+import { useAssistantStatus } from '@/lib/assistant';
 import { useChatUnread } from '@/lib/chat';
 import { useProposalCount } from '@/lib/collab';
 import { useLiveUpdates } from '@/lib/live';
@@ -41,7 +51,31 @@ const ADMIN: NavItem[] = [
   { href: '/admin/agents', label: 'Agenci i klucze API', icon: Icons.bot },
   { href: '/admin/app', label: 'Aplikacja mobilna', icon: Icons.phone },
   { href: '/admin/mail', label: 'Poczta i powiadomienia', icon: Icons.mail },
+  { href: '/admin/assistant', label: 'Agent AI', icon: Icons.agent },
 ];
+const AGENT: NavItem = { href: '/agent', label: 'Agent', icon: Icons.agent };
+
+/** „Agent” pod „Mój dzień”, w kolorze agentów: gdy administrator włączył Agenta AI i rola ma dostęp. */
+function AgentLink({ active }: { active: boolean }) {
+  const status = useAssistantStatus();
+  const collapsed = useContext(NavCollapsed);
+  if (!status.data?.available) return null;
+  return (
+    <Link
+      href={AGENT.href}
+      aria-current={active ? 'page' : undefined}
+      title={collapsed ? AGENT.label : undefined}
+      className={cx(
+        'relative flex h-[34px] items-center gap-2.5 rounded-[3px] px-2 font-medium text-agent',
+        collapsed && 'md:justify-center md:px-0',
+        active ? 'bg-agentbg' : 'hover:bg-hover',
+      )}
+    >
+      {AGENT.icon}
+      <span className={cx('min-w-0 flex-1 truncate', collapsed && 'md:sr-only')}>{AGENT.label}</span>
+    </Link>
+  );
+}
 
 /** Panel zwinięty do ikon (tylko od md; na telefonie zamiast panelu jest dolny pasek). */
 const NavCollapsed = createContext(false);
@@ -341,6 +375,11 @@ export function Shell({ me, children }: { me: MeDto; children: ReactNode }) {
                       {MAIN.map((i) =>
                         i.href === '/chat' ? (
                           <ChatLink key={i.href} item={i} active={isActive(i.href)} />
+                        ) : i.href === '/' ? (
+                          <Fragment key={i.href}>
+                            <NavLink item={i} active={pathname === '/'} />
+                            <AgentLink active={isActive(AGENT.href)} />
+                          </Fragment>
                         ) : (
                           <NavLink key={i.href} item={i} active={isActive(i.href)} />
                         ),
