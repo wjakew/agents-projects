@@ -45,7 +45,7 @@ Dla każdej wersji wysyłanej do App Store (pierwsza: 1.0). Przejdź po kolei; p
 ## 7. Instancja demo
 
 - [ ] Lista „Przed wysłaniem do recenzji” z `docs/instancja-demo.md` w monorepo odhaczona: serwer odpowiada, ostatni reset OK, minimalna wersja nie blokuje wysyłanej kompilacji.
-- [ ] Logowanie na demo z kompilacją z TestFlight: kod QR z załącznika, konto recenzenta, kod zapasowy.
+- [ ] Logowanie na demo z kompilacją z TestFlight: kod QR z załącznika, konto recenzenta samym hasłem (konto pokazowe, bez kodu).
 - [ ] Właściciel instancji wpisany w runbooku demo i dostępny w czasie recenzji.
 
 ## 8. Recenzja i wydanie

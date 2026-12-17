@@ -9,8 +9,7 @@ Aplikacja nie działa bez serwera organizacji, więc recenzent dostaje instancj�
 | `<ADRES_DEMO>` | adres instancji demo, np. `https://demo.<domena>` |
 | `<LINK_POLACZENIA>` | link `agentsproject://connect?server=…&key=…` z okna nowego klucza „App Review” (Administracja → Aplikacja mobilna → Klucze) |
 | `<KOD_QR.png>` | zrzut kodu QR z tego samego okna, dodany jako załącznik w App Review Information |
-| `<EMAIL_DEMO>`, `<HASLO_DEMO>` | konto recenzenta na instancji demo (rola Member) |
-| `<KODY_ZAPASOWE>` | 3 kody zapasowe tego konta (każdy działa raz; codzienny reset instancji przywraca wszystkie) |
+| `<EMAIL_DEMO>`, `<HASLO_DEMO>` | konto recenzenta na instancji demo: rola Member, **konto pokazowe** (ADR-026, logowanie bez TOTP) |
 | `<KONTAKT_IMIE>`, `<KONTAKT_TELEFON>`, `<KONTAKT_EMAIL>` | osoba kontaktowa dla App Review |
 
 Klucza aplikacji nie wpisuje się ręcznie: aplikacja przyjmuje go tylko z kodu QR (aparat albo zdjęcie z kodem) lub z linku. Link w notatkach nie jest klikalny na urządzeniu recenzenta, dlatego podajemy oba sposoby.
@@ -31,11 +30,9 @@ CONNECT TO THE DEMO SERVER
 2. Tap "Zeskanuj kod QR" (Scan QR code) and either scan the QR code from the attachment shown on
    another screen, or save the attachment to Photos and tap "Wybierz zdjęcie z kodem" (Choose photo).
    Alternative: open this link in Safari on the device: <LINK_POLACZENIA>
-3. Sign in with the demo account (User name / Password above).
-4. The server requires a second factor (TOTP). Tap "Użyj kodu zapasowego" (Use a backup code) and
-   enter one of these one-time codes: <KODY_ZAPASOWE>
-   All codes are restored every day at 03:00 UTC, when the demo data is reset.
-5. You may be asked to allow Face ID (app lock) and notifications. Both are optional.
+3. Sign in with the demo account (User name / Password above). The demo account does not require
+   a second factor.
+4. You may be asked to allow Face ID (app lock) and notifications. Both are optional.
 
 WHAT TO TRY
 - "Mój dzień" (My day): deadlines, today's tasks, AI agent proposals waiting for a decision.
@@ -60,6 +57,6 @@ Contact: <KONTAKT_IMIE>, <KONTAKT_TELEFON>, <KONTAKT_EMAIL>
 
 ## Uwagi
 
-- Konto demo ma rolę **Member**: wystarczy do wszystkich ekranów poza administracją, a operacje wrażliwe (zmiana hasła, administracja) wymagają świeżego kodu TOTP, którego recenzent nie ma. Jeśli recenzent ma sprawdzić panele administracji, daj osobne konto Admin i sekret TOTP do aplikacji uwierzytelniającej (wtedy dopisz to w notatkach).
+- Konto demo ma rolę **Member** i jest kontem pokazowym (serwer z `DEMO_ACCOUNTS=true`, przycisk „Konto pokazowe” w Administracja → Użytkownicy): loguje się bez TOTP i bez step-upu, ale nie zmieni hasła ani ustawień TOTP. Wystarczy do wszystkich ekranów poza administracją. Konto pokazowe nie może być administratorem; jeśli recenzent ma sprawdzić panele administracji, daj osobne konto Admin i sekret TOTP do aplikacji uwierzytelniającej (wtedy dopisz to w notatkach).
 - Wytyczna 5.1.1(v) (usuwanie konta w aplikacji) dotyczy aplikacji, w których konto zakłada się samemu. Tu konta zakłada administrator organizacji; uzasadnienie jest w notatkach. Jeśli App Review mimo to poprosi o usuwanie konta, trzeba będzie dodać prośbę o usunięcie konta do administratora (serwer nie ma takiego endpointu).
 - Przed każdą wysyłką sprawdź instancję demo według listy w runbooku (`docs/instancja-demo.md`, „Przed wysłaniem do recenzji”).
