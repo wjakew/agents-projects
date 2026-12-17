@@ -1,0 +1,10 @@
+# Nakładka na docker-compose.yml z monorepo dla testów end-to-end (scripts/e2e.sh).
+# Osobny projekt („ap-e2e”), inne porty tylko na 127.0.0.1 i baza w tmpfs: nie rusza danych deweloperskich
+# i każde uruchomienie zaczyna od czystej bazy.
+services:
+  postgres:
+    ports: !override ["127.0.0.1:${AP_E2E_PG_PORT:-55433}:5432"]
+    volumes: !reset []
+    tmpfs: [/var/lib/postgresql/data]
+  redis:
+    ports: !override ["127.0.0.1:${AP_E2E_REDIS_PORT:-56380}:6379"]

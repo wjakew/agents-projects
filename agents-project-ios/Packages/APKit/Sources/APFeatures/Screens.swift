@@ -1,0 +1,137 @@
+import APCore
+import APDesign
+import SwiftUI
+
+/// Ekran dla trasy. Listy czytają pamięć podręczną (działają bez sieci) i odświeżają się, gdy
+/// synchronizacja zmieni obiekty danego rodzaju.
+struct RouteView: View {
+  let route: Route
+
+  var body: some View {
+    switch route {
+    case .myDay: MyDayView()
+    case .tasks: TasksView()
+    case .task(let key): TaskDetailView(key: key)
+    case .projects: ProjectsView()
+    case .project(let key): ProjectView(key: key)
+    case .proposals: ProposalsView()
+    case .more: MoreView()
+    case .notifications: NotificationsView()
+    case .search: SearchView()
+    case .notes: NotesListView()
+    case .note(let key): NoteView(key: key)
+    case .diagrams: DiagramsListView()
+    case .diagram(let key): DiagramView(key: key)
+    case .artifacts: ArtifactsListView()
+    case .artifact(let key): ArtifactView(key: key)
+    case .activity: ActivityView()
+    case .trash: TrashView()
+    case .admin(.users): UsersAdminView()
+    case .admin(.agents): AgentsAdminView()
+    case .admin(.app): MobileAdminView()
+    case .admin(.mail): MailAdminView()
+    case .adminAgent(let id): AgentAdminView(id: id)
+    case .account: AccountView()
+    }
+  }
+}
+
+// MARK: Więcej, ekrany z webu
+
+struct MoreView: View {
+  @Environment(AppData.self) private var data
+  @Environment(AppModel.self) private var model
+  @Environment(\.horizontalSizeClass) private var sizeClass
+  @State private var confirming = false
+
+  var body: some View {
+    List {
+      if let me = data.me ?? model.me {
+        Section {
+          NavigationLink(value: Route.account) {
+            HStack(spacing: 12) {
+              Avatar(name: me.name, colorHex: me.avatarColor, size: 44)
+              VStack(alignment: .leading, spacing: 2) {
+                Text(me.name).font(.headline)
+                Text("Konto i bezpieczeństwo").font(.subheadline).foregroundStyle(APColor.sub)
+              }
+            }
+          }
+        }
+      }
+      // Na iPadzie te ekrany są w pasku bocznym.
+      if sizeClass == .compact {
+        Section("Praca") {
+          row("Notatki", .note, .notes)
+          row("Diagramy", .diagram, .diagrams)
+          row("Artefakty", .artifact, .artifacts)
+          row("Aktywność", .pulse, .activity)
+          row("Kosz", .trash, .trash)
+        }
+        if data.me?.role == .admin {
+          Section("Administracja") {
+            ForEach(Route.AdminSection.allCases, id: \.self) { row($0.title, $0.icon, .admin($0)) }
+          }
+        }
+      }
+      Section("Ustawienia") {
+        NavigationLink {
+          NotificationSettingsView()
+        } label: {
+          Label { Text("Powiadomienia") } icon: { Icon(.bell, size: 18).foregroundStyle(APColor.sub) }
+        }
+        NavigationLink {
+          AboutView()
+        } label: {
+          Label { Text("Informacje") } icon: { Image(systemName: "info.circle").foregroundStyle(APColor.sub) }
+        }
+      }
+      Section("Serwer") {
+        LabeledContent("Serwer", value: model.profile?.name ?? "")
+        LabeledContent("Adres", value: model.connection?.server.host() ?? "")
+        LabeledContent("Synchronizacja") { SyncIndicator(state: data.syncState) }
+      }
+      Section {
+        Button("Wyloguj się", role: .destructive) { confirming = true }
+      }
+      #if DEBUG
+        Section("Debug") {
+          NavigationLink("Katalog komponentów") { DesignCatalog() }
+        }
+      #endif
+    }
+    .listStyle(.insetGrouped)
+    .navigationTitle(sizeClass == .compact ? "Więcej" : "Ustawienia")
+    .confirmationDialog("Wylogować to urządzenie?", isPresented: $confirming, titleVisibility: .visible) {
+      Button("Wyloguj się", role: .destructive) { Task { await model.signOut() } }
+    }
+  }
+
+  private func row(_ title: String, _ icon: APIcon, _ route: Route) -> some View {
+    NavigationLink(value: route) {
+      Label { Text(title) } icon: { Icon(icon, size: 18).foregroundStyle(APColor.sub) }
+    }
+  }
+}
+
+/// Ekran, który w aplikacji jeszcze nie powstał: opis i link do tej samej strony w webie.
+struct WebOnlyView: View {
+  let route: Route
+  let title: String
+  let icon: APIcon
+  @Environment(AppData.self) private var data
+
+  var body: some View {
+    ContentUnavailableView {
+      Label { Text(title) } icon: { Icon(icon, size: 40).foregroundStyle(APColor.sub) }
+    } description: {
+      Text("Ten widok jest na razie dostępny w przeglądarce.")
+    } actions: {
+      if let url = data.webURL(for: route) {
+        Link("Otwórz w przeglądarce", destination: url).buttonStyle(.glassProminent)
+      }
+    }
+    .navigationTitle(title)
+    .navigationBarTitleDisplayMode(.inline)
+  }
+}
