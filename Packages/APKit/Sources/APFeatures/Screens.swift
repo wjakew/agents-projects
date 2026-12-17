@@ -41,6 +41,7 @@ struct RouteView: View {
 struct MoreView: View {
   @Environment(AppData.self) private var data
   @Environment(AppModel.self) private var model
+  @Environment(\.horizontalSizeClass) private var sizeClass
   @State private var confirming = false
 
   var body: some View {
@@ -58,16 +59,19 @@ struct MoreView: View {
           }
         }
       }
-      Section("Praca") {
-        row("Notatki", .note, .notes)
-        row("Diagramy", .diagram, .diagrams)
-        row("Artefakty", .artifact, .artifacts)
-        row("Aktywność", .pulse, .activity)
-        row("Kosz", .trash, .trash)
-      }
-      if data.me?.role == .admin {
-        Section("Administracja") {
-          ForEach(Route.AdminSection.allCases, id: \.self) { row($0.title, $0.icon, .admin($0)) }
+      // Na iPadzie te ekrany są w pasku bocznym.
+      if sizeClass == .compact {
+        Section("Praca") {
+          row("Notatki", .note, .notes)
+          row("Diagramy", .diagram, .diagrams)
+          row("Artefakty", .artifact, .artifacts)
+          row("Aktywność", .pulse, .activity)
+          row("Kosz", .trash, .trash)
+        }
+        if data.me?.role == .admin {
+          Section("Administracja") {
+            ForEach(Route.AdminSection.allCases, id: \.self) { row($0.title, $0.icon, .admin($0)) }
+          }
         }
       }
       Section("Ustawienia") {
@@ -97,7 +101,7 @@ struct MoreView: View {
       #endif
     }
     .listStyle(.insetGrouped)
-    .navigationTitle("Więcej")
+    .navigationTitle(sizeClass == .compact ? "Więcej" : "Ustawienia")
     .confirmationDialog("Wylogować to urządzenie?", isPresented: $confirming, titleVisibility: .visible) {
       Button("Wyloguj się", role: .destructive) { Task { await model.signOut() } }
     }

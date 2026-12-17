@@ -10,6 +10,8 @@ enum AppTab: Hashable {
   case notes, diagrams, artifacts, activity, trash
   case project(String)
   case admin(Route.AdminSection)
+  /// iPad, pasek boczny: konto, ustawienia, serwer i wylogowanie (na iPhonie w karcie Więcej).
+  case settings
 
   /// Ekran główny karty.
   var root: Route {
@@ -26,6 +28,7 @@ enum AppTab: Hashable {
     case .trash: .trash
     case .project(let key): .project(key)
     case .admin(let section): .admin(section)
+    case .settings: .more
     }
   }
 }
@@ -127,7 +130,7 @@ final class Router {
     case .tasks: .tasks
     case .projects: .projects
     case .proposals: .proposals
-    case .more: .more
+    case .more: compact ? .more : .settings
     case .notes where !compact: .notes
     case .diagrams where !compact: .diagrams
     case .artifacts where !compact: .artifacts

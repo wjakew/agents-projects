@@ -104,6 +104,16 @@ struct ShellView: View {
           }
           .defaultVisibility(.hidden, for: .tabBar)
         }
+
+        // Bez tego pasek boczny nie prowadzi do konta, ustawień ani wylogowania (karta Więcej jest w nim ukryta).
+        TabSection("Konto") {
+          Tab(value: AppTab.settings) {
+            stack(.settings)
+          } label: {
+            Label("Ustawienia", systemImage: "gearshape")
+          }
+        }
+        .defaultVisibility(.hidden, for: .tabBar)
       }
     }
     .tabViewStyle(.sidebarAdaptable)

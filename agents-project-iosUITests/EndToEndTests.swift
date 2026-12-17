@@ -17,7 +17,11 @@ final class EndToEndTests: XCTestCase {
     continueAfterFailure = false
   }
 
+  /// iPad: poziomo, żeby pasek boczny był stale widoczny (notatki i ustawienia są tylko w nim).
+  private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
   func testPelnyPrzebieg() throws {
+    if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
     app = XCUIApplication()
     app.launchArguments = ["-APConnectLink", server.link]
     app.launch()
@@ -47,7 +51,10 @@ final class EndToEndTests: XCTestCase {
     XCTAssertTrue(code.waitForExistence(timeout: 20), "Brak ekranu kodu:\n\(app.debugDescription)")
     for attempt in 0..<2 {
       code.typeText(server.totp.nextCode())
-      if DemoApp.wait(for: ", Anna", in: app, timeout: 20) { return }
+      if DemoApp.wait(for: ", Anna", in: app, timeout: 20) {
+        dismissSavePasswordAlert()
+        return
+      }
       XCTAssertEqual(attempt, 0, "Logowanie kodem TOTP nie powiodło się:\n\(app.debugDescription)")
       code.tap()
     }
@@ -103,10 +110,14 @@ final class EndToEndTests: XCTestCase {
   }
 
   private func createNote() throws {
-    tab("Więcej")
-    let notes = app.buttons["Notatki"].firstMatch
-    XCTAssertTrue(notes.waitForExistence(timeout: 10))
-    notes.tap()
+    if isPad {
+      tab("Notatki")
+    } else {
+      tab("Więcej")
+      let notes = app.buttons["Notatki"].firstMatch
+      XCTAssertTrue(notes.waitForExistence(timeout: 10))
+      notes.tap()
+    }
     let create = app.buttons["Nowa notatka"].firstMatch
     XCTAssertTrue(create.waitForExistence(timeout: 10), "Brak przycisku Nowa notatka:\n\(app.debugDescription)")
     create.tap()
@@ -120,7 +131,7 @@ final class EndToEndTests: XCTestCase {
   }
 
   private func signOut() throws {
-    tab("Więcej")
+    tab(isPad ? "Ustawienia" : "Więcej")
     // Karta Więcej mogła zostać na notatce: wracamy do korzenia.
     let logout = app.buttons["Wyloguj się"].firstMatch
     for _ in 0..<4 where !logout.exists {
@@ -149,8 +160,22 @@ final class EndToEndTests: XCTestCase {
 
   /// Karta paska kart (iPhone) albo paska bocznego (iPad).
   private func tab(_ name: String) {
-    let tabBar = app.tabBars.buttons[name].firstMatch
-    let button = tabBar.waitForExistence(timeout: 5) ? tabBar : app.buttons[name].firstMatch
+    // iPhone: przycisk paska kart; iPad: wiersz paska bocznego (komórka albo sam tekst).
+    let labelled = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name))
+    func pick() -> XCUIElement? {
+      let tabBar = app.tabBars.buttons[name].firstMatch
+      if tabBar.exists && tabBar.isHittable { return tabBar }
+      let all = labelled.allElementsBoundByIndex
+      // Zakryty (np. systemowym alertem o zapisaniu hasła) też się nadaje: dotknięcie zamknie alert,
+      // a pętla niżej ponowi je do zaznaczenia karty.
+      return all.first { $0.isHittable } ?? all.first { $0.elementType == .cell } ?? all.first
+    }
+    let found = NSPredicate { _, _ in pick() != nil }
+    _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: found, object: nil)], timeout: 15)
+    guard let button = pick() else {
+      XCTFail("Brak karty \(name):\n\(app.debugDescription)")
+      return
+    }
     // Dotknięcie tuż po zmianie ekranu (np. zaraz po zalogowaniu) bywa gubione: ponawiamy do zaznaczenia.
     for _ in 0..<3 {
       button.tap()
@@ -159,6 +184,14 @@ final class EndToEndTests: XCTestCase {
         == .completed
       { return }
     }
+  }
+
+  /// System proponuje zapisanie hasła po logowaniu (na iPadzie zwykle); alert przechwyciłby następne dotknięcie.
+  private func dismissSavePasswordAlert() {
+    let alert = app.alerts.firstMatch
+    guard alert.waitForExistence(timeout: 5) else { return }
+    let notNow = alert.buttons["Nie teraz"]
+    if notNow.exists { notNow.tap() } else { alert.buttons.element(boundBy: alert.buttons.count - 1).tap() }
   }
 
   /// Zamyka arkusz (zadanie albo propozycja), jeśli jest otwarty.
