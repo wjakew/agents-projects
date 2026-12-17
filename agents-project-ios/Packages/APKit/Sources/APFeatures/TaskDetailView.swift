@@ -343,6 +343,7 @@ private struct TaskDetailContent: View {
     ToolbarItem(placement: .primaryAction) {
       Menu("Więcej", systemImage: "ellipsis") {
         OpenInWindowButton(route: .task(editor.key))
+        AskAgentButton(type: .task, key: editor.key)
         if let url = data.webURL(for: .task(editor.key)) {
           ShareLink(item: url) { Label("Udostępnij link", systemImage: "square.and.arrow.up") }
           Link(destination: url) { Label("Otwórz w przeglądarce", systemImage: "safari") }

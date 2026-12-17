@@ -1,6 +1,6 @@
 # Agent AI: plan wdrożenia
 
-Status: **zaakceptowany i wdrożony w fazach A1–A5** (17 grudnia 2026); A6 (iOS) i wdrożenie produkcyjne osobno. Decyzja architektoniczna: ADR-029 w `docs/architektura.html`.
+Status: **zaakceptowany i wdrożony w fazach A1–A6** (17 grudnia 2026; A6: aplikacja iOS); wdrożenie produkcyjne osobno. Decyzja architektoniczna: ADR-029 w `docs/architektura.html`.
 Mockup UI/UX: artefakt „Agent AI: mockup UI/UX” (sześć ekranów: zakładka Agent, wzmianka w zadaniu i czacie,
 dostawca w Administracji, użycie i zapytania, telefon i API, widok mobilny wszystkich czterech części).
 
@@ -70,7 +70,7 @@ wyszukiwanie semantyczne (embeddingi). Ekran w aplikacji iOS to osobna zmiana w 
 | **A3** Wzmianki | Wyzwalacz na powiadomienie `mention` dla Agenta AI (komentarze, czat), kontekst wątku, odpowiedź w miejscu, ochrona przed pętlami, komentarze projektu | Wzmianka w zadaniu i czacie daje odpowiedź w tym samym wątku z poprawnymi wzmiankami; agent nie odpowiada sam sobie ani na wzmianki innych agentów (domyślnie) |
 | **A4** Interfejs webowy | Zakładka „Agent”, przycisk „Zapytaj agenta” na obiektach, oznaczenie zmian „Agent AI dla…”, Administracja → Agent AI (4 karty), widok mobilny wszystkich ekranów | Scenariusze z mockupu w jasnym i ciemnym motywie, klawiatura, czytnik ekranu; te same scenariusze na szerokości 375 px (iPhone) i 768 px, z klawiaturą ekranową, bez przewijania w poziomie |
 | **A5** API mobilne i wdrożenie | Endpointy w kontrakcie OpenAPI aplikacji, push po odpowiedzi, `docs/api.md`, podręczniki, runbook | `openapi-mobile.test.ts` zielony; wdrożenie na instancji demo |
-| **A6** iOS | Zakładka Agent w `agents-project-ios` | Osobny plan i mockup |
+| **A6** iOS | Karta Agent, „Zapytaj agenta”, dyskusja projektu, Administracja → Agent AI w `agents-project-ios` (opis: `docs/aplikacja-ios.md`) | Testy APKit z trybem pokazowym, migawki; wdrożone |
 
 ## Widok mobilny
 

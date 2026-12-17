@@ -113,6 +113,12 @@
         stream(url)
         return
       }
+      let parts = path.split(separator: "/")
+      if parts.count == 4, parts[0] == "assistant", parts[1] == "runs", parts[3] == "stream" {
+        let after = query["after"].flatMap(Int.init) ?? request.value(forHTTPHeaderField: "Last-Event-ID").flatMap(Int.init)
+        assistantStream(url, run: String(parts[2]), after: after)
+        return
+      }
       let reply = DemoMode.server.handle(method: request.httpMethod ?? "GET", path: path, query: query, body: body())
       var headers = reply.headers
       headers["Content-Type"] = reply.contentType
@@ -139,6 +145,32 @@
       timer.setEventHandler { [weak self] in
         guard let self else { return }
         client?.urlProtocol(self, didLoad: Data(": ping\n\n".utf8))
+      }
+      timer.resume()
+      heartbeat = timer
+    }
+
+    /// Strumień przebiegu Agenta AI: zdarzenia co 120 ms (pisanie na żywo), potem koniec połączenia.
+    private func assistantStream(_ url: URL, run: String, after: Int?) {
+      let response = HTTPURLResponse(
+        url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+        headerFields: ["Content-Type": "text/event-stream", "Cache-Control": "no-cache"])!
+      client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+      var pending = DemoMode.server.assistantStream(run: run, after: after)
+      let timer = DispatchSource.makeTimerSource(queue: .global(qos: .userInitiated))
+      timer.schedule(deadline: .now() + 0.3, repeating: 0.12)
+      timer.setEventHandler { [weak self] in
+        guard let self else { return }
+        guard !pending.isEmpty else {
+          heartbeat?.cancel()
+          heartbeat = nil
+          client?.urlProtocolDidFinishLoading(self)
+          return
+        }
+        let (index, event) = pending.removeFirst()
+        let data = (try? JSONSerialization.data(withJSONObject: event)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        let type = event["type"] as? String ?? "message"
+        client?.urlProtocol(self, didLoad: Data("id: \(index)\nevent: \(type)\ndata: \(data)\n\n".utf8))
       }
       timer.resume()
       heartbeat = timer

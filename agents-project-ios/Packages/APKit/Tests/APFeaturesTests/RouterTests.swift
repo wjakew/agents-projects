@@ -98,3 +98,37 @@ struct RouterTests {
     #expect(router.paths[.myDay, default: []].isEmpty)
   }
 }
+
+@MainActor
+@Suite("Router: Agent AI")
+struct AgentRouterTests {
+  @Test("Rozmowa z agentem na iPhonie: stos karty Agent")
+  func conversationOnPhone() {
+    let router = Router()
+    router.open(.agentConversation("c1"), compact: true)
+    #expect(router.tab == .agent)
+    #expect(router.paths[.agent] == [.agentConversation("c1")])
+  }
+
+  @Test("Rozmowa z agentem na iPadzie: kolumna obok listy")
+  func conversationOnPad() {
+    let router = Router()
+    router.open(.agentNew(AssistantContext(type: .task, key: "WEB-1")), compact: false)
+    #expect(router.tab == .agent)
+    #expect(router.details[.agent] == .agentNew(AssistantContext(type: .task, key: "WEB-1")))
+    #expect(router.paths[.agent, default: []].isEmpty)
+  }
+
+  @Test("Z kartą Agent Propozycje na iPhonie są w Więcej")
+  func proposalsInMore() {
+    let router = Router()
+    router.proposalsInMore = true
+    router.open(.proposals, compact: true)
+    #expect(router.tab == .more)
+    #expect(router.paths[.more] == [.proposals])
+    let pad = Router()
+    pad.proposalsInMore = true
+    pad.open(.proposals, compact: false)
+    #expect(pad.tab == .proposals)
+  }
+}

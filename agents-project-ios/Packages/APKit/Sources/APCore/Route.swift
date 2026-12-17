@@ -19,6 +19,12 @@ public enum Route: Sendable, Hashable, Codable {
   case chat
   /// Kanał czatu albo Tablica (`tablica`); `message` to wiadomość do pokazania (wątek).
   case chatChannel(String, message: String? = nil)
+  /// Agent AI (ADR-029): lista rozmów.
+  case agent
+  /// Rozmowa z agentem (`/agent/{id}`).
+  case agentConversation(String)
+  /// Nowa rozmowa z agentem, opcjonalnie o obiekcie („Zapytaj agenta” w zadaniu, notatce, projekcie).
+  case agentNew(AssistantContext?)
   case activity
   case trash
   case notifications
@@ -32,6 +38,8 @@ public enum Route: Sendable, Hashable, Codable {
 
   public enum AdminSection: String, Sendable, Hashable, Codable, CaseIterable {
     case users, agents, app, mail
+    /// Agent AI (`/admin/assistant`).
+    case assistant
   }
 
   /// Trasa obiektu z powiadomienia, zdarzenia albo wyniku wyszukiwania (jak `objectHref` w webie).
@@ -78,6 +86,7 @@ public enum Route: Sendable, Hashable, Codable {
       } else {
         self = .chat
       }
+    case "agent": self = segments.count > 1 ? .agentConversation(segments[1]) : .agent
     case "activity": self = .activity
     case "trash": self = .trash
     case "more": self = .more
@@ -112,6 +121,9 @@ public enum Route: Sendable, Hashable, Codable {
     case .chat: "/chat"
     case .chatChannel(let slug, let message):
       "/chat/\(enc(slug))" + (message.map { "?m=\(enc($0))" } ?? "")
+    case .agent: "/agent"
+    case .agentConversation(let id): "/agent/\(enc(id))"
+    case .agentNew: "/agent"
     case .activity: "/activity"
     case .trash: "/trash"
     case .notifications: "/"

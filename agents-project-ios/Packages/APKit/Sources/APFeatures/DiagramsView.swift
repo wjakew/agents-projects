@@ -483,6 +483,7 @@ struct DiagramView: View {
       ToolbarItem(placement: .primaryAction) {
         Menu("Więcej", systemImage: "ellipsis") {
           OpenInWindowButton(route: .diagram(key))
+          AskAgentButton(type: .diagram, key: key)
           if data.canWrite {
             Button("Układ automatyczny", systemImage: "wand.and.stars") { doc.layout() }
             Menu("Kierunek", systemImage: "arrow.triangle.swap") {

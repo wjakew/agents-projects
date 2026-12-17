@@ -65,6 +65,8 @@ struct ProposalsView: View {
     .listStyle(.insetGrouped)
     .listSectionSpacing(12)
     .navigationTitle("Propozycje agentów")
+    // Mały tytuł: w stosie Więcej (karta Agent na iPhonie) duży nachodził na filtry.
+    .navigationBarTitleDisplayMode(.inline)
     .overlay { if !loaded && error == nil { ProgressView() } }
     .refreshable { await load() }
     .onChange(of: router.refreshRequest) { Task { await load() } }

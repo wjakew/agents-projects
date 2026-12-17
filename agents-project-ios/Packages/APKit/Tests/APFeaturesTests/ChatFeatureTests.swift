@@ -49,60 +49,62 @@ struct ChatListItemTests {
   }
 }
 
-@Suite("Czat w trybie pokazowym", .serialized)
-struct ChatDemoTests {
-  let api: APIClient
+extension DemoServerSuite {
+  @Suite("Czat w trybie pokazowym", .serialized)
+  struct ChatDemoTests {
+    let api: APIClient
 
-  init() {
-    DemoMode.server = DemoServer(scale: .small)
-    api = DemoMode.client()
-  }
+    init() {
+      DemoMode.server = DemoServer(scale: .small)
+      api = DemoMode.client()
+    }
 
-  @Test func kanałyWiadomościIWątki() async throws {
-    let channels = try await api.chatChannels()
-    #expect(channels.first?.isWall == true)
-    #expect(channels.map(\.slug).contains("ogolny"))
-    #expect(channels.map(\.slug).contains("aplikacja-mobilna"))
-    let unread = try await api.chatUnread()
-    #expect(unread.unread > 0)
-    let page = try await api.chatMessages("ogolny", limit: 3)
-    #expect(page.items.count == 3)
-    #expect(page.hasMore)
-    let older = try await api.chatMessages("ogolny", before: try #require(page.items.first).id, limit: 50)
-    #expect(!older.items.isEmpty)
-    let all = try await api.chatMessages("ogolny", limit: 100).items
-    let thread = try #require(all.first { $0.replyCount > 0 })
-    #expect(thread.refs.first?.key == "WEB-1")
-    #expect(thread.refs.first?.available == true)
-    #expect(thread.mentions.map(\.name) == ["Anna Kowalska"])
-    #expect(try await api.chatReplies(thread.id).count == thread.replyCount)
-    let agentPost = try #require(all.first { $0.author?.kind == .agent })
-    #expect(agentPost.artifactPreview?.key == "A-1")
-    #expect(try await api.chatPinned(ChatLimits.wallSlug).count == 1)
-  }
+    @Test func kanałyWiadomościIWątki() async throws {
+      let channels = try await api.chatChannels()
+      #expect(channels.first?.isWall == true)
+      #expect(channels.map(\.slug).contains("ogolny"))
+      #expect(channels.map(\.slug).contains("aplikacja-mobilna"))
+      let unread = try await api.chatUnread()
+      #expect(unread.unread > 0)
+      let page = try await api.chatMessages("ogolny", limit: 3)
+      #expect(page.items.count == 3)
+      #expect(page.hasMore)
+      let older = try await api.chatMessages("ogolny", before: try #require(page.items.first).id, limit: 50)
+      #expect(!older.items.isEmpty)
+      let all = try await api.chatMessages("ogolny", limit: 100).items
+      let thread = try #require(all.first { $0.replyCount > 0 })
+      #expect(thread.refs.first?.key == "WEB-1")
+      #expect(thread.refs.first?.available == true)
+      #expect(thread.mentions.map(\.name) == ["Anna Kowalska"])
+      #expect(try await api.chatReplies(thread.id).count == thread.replyCount)
+      let agentPost = try #require(all.first { $0.author?.kind == .agent })
+      #expect(agentPost.artifactPreview?.key == "A-1")
+      #expect(try await api.chatPinned(ChatLimits.wallSlug).count == 1)
+    }
 
-  @Test func pisanieReakcjePrzypięcieIPrzeczytanie() async throws {
-    let sent = try await api.postChatMessage("release", body: "Wdrożenie #WEB-1 gotowe, @Piotr Nowak")
-    #expect(sent.author?.name == "Anna Kowalska")
-    #expect(sent.refs.map(\.key) == ["WEB-1"])
-    let after = try await api.chatMessages("release", after: try #require(
-      try await api.chatMessages("release", limit: 100).items.dropLast().last).id)
-    #expect(after.items.map(\.id) == [sent.id])
-    let reacted = try await api.reactToChatMessage(sent.id, .done, on: true)
-    #expect(reacted.reactions.first?.mine == true)
-    let undone = try await api.reactToChatMessage(sent.id, .done, on: false)
-    #expect(undone.reactions.isEmpty)
-    #expect(try await api.pinChatMessage(sent.id, on: true).pinned != nil)
-    let reply = try await api.postChatMessage("release", body: "Dzięki!", parentId: sent.id)
-    #expect(reply.parentId == sent.id)
-    #expect(try await api.chatMessage(sent.id).replyCount == 1)
-    let edited = try await api.updateChatMessage(reply.id, body: "Dzięki wielkie!")
-    #expect(edited.editedAt != nil)
-    try await api.deleteChatMessage(reply.id)
-    #expect(try await api.chatReplies(sent.id).isEmpty)
-    _ = try await api.markChatRead("ogolny")
-    #expect(try await api.chatChannel("ogolny").unread == 0)
-    let channel = try await api.createChatChannel(name: "Wdrożenia nocne", topic: "Dyżury")
-    #expect(channel.slug == "wdrozenia-nocne")
+    @Test func pisanieReakcjePrzypięcieIPrzeczytanie() async throws {
+      let sent = try await api.postChatMessage("release", body: "Wdrożenie #WEB-1 gotowe, @Piotr Nowak")
+      #expect(sent.author?.name == "Anna Kowalska")
+      #expect(sent.refs.map(\.key) == ["WEB-1"])
+      let after = try await api.chatMessages("release", after: try #require(
+        try await api.chatMessages("release", limit: 100).items.dropLast().last).id)
+      #expect(after.items.map(\.id) == [sent.id])
+      let reacted = try await api.reactToChatMessage(sent.id, .done, on: true)
+      #expect(reacted.reactions.first?.mine == true)
+      let undone = try await api.reactToChatMessage(sent.id, .done, on: false)
+      #expect(undone.reactions.isEmpty)
+      #expect(try await api.pinChatMessage(sent.id, on: true).pinned != nil)
+      let reply = try await api.postChatMessage("release", body: "Dzięki!", parentId: sent.id)
+      #expect(reply.parentId == sent.id)
+      #expect(try await api.chatMessage(sent.id).replyCount == 1)
+      let edited = try await api.updateChatMessage(reply.id, body: "Dzięki wielkie!")
+      #expect(edited.editedAt != nil)
+      try await api.deleteChatMessage(reply.id)
+      #expect(try await api.chatReplies(sent.id).isEmpty)
+      _ = try await api.markChatRead("ogolny")
+      #expect(try await api.chatChannel("ogolny").unread == 0)
+      let channel = try await api.createChatChannel(name: "Wdrożenia nocne", topic: "Dyżury")
+      #expect(channel.slug == "wdrozenia-nocne")
+    }
   }
 }

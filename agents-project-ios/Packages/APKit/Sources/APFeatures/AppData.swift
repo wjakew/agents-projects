@@ -44,6 +44,11 @@ final class AppData {
   private(set) var chatEvents: [ChatEvent] = []
   private(set) var chatRevision = 0
   @ObservationIgnored private var chatUnreadTask: Task<Void, Never>?
+  /// Agent AI dla tej osoby (`GET /assistant`); `nil`: serwer bez agenta albo jeszcze nie wczytany.
+  private(set) var assistant: AssistantStatus?
+  /// Rośnie przy nowej albo zmienionej rozmowie z agentem (lista rozmów dokłada ją na górę).
+  private(set) var assistantRevision = 0
+  @ObservationIgnored private(set) var lastAssistantConversation: AssistantConversation?
 
   let engine: SyncEngine
   let api: (any SyncSource)?
@@ -144,6 +149,7 @@ final class AppData {
       onBootstrap(b)
       Task { await loadProjects() }
       scheduleChatUnread(after: .zero)
+      Task { await refreshAssistant() }
     case .counts(let unread, let proposals):
       setUnread(unread)
       if proposals != pendingProposals { proposalRevision += 1 }
@@ -158,6 +164,52 @@ final class AppData {
       chatRevision += 1
       scheduleChatUnread()
     }
+  }
+
+  // MARK: Agent AI
+
+  /// Stan agenta: karta Agent, „Zapytaj agenta” i podpowiedź wzmianki. Błąd sieci zostawia poprzedni stan.
+  func refreshAssistant() async {
+    guard let client else { return }
+    do {
+      assistant = try await client.assistantStatus()
+    } catch {
+      log.info("Agent AI: \(String(describing: error), privacy: .public)")
+    }
+    assistantChecked = true
+  }
+
+  /// Status agenta już raz sprawdzony (także gdy serwer go nie ma). Wcześniej nie zamykamy karty Agent
+  /// otwartej linkiem przy starcie.
+  private(set) var assistantChecked = false
+
+  /// Agent dostępny dla tej osoby (karta i przyciski).
+  var assistantAvailable: Bool { assistant?.available ?? false }
+
+  /// Ludzie i agenci po id (dopisek „na prośbę …” przy zmianach agenta); wczytywani raz, gdy potrzebni.
+  private(set) var people: [String: Principal] = [:]
+  @ObservationIgnored private var peopleLoaded = false
+
+  func loadPeople() async {
+    guard !peopleLoaded, let client else { return }
+    peopleLoaded = true
+    if let list = try? await client.principals() {
+      people = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+    } else {
+      peopleLoaded = false
+    }
+  }
+
+  /// „na Twoją prośbę” albo „na prośbę Anny N.” dla zmiany agenta.
+  func onBehalfText(_ event: ChangeEvent) -> String? {
+    guard let id = event.onBehalfOf else { return nil }
+    if id == me?.id { return "na Twoją prośbę" }
+    return "na prośbę \(people[id]?.name ?? "użytkownika")"
+  }
+
+  func assistantChanged(_ conversation: AssistantConversation) {
+    lastAssistantConversation = conversation
+    assistantRevision += 1
   }
 
   // MARK: Czat

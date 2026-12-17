@@ -31,12 +31,16 @@ struct RouteView: View {
     case .diagram(let key): DiagramView(key: key)
     case .artifacts: ArtifactsListView()
     case .artifact(let key): ArtifactView(key: key)
+    case .agent: AgentListView()
+    case .agentConversation(let id): AgentConversationView(id: id).id(id)
+    case .agentNew(let context): AgentConversationView(id: nil, context: context)
     case .activity: ActivityView()
     case .trash: TrashView()
     case .admin(.users): UsersAdminView()
     case .admin(.agents): AgentsAdminView()
     case .admin(.app): MobileAdminView()
     case .admin(.mail): MailAdminView()
+    case .admin(.assistant): AssistantAdminView()
     case .adminAgent(let id): AgentAdminView(id: id)
     case .account: AccountView()
     }
@@ -47,6 +51,7 @@ struct RouteView: View {
 
 struct MoreView: View {
   @Environment(AppData.self) private var data
+  @Environment(Router.self) private var router
   @Environment(AppModel.self) private var model
   @Environment(\.horizontalSizeClass) private var sizeClass
   @State private var confirming = false
@@ -69,6 +74,24 @@ struct MoreView: View {
       // Na iPadzie te ekrany są w pasku bocznym.
       if sizeClass == .compact {
         Section("Praca") {
+          if router.proposalsInMore {
+            // Liczba w etykiecie, nie `.badge`: przy NavigationLink system stawia ją za strzałką.
+            NavigationLink(value: Route.proposals) {
+              HStack {
+                Label { Text("Propozycje") } icon: { Icon(.inbox, size: 18).foregroundStyle(APColor.sub) }
+                Spacer()
+                if data.pendingProposals > 0 {
+                  Text("\(data.pendingProposals)")
+                    .font(.footnote.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(APColor.onAccent)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(APColor.red, in: .capsule)
+                }
+              }
+            }
+            .accessibilityValue(data.pendingProposals > 0 ? "\(data.pendingProposals) do decyzji" : "")
+          }
           row("Projekty", .folder, .projects)
           row("Notatki", .note, .notes)
           row("Diagramy", .diagram, .diagrams)
@@ -78,7 +101,11 @@ struct MoreView: View {
         }
         if data.me?.role == .admin {
           Section("Administracja") {
-            ForEach(Route.AdminSection.allCases, id: \.self) { row($0.title, $0.icon, .admin($0)) }
+            ForEach(Route.AdminSection.allCases, id: \.self) { section in
+              NavigationLink(value: Route.admin(section)) {
+                Label { Text(section.title) } icon: { section.iconView.foregroundStyle(APColor.sub) }
+              }
+            }
           }
         }
       }

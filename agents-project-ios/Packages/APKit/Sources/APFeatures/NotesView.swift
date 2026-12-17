@@ -503,6 +503,7 @@ struct NoteView: View {
             showsComments = true
           }
           Button("Historia", systemImage: "clock.arrow.circlepath") { showsHistory = true }
+          AskAgentButton(type: .note, key: key)
           if let url = data.webURL(for: .note(key)) {
             ShareLink(item: url) { Label("Udostępnij link", systemImage: "square.and.arrow.up") }
           }

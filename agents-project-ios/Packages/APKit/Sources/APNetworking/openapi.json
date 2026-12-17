@@ -9135,6 +9135,1405 @@
             ]
           }
         }
+      },
+      "AssistantStatus": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Administrator włączył Agenta AI"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Ta osoba może używać zakładki Agent"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Dlaczego niedostępny"
+          },
+          "name": {
+            "type": "string",
+            "description": "Nazwa agenta (np. Agent AI); wzmianka: @nazwa"
+          },
+          "principalId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "anthropic",
+              "openai",
+              "deepseek",
+              "compatible"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean",
+            "description": "Rola Viewer: agent tylko czyta"
+          },
+          "mentionsEnabled": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "object",
+            "properties": {
+              "daily": {
+                "type": "integer",
+                "description": "0 = bez limitu"
+              },
+              "usedToday": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "daily",
+              "usedToday"
+            ]
+          }
+        },
+        "required": [
+          "enabled",
+          "available",
+          "reason",
+          "name",
+          "principalId",
+          "provider",
+          "model",
+          "readOnly",
+          "mentionsEnabled",
+          "limit"
+        ]
+      },
+      "AssistantContext": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "project",
+              "task",
+              "note",
+              "diagram",
+              "artifact"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "examples": [
+              "WEB-12"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "key"
+        ]
+      },
+      "AssistantObjectRef": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "key",
+          "title"
+        ]
+      },
+      "AssistantBlock": {
+        "description": "Blok wiadomości: tekst (markdown), krok narzędzia, prośba o potwierdzenie albo błąd. Rozróżniaj po `type`.",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "text"
+              },
+              "text": {
+                "type": "string",
+                "description": "Markdown"
+              }
+            },
+            "required": [
+              "type",
+              "text"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "tool"
+              },
+              "callId": {
+                "type": "string"
+              },
+              "tool": {
+                "type": "string",
+                "description": "Nazwa narzędzia, np. create_task"
+              },
+              "label": {
+                "type": "string",
+                "description": "Opis kroku dla człowieka"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "running",
+                  "ok",
+                  "error",
+                  "needs_confirmation",
+                  "rejected"
+                ]
+              },
+              "write": {
+                "type": "boolean",
+                "description": "Krok zmienia dane"
+              },
+              "summary": {
+                "type": "string"
+              },
+              "object": {
+                "$ref": "#/components/schemas/AssistantObjectRef"
+              }
+            },
+            "required": [
+              "type",
+              "callId",
+              "tool",
+              "label",
+              "status",
+              "write"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "confirm"
+              },
+              "callId": {
+                "type": "string"
+              },
+              "tool": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "approved",
+                  "rejected"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "callId",
+              "tool",
+              "title",
+              "detail",
+              "status"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "error"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "message"
+            ]
+          }
+        ]
+      },
+      "AssistantMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "runId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantBlock"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "runId",
+          "content",
+          "createdAt"
+        ]
+      },
+      "AssistantUsage": {
+        "type": "object",
+        "properties": {
+          "inputTokens": {
+            "type": "integer"
+          },
+          "cachedTokens": {
+            "type": "integer"
+          },
+          "outputTokens": {
+            "type": "integer"
+          },
+          "costUsd": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "inputTokens",
+          "cachedTokens",
+          "outputTokens",
+          "costUsd"
+        ]
+      },
+      "AssistantRun": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trigger": {
+            "type": "string",
+            "description": "Rozmowa w zakładce Agent albo @wzmianka",
+            "enum": [
+              "chat",
+              "mention"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "awaiting_confirmation",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "conversationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "steps": {
+            "type": "integer"
+          },
+          "writes": {
+            "type": "integer"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AssistantUsage"
+          },
+          "latencyMs": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "trigger",
+          "status",
+          "conversationId",
+          "model",
+          "steps",
+          "writes",
+          "usage",
+          "latencyMs",
+          "error",
+          "createdAt",
+          "finishedAt"
+        ]
+      },
+      "AssistantConversation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/AssistantContext"
+          },
+          "source": {
+            "type": "string",
+            "description": "web albo mobile"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "lastRunStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "queued",
+              "running",
+              "awaiting_confirmation",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "source",
+          "createdAt",
+          "updatedAt",
+          "archived",
+          "lastRunStatus"
+        ]
+      },
+      "AssistantConversationDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/AssistantContext"
+          },
+          "source": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "lastRunStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "queued",
+              "running",
+              "awaiting_confirmation",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantMessage"
+            }
+          },
+          "activeRun": {
+            "description": "W toku albo czeka na potwierdzenie",
+            "$ref": "#/components/schemas/AssistantRun"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "source",
+          "createdAt",
+          "updatedAt",
+          "archived",
+          "lastRunStatus",
+          "messages"
+        ]
+      },
+      "AssistantStart": {
+        "type": "object",
+        "properties": {
+          "conversation": {
+            "$ref": "#/components/schemas/AssistantConversation"
+          },
+          "message": {
+            "$ref": "#/components/schemas/AssistantMessage"
+          },
+          "run": {
+            "$ref": "#/components/schemas/AssistantRun"
+          }
+        },
+        "required": [
+          "conversation",
+          "message",
+          "run"
+        ]
+      },
+      "CreateAssistantConversation": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "context": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "task",
+                  "note",
+                  "diagram",
+                  "artifact"
+                ]
+              },
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              }
+            },
+            "required": [
+              "type",
+              "key"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "SendAssistantMessage": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "UpdateAssistantConversation": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConfirmAssistantRun": {
+        "type": "object",
+        "properties": {
+          "callId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "approve": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "callId",
+          "approve"
+        ]
+      },
+      "AssistantSettings": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "anthropic",
+              "openai",
+              "deepseek",
+              "compatible"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "baseUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "apiKeySet": {
+            "type": "boolean",
+            "description": "Klucz zapisany (zaszyfrowany; nigdy nie wraca)"
+          },
+          "apiKeyHint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ostatnie znaki klucza, np. …abcd"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "allowedRoles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "admin",
+                "member",
+                "viewer"
+              ]
+            }
+          },
+          "mentionsEnabled": {
+            "type": "boolean"
+          },
+          "answerAgents": {
+            "type": "boolean"
+          },
+          "monthlyBudgetUsd": {
+            "type": "number",
+            "description": "0 = bez limitu"
+          },
+          "dailyRequestsPerUser": {
+            "type": "integer",
+            "description": "0 = bez limitu"
+          },
+          "maxSteps": {
+            "type": "integer"
+          },
+          "maxWritesPerRun": {
+            "type": "integer"
+          },
+          "priceInputUsd": {
+            "type": "number",
+            "description": "USD za milion tokenów"
+          },
+          "priceOutputUsd": {
+            "type": "number"
+          },
+          "priceCachedUsd": {
+            "type": "number"
+          },
+          "retentionDays": {
+            "type": "integer"
+          },
+          "lastTestAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastTestOk": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "monthCostUsd": {
+            "type": "number"
+          },
+          "principalId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "enabled",
+          "provider",
+          "model",
+          "baseUrl",
+          "apiKeySet",
+          "apiKeyHint",
+          "displayName",
+          "instructions",
+          "allowedRoles",
+          "mentionsEnabled",
+          "answerAgents",
+          "monthlyBudgetUsd",
+          "dailyRequestsPerUser",
+          "maxSteps",
+          "maxWritesPerRun",
+          "priceInputUsd",
+          "priceOutputUsd",
+          "priceCachedUsd",
+          "retentionDays",
+          "lastTestAt",
+          "lastTestOk",
+          "lastError",
+          "monthCostUsd",
+          "principalId",
+          "updatedAt"
+        ]
+      },
+      "UpdateAssistantSettings": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "anthropic",
+              "openai",
+              "deepseek",
+              "compatible"
+            ]
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "baseUrl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "string",
+                "const": ""
+              }
+            ]
+          },
+          "apiKey": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 40,
+            "pattern": "^[\\p{L}\\p{N} ._-]+$"
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "allowedRoles": {
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "admin",
+                "member",
+                "viewer"
+              ]
+            }
+          },
+          "mentionsEnabled": {
+            "type": "boolean"
+          },
+          "answerAgents": {
+            "type": "boolean"
+          },
+          "monthlyBudgetUsd": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "dailyRequestsPerUser": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "maxSteps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "maxWritesPerRun": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 200
+          },
+          "priceInputUsd": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "priceOutputUsd": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "priceCachedUsd": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "retentionDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3650
+          },
+          "clearApiKey": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "enabled",
+          "displayName",
+          "instructions",
+          "allowedRoles",
+          "mentionsEnabled",
+          "answerAgents",
+          "monthlyBudgetUsd",
+          "dailyRequestsPerUser",
+          "maxSteps",
+          "maxWritesPerRun",
+          "priceInputUsd",
+          "priceOutputUsd",
+          "priceCachedUsd",
+          "retentionDays"
+        ]
+      },
+      "AssistantConnection": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "anthropic",
+              "openai",
+              "deepseek",
+              "compatible"
+            ]
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "baseUrl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "string",
+                "const": ""
+              }
+            ]
+          },
+          "apiKey": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
+      "AssistantTestResult": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "latencyMs": {
+            "type": "integer"
+          },
+          "tools": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "model",
+          "latencyMs",
+          "tools",
+          "message"
+        ]
+      },
+      "AssistantModels": {
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            }
+          }
+        },
+        "required": [
+          "models"
+        ]
+      },
+      "AssistantAdminUsage": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "runs": {
+                "type": "integer"
+              },
+              "chatRuns": {
+                "type": "integer"
+              },
+              "mentionRuns": {
+                "type": "integer"
+              },
+              "inputTokens": {
+                "type": "integer"
+              },
+              "cachedTokens": {
+                "type": "integer"
+              },
+              "outputTokens": {
+                "type": "integer"
+              },
+              "costUsd": {
+                "type": "number"
+              },
+              "toolCalls": {
+                "type": "integer"
+              },
+              "writes": {
+                "type": "integer"
+              },
+              "errors": {
+                "type": "integer"
+              },
+              "p95Ms": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "runs",
+              "chatRuns",
+              "mentionRuns",
+              "inputTokens",
+              "cachedTokens",
+              "outputTokens",
+              "costUsd",
+              "toolCalls",
+              "writes",
+              "errors",
+              "p95Ms"
+            ]
+          },
+          "monthCostUsd": {
+            "type": "number"
+          },
+          "monthlyBudgetUsd": {
+            "type": "number"
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "runs": {
+                  "type": "integer"
+                },
+                "costUsd": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "day",
+                "runs",
+                "costUsd",
+                "tokens"
+              ]
+            }
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "user": {
+                  "$ref": "#/components/schemas/PrincipalRef"
+                },
+                "runs": {
+                  "type": "integer"
+                },
+                "costUsd": {
+                  "type": "number"
+                },
+                "usedToday": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "user",
+                "runs",
+                "costUsd",
+                "usedToday"
+              ]
+            }
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tool": {
+                  "type": "string"
+                },
+                "calls": {
+                  "type": "integer"
+                },
+                "errors": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "tool",
+                "calls",
+                "errors"
+              ]
+            }
+          }
+        },
+        "required": [
+          "days",
+          "totals",
+          "monthCostUsd",
+          "monthlyBudgetUsd",
+          "daily",
+          "users",
+          "tools"
+        ]
+      },
+      "AssistantAdminRun": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "mention"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "awaiting_confirmation",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "conversationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "steps": {
+            "type": "integer"
+          },
+          "writes": {
+            "type": "integer"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AssistantUsage"
+          },
+          "latencyMs": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/PrincipalRef"
+          },
+          "where": {
+            "type": "string",
+            "description": "Tytuł rozmowy albo obiekt wzmianki"
+          },
+          "objectType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "objectKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "trigger",
+          "status",
+          "conversationId",
+          "model",
+          "steps",
+          "writes",
+          "usage",
+          "latencyMs",
+          "error",
+          "createdAt",
+          "finishedAt",
+          "where",
+          "objectType",
+          "objectKey"
+        ]
+      },
+      "AssistantAdminRunDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "mention"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "awaiting_confirmation",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "conversationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "steps": {
+            "type": "integer"
+          },
+          "writes": {
+            "type": "integer"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AssistantUsage"
+          },
+          "latencyMs": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/PrincipalRef"
+          },
+          "where": {
+            "type": "string"
+          },
+          "objectType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "objectKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "toolCalls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tool": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "write": {
+                  "type": "boolean"
+                },
+                "args": {
+                  "description": "Argumenty tylko przy wzmiankach; w prywatnych rozmowach null"
+                },
+                "durationMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "tool",
+                "status",
+                "summary",
+                "write",
+                "args",
+                "durationMs",
+                "createdAt"
+              ]
+            }
+          },
+          "reply": {
+            "description": "Treść odpowiedzi tylko przy wzmiankach",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "trigger",
+          "status",
+          "conversationId",
+          "model",
+          "steps",
+          "writes",
+          "usage",
+          "latencyMs",
+          "error",
+          "createdAt",
+          "finishedAt",
+          "where",
+          "objectType",
+          "objectKey",
+          "toolCalls",
+          "reply"
+        ]
       }
     }
   },
@@ -17152,6 +18551,191 @@
         ]
       }
     },
+    "/projects/{key}/comments": {
+      "parameters": [
+        {
+          "name": "key",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "example": "WEB"
+        }
+      ],
+      "get": {
+        "operationId": "listProjectComments",
+        "summary": "Komentarze w projekcie (dyskusja)",
+        "tags": [
+          "Komentarze"
+        ],
+        "description": "Uprawnienie: `projects.read`",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Comment"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createProjectComment",
+        "summary": "Dodaj komentarz w projekcie",
+        "tags": [
+          "Komentarze"
+        ],
+        "description": "Uprawnienie: `projects.update`. Wzmianka `@Imię Nazwisko` powiadamia osobę; wzmianka Agenta AI zleca mu zadanie.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateComment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Dodano",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak, nieprawidłowy, wygasły lub odwołany klucz",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia w macierzy agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo jest poza zakresem agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań klucza",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
     "/comments/{id}": {
       "parameters": [
         {
@@ -24855,6 +26439,1274 @@
             }
           }
         }
+      }
+    },
+    "/assistant": {
+      "get": {
+        "operationId": "getAssistantStatus",
+        "summary": "Stan Agenta AI dla mnie",
+        "tags": [
+          "Agent AI"
+        ],
+        "description": "Czy pokazać zakładkę Agent (`available`), nazwę do wzmianek, model i dzienny limit.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/assistant/conversations": {
+      "get": {
+        "operationId": "listAssistantConversations",
+        "summary": "Moje rozmowy z agentem",
+        "tags": [
+          "Agent AI"
+        ],
+        "description": "Od ostatnio zmienionej. Rozmowy są prywatne: widzi je tylko właściciel.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Szukaj w tytułach",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Kursor: id ostatniej rozmowy z poprzedniej strony",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–100, domyślnie 50",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AssistantConversation"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent AI wyłączony, brak dostępu dla roli albo przekroczony budżet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createAssistantConversation",
+        "summary": "Nowa rozmowa z pierwszą wiadomością",
+        "tags": [
+          "Agent AI"
+        ],
+        "description": "Zapisuje wiadomość i kolejkuje przebieg (202). Postęp: `GET /assistant/runs/{id}/stream`. `context` dołącza obiekt (np. zadanie), o który pytasz.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAssistantConversation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Przyjęto, agent zaczyna pracę",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantStart"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent AI wyłączony, brak dostępu dla roli albo przekroczony budżet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Wyczerpany dzienny limit zapytań do agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/assistant/conversations/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getAssistantConversation",
+        "summary": "Rozmowa z wiadomościami",
+        "tags": [
+          "Agent AI"
+        ],
+        "description": "Gdy `activeRun` jest w toku, podłącz strumień, żeby zobaczyć dalszą pracę.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rozmowa albo przebieg nie istnieje lub należy do kogoś innego",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "updateAssistantConversation",
+        "summary": "Zmień nazwę albo archiwizuj",
+        "tags": [
+          "Agent AI"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAssistantConversation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rozmowa albo przebieg nie istnieje lub należy do kogoś innego",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteAssistantConversation",
+        "summary": "Usuń rozmowę",
+        "tags": [
+          "Agent AI"
+        ],
+        "description": "Przerywa pracę agenta w tej rozmowie. Zmiany, które agent już zrobił, zostają.",
+        "responses": {
+          "204": {
+            "description": "Gotowe"
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rozmowa albo przebieg nie istnieje lub należy do kogoś innego",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/assistant/conversations/{id}/messages": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "sendAssistantMessage",
+        "summary": "Wyślij wiadomość do agenta",
+        "tags": [
+          "Agent AI"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendAssistantMessage"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Przyjęto, agent zaczyna pracę",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantStart"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent AI wyłączony, brak dostępu dla roli albo przekroczony budżet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rozmowa albo przebieg nie istnieje lub należy do kogoś innego",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Agent jeszcze pracuje nad poprzednią wiadomością",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Wyczerpany dzienny limit zapytań do agenta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/assistant/runs/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getAssistantRun",
+        "summary": "Stan przebiegu",
+        "tags": [
+          "Agent AI"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rozmowa albo przebieg nie istnieje lub należy do kogoś innego",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/assistant/runs/{id}/stream": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "streamAssistantRun",
+        "summary": "Postęp przebiegu (Server-Sent Events)",
+        "tags": [
+          "Agent AI"
+        ],
+        "description": "Zdarzenia: `run.started`, `text.delta` ({text}), `tool.started` ({callId, tool, label, write}), `tool.finished` ({callId, status, summary, object}), `confirm.required`, `run.finished` ({run, message}). Każde ma `id` (numer kolejny) i `data` w JSON. Po zerwaniu wyślij `Last-Event-ID` (albo `?after=`). Serwer zamyka strumień po `run.finished`; gdy run.status to `awaiting_confirmation`, pokaż kartę potwierdzenia z `message` i po decyzji podłącz strumień ponownie. Komentarz `: ping` co 20 s.",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Ostatnie odebrane id zdarzenia",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Strumień",
+            "content": {
+              "text/event-stream": {}
+            }
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rozmowa albo przebieg nie istnieje lub należy do kogoś innego",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/assistant/runs/{id}/confirm": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "confirmAssistantRun",
+        "summary": "Zatwierdź albo odrzuć zmianę",
+        "tags": [
+          "Agent AI"
+        ],
+        "description": "Odpowiedź na kartę potwierdzenia (usuwanie, posty na Tablicy, wiele zmian naraz). Gdy wszystkie karty mają decyzję, agent wraca do pracy.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmAssistantRun"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rozmowa albo przebieg nie istnieje lub należy do kogoś innego",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Agent jeszcze pracuje nad poprzednią wiadomością",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/assistant/runs/{id}/cancel": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "cancelAssistantRun",
+        "summary": "Zatrzymaj agenta",
+        "tags": [
+          "Agent AI"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rozmowa albo przebieg nie istnieje lub należy do kogoś innego",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/admin/assistant/settings": {
+      "get": {
+        "operationId": "getAssistantSettings",
+        "summary": "Ustawienia Agenta AI",
+        "tags": [
+          "Administracja: Agent AI"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent AI wyłączony, brak dostępu dla roli albo przekroczony budżet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "updateAssistantSettings",
+        "summary": "Zapisz ustawienia Agenta AI",
+        "tags": [
+          "Administracja: Agent AI"
+        ],
+        "description": "Pusty `apiKey` zostawia zapisany klucz; `clearApiKey: true` go usuwa. Zmiana dostawcy usuwa klucz.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAssistantSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent AI wyłączony, brak dostępu dla roli albo przekroczony budżet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/admin/assistant/test": {
+      "post": {
+        "operationId": "testAssistantConnection",
+        "summary": "Testuj połączenie z dostawcą",
+        "tags": [
+          "Administracja: Agent AI"
+        ],
+        "description": "Bez treści: zapisane ustawienia. Z danymi połączenia: test przed zapisem.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantConnection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantTestResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent AI wyłączony, brak dostępu dla roli albo przekroczony budżet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/admin/assistant/models": {
+      "post": {
+        "operationId": "listAssistantModels",
+        "summary": "Modele dostępne u dostawcy",
+        "tags": [
+          "Administracja: Agent AI"
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantConnection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantModels"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent AI wyłączony, brak dostępu dla roli albo przekroczony budżet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/admin/assistant/usage": {
+      "get": {
+        "operationId": "getAssistantUsage",
+        "summary": "Zużycie Agenta AI",
+        "tags": [
+          "Administracja: Agent AI"
+        ],
+        "description": "Liczby i koszty; bez treści prywatnych rozmów.",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "description": "1–366, domyślnie 30",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 366
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantAdminUsage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent AI wyłączony, brak dostępu dla roli albo przekroczony budżet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/admin/assistant/runs": {
+      "get": {
+        "operationId": "listAssistantRuns",
+        "summary": "Dziennik zapytań do agenta",
+        "tags": [
+          "Administracja: Agent AI"
+        ],
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Kursor: id ostatniego przebiegu z poprzedniej strony",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–100, domyślnie 50",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Tylko w tym stanie",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "running",
+                "awaiting_confirmation",
+                "succeeded",
+                "failed",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "trigger",
+            "in": "query",
+            "required": false,
+            "description": "Rozmowy albo wzmianki",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "chat",
+                "mention"
+              ]
+            }
+          },
+          {
+            "name": "errors",
+            "in": "query",
+            "required": false,
+            "description": "Tylko z błędem",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AssistantAdminRun"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent AI wyłączony, brak dostępu dla roli albo przekroczony budżet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
+      }
+    },
+    "/admin/assistant/runs/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getAssistantRunDetail",
+        "summary": "Szczegóły zapytania",
+        "tags": [
+          "Administracja: Agent AI"
+        ],
+        "description": "Kroki i koszt. Argumenty narzędzi i treść odpowiedzi tylko przy wzmiankach (publicznych).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantAdminRunDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo wygasła sesja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent AI wyłączony, brak dostępu dla roli albo przekroczony budżet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rozmowa albo przebieg nie istnieje lub należy do kogoś innego",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ]
       }
     }
   }

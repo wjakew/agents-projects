@@ -13,6 +13,7 @@ Dla każdej wersji wysyłanej do App Store (pierwsza: 1.0). Przejdź po kolei; p
 - [ ] Pakiet: `scripts/test.sh` na iPhonie i iPadzie (`SIM="iPad Pro 13-inch (M5)"`): testy APKit, migawki, budowanie aplikacji.
 - [ ] Testy UI w trybie pokazowym na iPhonie i iPadzie: `NavigationTests`, `ScreenTourTests`, `AccessibilityAuditTests`, `PerformanceTests` (build-for-testing, restart symulatora, `test-without-building -collect-test-diagnostics never`).
 - [ ] Testy end-to-end z serwerem z monorepo: `scripts/e2e.sh` (Docker, czysta baza z seedu; połączenie linkiem, logowanie, zadanie, propozycja, notatka, push próbny, wylogowanie).
+- [ ] Agent AI z prawdziwym serwerem (dostawca z kluczem testowym): ekran zgody z nazwą dostawcy, odpowiedź na żywo, potwierdzenie usunięcia, powrót z tła w trakcie odpowiedzi (wznowienie strumienia), wzmianka w dyskusji projektu, Administracja → Agent AI (zapis ze step-upem, test połączenia, zużycie, zapytania). Na serwerze bez Agenta AI (404) karty Agent nie ma, a Propozycje są w pasku.
 - [ ] Ręcznie na telefonie z kompilacją Release: logowanie z App Attest, Face ID, push z akcją z ekranu blokady (tryb prywatny), praca bez sieci i wysłanie kolejki po powrocie.
 
 ## 3. Kompilacja Release
@@ -39,6 +40,7 @@ Dla każdej wersji wysyłanej do App Store (pierwsza: 1.0). Przejdź po kolei; p
 
 - [ ] Zrzuty: `scripts/store-screenshots.sh` (iPhone 6,9" i iPad 13"), każdy PNG obejrzany; nic nie zasłania treści, pasek stanu 9:41.
 - [ ] Teksty: `scripts/store-texts.sh` bez przekroczeń; „Co nowego” opisuje tę wersję.
+- [ ] Polityka prywatności opisuje przekazanie treści dostawcy AI wybranemu przez organizację (Agent AI, [prywatność](app-store/prywatnosc-i-zgodnosc.md)).
 - [ ] Adres pomocy i polityki prywatności działają (`<ADRES_POMOCY>`, `<ADRES_POLITYKI_PRYWATNOSCI>`).
 - [ ] Prywatność aplikacji, zgodność eksportowa i klasyfikacja wiekowa wypełnione według [app-store/prywatnosc-i-zgodnosc.md](app-store/prywatnosc-i-zgodnosc.md).
 

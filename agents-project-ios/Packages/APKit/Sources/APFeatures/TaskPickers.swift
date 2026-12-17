@@ -320,7 +320,7 @@ struct CommentsSection: View {
                 insert(person)
               } label: {
                 HStack(spacing: 4) {
-                  Avatar(name: person.name, colorHex: person.avatarColor, size: 18)
+                  ChatAvatar(principal: person, size: 18)
                   Text(person.name).font(.caption)
                 }
                 .padding(.horizontal, 8)

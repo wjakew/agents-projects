@@ -6,6 +6,8 @@ import SwiftUI
 /// Karta (iPhone) albo pozycja paska bocznego (iPad).
 enum AppTab: Hashable {
   case myDay, tasks, chat, projects, proposals, more
+  /// Agent AI (ADR-029): karta, gdy agent jest dostępny dla tej osoby.
+  case agent
   // Tylko w pasku bocznym na iPadzie; na iPhonie przez kartę Więcej.
   case notes, diagrams, artifacts, activity, trash
   case project(String)
@@ -22,6 +24,7 @@ enum AppTab: Hashable {
     case .projects: .projects
     case .proposals: .proposals
     case .more: .more
+    case .agent: .agent
     case .notes: .notes
     case .diagrams: .diagrams
     case .artifacts: .artifacts
@@ -54,6 +57,8 @@ final class Router {
   var refreshRequest = 0
   /// Szeroki układ: lista schowana, szczegóły na całą szerokość (np. duży diagram).
   var listHidden: Set<AppTab> = []
+  /// iPhone z kartą Agent: Propozycje są w karcie Więcej (pasek mieści pięć kart).
+  var proposalsInMore = false
 
   func path(for tab: AppTab) -> Binding<[Route]> {
     Binding(get: { self.paths[tab] ?? [] }, set: { self.paths[tab] = $0 })
@@ -69,6 +74,22 @@ final class Router {
       return
     }
     taskSheet = nil
+    if compact, proposalsInMore, route == .proposals {
+      tab = .more
+      paths[.more] = [route]
+      return
+    }
+    // Rozmowa z agentem: na iPhonie na stosie karty Agent, na iPadzie w kolumnie obok listy rozmów.
+    if Self.listTab(for: route) == .agent {
+      tab = .agent
+      if compact {
+        paths[.agent] = [route]
+      } else {
+        paths[.agent] = []
+        details[.agent] = route
+      }
+      return
+    }
     // Projekt ma własne miejsce: listę Projekty w karcie Więcej na iPhonie, pozycję w pasku bocznym na iPadzie.
     if case .project(let key) = route {
       tab = compact ? .more : .project(key)
@@ -132,6 +153,7 @@ final class Router {
     case .artifact: .artifacts
     case .adminAgent: .admin(.agents)
     case .chatChannel: .chat
+    case .agentConversation, .agentNew: .agent
     default: nil
     }
   }
@@ -147,7 +169,7 @@ final class Router {
   /// Karty z kolumną szczegółów w szerokim układzie.
   static func splits(_ tab: AppTab) -> Bool {
     switch tab {
-    case .notes, .diagrams, .artifacts, .admin(.agents), .chat: true
+    case .notes, .diagrams, .artifacts, .admin(.agents), .chat, .agent: true
     default: false
     }
   }
@@ -158,6 +180,7 @@ final class Router {
     case .myDay: .myDay
     case .tasks: .tasks
     case .chat: .chat
+    case .agent: .agent
     // iPhone: Projekty są w karcie Więcej; iPad: pozycja w pasku bocznym.
     case .projects where !compact: .projects
     case .proposals: .proposals

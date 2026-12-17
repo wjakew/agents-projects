@@ -4,7 +4,7 @@ import APSync
 import SwiftUI
 
 /// Szkielet aplikacji po zalogowaniu. iPhone: pięć kart (Mój dzień, Zadania, Czat, Propozycje,
-/// Więcej; Projekty są w Więcej). iPad: pasek boczny z grupami jak w webie (przestrzeń, projekty, administracja).
+/// Więcej; Projekty są w Więcej); z Agentem AI: Mój dzień, Zadania, Agent, Czat, Więcej (Propozycje w Więcej). iPad: pasek boczny z grupami jak w webie (przestrzeń, projekty, administracja).
 /// W pasku narzędzi: stan synchronizacji, wyszukiwanie i powiadomienia.
 struct ShellView: View {
   let model: AppModel
@@ -27,6 +27,14 @@ struct ShellView: View {
       } label: {
         label("Zadania", .list)
       }
+      // Agent AI: karta tylko, gdy serwer go ma i rola ma dostęp (iPhone: w miejscu Propozycji).
+      if showsAgent {
+        Tab(value: AppTab.agent) {
+          stack(.agent)
+        } label: {
+          Label("Agent", systemImage: "sparkles")
+        }
+      }
       // iPhone: Projekty w karcie Więcej (miejsce na Czat); iPad: pozycja w pasku bocznym jak dotąd.
       if sizeClass != .compact {
         Tab(value: AppTab.projects) {
@@ -41,7 +49,7 @@ struct ShellView: View {
         Label(sizeClass == .compact ? "Czat" : "Czat i Tablica", systemImage: "bubble.left.and.bubble.right")
       }
       .badge(data.chatUnread.unread)
-      if role != .viewer {
+      if role != .viewer, !(showsAgent && sizeClass == .compact) {
         Tab(value: AppTab.proposals) {
           stack(.proposals)
         } label: {
@@ -54,6 +62,7 @@ struct ShellView: View {
       } label: {
         label("Więcej", .menu)
       }
+      .badge(router.proposalsInMore ? data.pendingProposals : 0)
       .defaultVisibility(.hidden, for: .sidebar)
 
       // Na iPhonie ekrany z paska bocznego otwiera karta Więcej. Gdyby te karty były w TabView,
@@ -107,7 +116,7 @@ struct ShellView: View {
               Tab(value: AppTab.admin(section)) {
                 stack(.admin(section))
               } label: {
-                label(section.title, section.icon)
+                Label { Text(section.title) } icon: { section.iconView }
               }
             }
           }
@@ -193,7 +202,26 @@ struct ShellView: View {
       }
     }
     .onChange(of: push.actionRevision) { Task { await data.refreshAfterPushAction() } }
+    .onChange(of: proposalsInMore, initial: true) { _, inMore in
+      router.proposalsInMore = inMore
+      // Karta Propozycje znika z paska: otwarta lista przechodzi do karty Więcej.
+      if inMore, router.tab == .proposals {
+        router.tab = .more
+        router.paths[.more] = [.proposals]
+      }
+      leaveAgentIfUnavailable()
+    }
+    .onChange(of: data.assistantChecked) { leaveAgentIfUnavailable() }
   }
+
+  /// Karta Agent otwarta (link, ostatnia karta), a serwer agenta nie ma: wracamy do Mojego dnia. Dopiero po
+  /// sprawdzeniu statusu, bo przy starcie przychodzi po chwili.
+  private func leaveAgentIfUnavailable() {
+    if data.assistantChecked, !showsAgent, router.tab == .agent { router.tab = .myDay }
+  }
+
+  private var showsAgent: Bool { data.assistantAvailable }
+  private var proposalsInMore: Bool { showsAgent && sizeClass == .compact && role != .viewer }
 
   private var push: PushCenter { .shared }
 
@@ -368,6 +396,7 @@ extension AppTab {
     case .myDay: "Mój dzień"
     case .tasks: "Zadania"
     case .chat: "Czat"
+    case .agent: "Agent"
     case .projects: "Projekty"
     case .proposals: "Propozycje"
     case .more: "Więcej"
@@ -473,8 +502,14 @@ struct BannerView: View {
 }
 
 extension Route.AdminSection {
+  /// Ikona w pasku bocznym i na liście (Agent AI ma iskry jak karta Agent).
+  @MainActor @ViewBuilder var iconView: some View {
+    if self == .assistant { Image(systemName: "sparkles") } else { icon.templateImage() }
+  }
+
   var title: String {
     switch self {
+    case .assistant: "Agent AI"
     case .users: "Użytkownicy"
     case .agents: "Agenci i klucze API"
     case .app: "Aplikacja mobilna"
@@ -484,6 +519,7 @@ extension Route.AdminSection {
 
   var icon: APIcon {
     switch self {
+    case .assistant: .bot
     case .users: .users
     case .agents: .bot
     case .app: .phone

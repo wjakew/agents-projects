@@ -63,22 +63,24 @@ struct ProjectRow: View {
   }
 }
 
-/// Projekt z zakładkami: Tablica, Notatki, Pliki, Szczegóły.
+/// Projekt z zakładkami: Tablica, Notatki, Pliki, Dyskusja, Szczegóły.
 struct ProjectView: View {
   let key: String
   @Environment(AppData.self) private var data
   @Environment(Router.self) private var router
+  @Environment(\.horizontalSizeClass) private var sizeClass
   @State private var project: ProjectItem?
   @State private var tab = Tab.board
   @State private var missing = false
 
   enum Tab: String, CaseIterable {
-    case board, notes, files, details
+    case board, notes, files, discussion, details
     var title: String {
       switch self {
       case .board: "Tablica"
       case .notes: "Notatki"
       case .files: "Pliki"
+      case .discussion: "Dyskusja"
       case .details: "Szczegóły"
       }
     }
@@ -101,6 +103,7 @@ struct ProjectView: View {
         case .board: BoardView(project: key)
         case .notes: ProjectNotes(key: key)
         case .files: ProjectFiles(key: key)
+        case .discussion: ProjectDiscussion(key: key)
         case .details:
           if let project { ProjectDetails(project: project) } else { ProgressView().frame(maxHeight: .infinity) }
         }
@@ -109,6 +112,13 @@ struct ProjectView: View {
     .navigationTitle(project?.name ?? key)
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
+      if data.assistantAvailable && !missing {
+        ToolbarItem(placement: .primaryAction) {
+          Button("Zapytaj agenta", systemImage: "sparkles") {
+            router.open(.agentNew(AssistantContext(type: .project, key: key)), compact: sizeClass == .compact)
+          }
+        }
+      }
       if data.canWrite && !missing {
         ToolbarItem(placement: .primaryAction) {
           Button("Nowe zadanie", systemImage: "plus") {

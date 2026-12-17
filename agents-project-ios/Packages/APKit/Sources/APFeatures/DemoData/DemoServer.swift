@@ -29,6 +29,7 @@
     private var diagrams: [DemoJSON]
     private var agents: [DemoJSON]
     private let chat: DemoChat
+    private var assistant: DemoAssistant!
     private var counter = 50_000
 
     init(scale: DemoScale) {
@@ -46,6 +47,7 @@
       comments[DemoSeed.featuredTask] = seed.comments()
       chat = DemoChat(seed: seed)
       reindex()
+      assistant = DemoAssistant(seed: seed) { [unowned self] in self.tasks }
     }
 
     private func reindex() {
@@ -61,6 +63,13 @@
       let input = (try? JSONSerialization.jsonObject(with: body)) as? DemoJSON ?? [:]
       let parts = path.split(separator: "/").map { $0.removingPercentEncoding ?? String($0) }
       return route(method, parts, query, input) ?? problem(404, "Nie znaleziono", "Brak takiego zasobu w danych pokazowych.")
+    }
+
+    /// Zdarzenia strumienia przebiegu Agenta AI (`/assistant/runs/{id}/stream`).
+    func assistantStream(run: String, after: Int?) -> [(Int, DemoJSON)] {
+      lock.lock()
+      defer { lock.unlock() }
+      return assistant.streamEvents(run: run, after: after)
     }
 
     var lastEventSeq: Int {
@@ -103,7 +112,7 @@
       case ("GET", 1, "search"): return search(q["q"] ?? "")
       case ("GET", _, "principals"):
         let text = (q["q"] ?? "").lowercased()
-        let people = DemoSeed.everyone.filter { text.isEmpty || $0.name.lowercased().contains(text) }
+        let people = (DemoSeed.everyone + [DemoAssistant.person]).filter { text.isEmpty || $0.name.lowercased().contains(text) }
         return json(
           people.map { p -> DemoJSON in
             p.ref.merging(["mention": p.name.replacingOccurrences(of: " ", with: "."), "assignable": true]) { $1 }
@@ -179,10 +188,16 @@
       case (_, _, "agents"): return agentsRoute(m, p, q, input)
       case (_, _, "webhooks"): return webhooksRoute(m, p, q, input)
       case (_, _, "mobile") where p.count > 1 && p[1] == "admin": return mobileAdminRoute(m, p, input)
+      case (_, _, "admin") where p.count > 1 && p[1] == "assistant":
+        return assistant.adminRoute(m, p, q, input).map { json($0.1, status: $0.0) }
       case (_, _, "admin"): return mailRoute(m, p, input)
 
       // Czat i Tablica
       case (_, _, "chat"): return chatRoute(m, p, q, input)
+
+      // Agent AI
+      case (_, _, "assistant"):
+        return assistant.route(m, p, q, input).map { status, body in status == 204 ? empty() : json(body, status: status) }
       default: return nil
       }
     }
@@ -331,6 +346,20 @@
         return empty()
       case ("GET", 3) where p[2] == "attachments": return json(p[1] == "WEB" ? seed.attachments() : [])
       case ("GET", 3) where p[2] == "revisions": return json(seed.revisions(title: projects[index]["name"] as? String ?? ""))
+      case ("GET", 3) where p[2] == "comments": return json(comments["project:\(p[1])"] ?? [])
+      case ("POST", 3) where p[2] == "comments":
+        let body = input["body"] as? String ?? ""
+        let mine = comment(body)
+        comments["project:\(p[1])", default: []].append(mine)
+        // Wzmianka Agenta AI: odpowiedź w tym samym miejscu, jak na serwerze po przebiegu.
+        if body.contains("@\(DemoAssistant.person.name)") || body.contains("@Agent") {
+          var reply = comment(
+            "W projekcie **\(projects[index]["name"] as? String ?? p[1])** są 3 zadania po terminie: #WEB-8, #WEB-11 i #WEB-14. "
+              + "Najpilniejsze jest #WEB-11 (eksport raportu), termin minął 3 dni temu.")
+          reply["author"] = DemoAssistant.person.ref
+          comments["project:\(p[1])", default: []].append(reply)
+        }
+        return json(mine, status: 201)
       case ("POST", 5): return json([:])
       default: return nil
       }

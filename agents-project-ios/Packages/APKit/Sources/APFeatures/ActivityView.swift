@@ -80,6 +80,7 @@ struct ActivityView: View {
     .overlay { if !loaded && error == nil { ProgressView() } }
     .refreshable { await reload() }
     .task(id: "\(actor.rawValue)-\(project ?? "")") { await reload() }
+    .task { await data.loadPeople() }
     .confirmationDialog(
       "Cofnąć zmianę agenta?", isPresented: Binding(get: { reverting != nil }, set: { if !$0 { reverting = nil } }),
       titleVisibility: .visible, presenting: reverting
@@ -162,6 +163,7 @@ struct ActivityView: View {
 /// Wiersz zmiany: godzina, autor, obiekt i opis; seria pokazuje liczbę pozostałych zmian.
 struct ActivityRow: View {
   let event: ChangeEvent
+  @Environment(AppData.self) private var data
   var more = 0
   var expanded = false
   var revertedMessage: String?
@@ -181,6 +183,9 @@ struct ActivityRow: View {
         AdaptiveStack(spacing: 6) {
           Text(event.actor?.name ?? "System").font(.subheadline.weight(.semibold)).adaptiveLineLimit(1)
           if event.actor?.kind == .agent { Lozenge("Agent", tone: .agent) }
+          if let onBehalf = data.onBehalfText(event) {
+            Text(onBehalf).font(.caption).foregroundStyle(APColor.sub).adaptiveLineLimit(1)
+          }
           Spacer(minLength: 4)
           Text(event.at.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(APColor.sub)
         }

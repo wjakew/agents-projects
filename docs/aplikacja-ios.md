@@ -9,7 +9,7 @@ Zasada ogólna: aplikacja używa **tego samego REST `/api/v1`** co przeglądarka
 Natywna aplikacja **Agents Project na iPhone i iPad** istnieje i korzysta z tego kontraktu. Kod jest w osobnym repozytorium `agents-project-ios` (katalog obok monorepo): `README.md` (budowa, skrypty, uruchomienie z lokalnym serwerem), `docs/plan-implementacji-ios.html` (fazy I0–I9 ze stanem wdrożenia), `docs/lista-kontrolna-wydania.md` i `docs/app-store/` (materiały do App Store). Instrukcja dla użytkowników: [podręcznik użytkownika](podrecznik-uzytkownika.md#aplikacja-na-iphone-i-ipad); instancja demo dla recenzji Apple: [instancja-demo.md](instancja-demo.md).
 
 - **Wymagania:** iOS i iPadOS 27, serwer Agents Project 1.0 z włączoną aplikacją mobilną i kluczem aplikacji (Administracja → Aplikacja mobilna). App Attest i push działają tylko na fizycznym urządzeniu.
-- **Co obsługuje:** Mój dzień, zadania z filtrami i zapisanymi filtrami, tablice, projekty, komentarze ze wzmiankami, załączniki (zdjęcia, aparat, skaner dokumentów, Pliki), propozycje agentów, powiadomienia (push z akcjami na ekranie blokady), aktywność z cofaniem zmian agentów, kosz, notatki (edycja markdown z podglądem), diagramy (na iPadzie pełne płótno, na iPhonie edycja z menu), artefakty w piaskownicy, konto i bezpieczeństwo (z usunięciem własnego konta, ADR-027) oraz wszystkie panele administracji z webu (użytkownicy, agenci, aplikacja mobilna, poczta).
+- **Co obsługuje:** Mój dzień, zadania z filtrami i zapisanymi filtrami, tablice, projekty, komentarze ze wzmiankami, załączniki (zdjęcia, aparat, skaner dokumentów, Pliki), propozycje agentów, powiadomienia (push z akcjami na ekranie blokady), aktywność z cofaniem zmian agentów, kosz, notatki (edycja markdown z podglądem), diagramy (na iPadzie pełne płótno, na iPhonie edycja z menu), artefakty w piaskownicy, konto i bezpieczeństwo (z usunięciem własnego konta, ADR-027), Agent AI (karta Agent, „Zapytaj agenta” przy obiektach, dyskusja projektu, ADR-029) oraz wszystkie panele administracji z webu (użytkownicy, agenci, aplikacja mobilna, poczta, Agent AI).
 - **Bez sieci:** odczyt zadań i projektów z pamięci podręcznej; kolejka prostych zapisów (status, priorytet, osoba, komentarz, podzadanie, przeczytane) z `Idempotency-Key`.
 - **iPad:** lista i szczegóły obok siebie, wiele okien, przeciąganie zadań, skróty klawiszowe i polecenia w pasku menu.
 - **Czego nie ma:** paczki startowej ZIP agenta (składa ją tylko web) i usuwania agentów (API go nie ma, jest zawieszenie).
@@ -77,6 +77,15 @@ Operacje wrażliwe (zmiana hasła, wylogowanie innego urządzenia, każda zmiana
 - Na pierwszym planie: `GET /stream` (SSE, z kluczem aplikacji, tokenem i DPoP) od `Last-Event-ID: <lastEventSeq>`. Po powrocie z tła i zerwaniu połączenia: `GET /events?after=<ostatni seq>`, potem znów `/stream`.
 - Zapisy: nagłówek `Idempotency-Key` (UUID na operację) pozwala bezpiecznie ponowić żądanie po zerwanym połączeniu.
 - Każda zmiana z aplikacji trafia do audytu z `via: "mobile"`, `deviceId` i `appVersion`.
+
+### Agent AI (ADR-029)
+
+- `GET /assistant` decyduje o karcie **Agent**: bez niej (404 na starszym serwerze, `available: false`, rola bez dostępu) aplikacja jej nie pokazuje, a Propozycje zostają w pasku kart. Z nią pasek na iPhonie to Mój dzień · Zadania · Agent · Czat · Więcej, a Propozycje przechodzą do Więcej (odznaka na Więcej).
+- Przed pierwszą wiadomością ekran zgody nazywa dostawcę modelu (`provider` ze statusu). Zgoda jest zapisana w telefonie osobno dla każdego serwera (`agent.consent.<host>`).
+- Rozmowa: `POST /assistant/conversations` (pierwsza wiadomość, opcjonalnie `context` obiektu, z którego ją otwarto) albo `POST …/{id}/messages` zwraca `202` z przebiegiem; postęp na żywo z `GET /assistant/runs/{id}/stream` (SSE, DPoP). Strumień działa tylko na ekranie rozmowy; po powrocie z tła albo zerwaniu aplikacja wznawia od ostatniego numeru zdarzenia (`Last-Event-ID` / `?after=`), a gdy przebieg już się skończył, wczytuje rozmowę. Nie ma osobnych powiadomień push dla rozmów.
+- Potwierdzenia (usuwanie, posty na Tablicy, większe zmiany): `POST /assistant/runs/{id}/confirm`, potem dalszy ciąg w nowym połączeniu strumienia. `409` przy wysłaniu oznacza, że poprzedni przebieg jeszcze trwa albo czeka na decyzję.
+- Wzmianki `@Agent AI` w komentarzach (zadania, notatki, diagramy, dyskusja projektu `/projects/{key}/comments`) i na czacie: agent jest w podpowiedziach `@` (`/principals/search`), odpowiada komentarzem w tym samym miejscu. Zmiany agenta w Aktywności mają dopisek „na prośbę …” z `data.onBehalfOf` (nazwa z `GET /principals`).
+- Administracja → Agent AI: ustawienia (`GET/PUT /admin/assistant/settings`, klucz wysyłany raz i nigdy nie zapisywany w telefonie), test połączenia i lista modeli (`POST …/test`, `…/models`), zużycie (`GET …/usage`) i dziennik zapytań (`GET …/runs`). Zapisy i testy wymagają step-upu jak inne panele administracji.
 
 ## 8. Powiadomienia push
 
