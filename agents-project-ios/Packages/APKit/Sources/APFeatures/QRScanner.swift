@@ -4,8 +4,9 @@ import SwiftUI
 import Vision
 import VisionKit
 
-/// Skaner kodów QR z aparatu (VisionKit). Zwraca treść pierwszego rozpoznanego kodu QR.
-/// Na urządzeniu bez aparatu (np. symulator) `isAvailable` jest fałszywe: zostaje zdjęcie kodu.
+/// Skaner kodów QR z aparatu (VisionKit). Zgłasza każdy nowy rozpoznany kod QR (ten sam tylko raz);
+/// o tym, co z nim zrobić, decyduje arkusz skanera. Na urządzeniu bez aparatu (np. symulator)
+/// `isAvailable` jest fałszywe: zostaje zdjęcie kodu.
 struct QRScanner: UIViewControllerRepresentable {
   let onCode: (String) -> Void
 
@@ -17,13 +18,15 @@ struct QRScanner: UIViewControllerRepresentable {
     let scanner = DataScannerViewController(
       recognizedDataTypes: [.barcode(symbologies: [.qr])],
       qualityLevel: .balanced,
-      isHighlightingEnabled: true)
+      isHighlightingEnabled: false)
     scanner.delegate = context.coordinator
     try? scanner.startScanning()
     return scanner
   }
 
-  func updateUIViewController(_ controller: DataScannerViewController, context: Context) {}
+  func updateUIViewController(_ controller: DataScannerViewController, context: Context) {
+    context.coordinator.onCode = onCode
+  }
 
   static func dismantleUIViewController(_ controller: DataScannerViewController, coordinator: Coordinator) {
     controller.stopScanning()
@@ -32,19 +35,16 @@ struct QRScanner: UIViewControllerRepresentable {
   func makeCoordinator() -> Coordinator { Coordinator(onCode: onCode) }
 
   final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-    let onCode: (String) -> Void
-    private var done = false
+    var onCode: (String) -> Void
+    private var seen: Set<String> = []
 
     init(onCode: @escaping (String) -> Void) { self.onCode = onCode }
 
     func dataScanner(
       _ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]
     ) {
-      guard !done else { return }
       for case .barcode(let code) in addedItems {
-        if let payload = code.payloadStringValue {
-          done = true
-          dataScanner.stopScanning()
+        if let payload = code.payloadStringValue, seen.insert(payload).inserted {
           onCode(payload)
           return
         }
@@ -73,34 +73,3 @@ enum QRImageReader {
   }
 }
 
-/// Arkusz ze skanerem: podgląd z aparatu, ramka i wyjaśnienie, skąd wziąć kod.
-struct QRScannerSheet: View {
-  let onCode: (String) -> Void
-  @Environment(\.dismiss) private var dismiss
-
-  var body: some View {
-    NavigationStack {
-      QRScanner { code in
-        dismiss()
-        onCode(code)
-      }
-      .ignoresSafeArea()
-      .overlay(alignment: .bottom) {
-        SwiftUI.Text("Skieruj aparat na kod QR ze strony Administracja → Aplikacja mobilna.")
-          .font(.subheadline)
-          .multilineTextAlignment(.center)
-          .padding(.horizontal, 16)
-          .padding(.vertical, 12)
-          .apGlass(in: .rect(cornerRadius: 16))
-          .padding(24)
-      }
-      .navigationTitle("Kod QR")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Anuluj", systemImage: "xmark") { dismiss() }
-        }
-      }
-    }
-  }
-}

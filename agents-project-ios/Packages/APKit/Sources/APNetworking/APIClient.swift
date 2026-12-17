@@ -118,6 +118,13 @@ public struct ServerInfo: Sendable, Equatable {
   /// Czas serwera w chwili odpowiedzi.
   public var serverTime: Date = Date()
 
+  public init(instanceId: String, name: String, minAppVersion: String, serverTime: Date = Date()) {
+    self.instanceId = instanceId
+    self.name = name
+    self.minAppVersion = minAppVersion
+    self.serverTime = serverTime
+  }
+
   /// Różnica zegarów (serwer − telefon) w sekundach, zmierzona w chwili `receivedAt`.
   public func clockOffset(receivedAt: Date = Date()) -> TimeInterval {
     serverTime.timeIntervalSince(receivedAt)

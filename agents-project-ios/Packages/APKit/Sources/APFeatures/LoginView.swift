@@ -15,6 +15,7 @@ struct LoginView: View {
   @State private var working = false
   @State private var error: String?
   @State private var resetting = false
+  @State private var showPassword = false
   @FocusState private var field: Field?
 
   struct Ticket: Hashable {
@@ -25,12 +26,9 @@ struct LoginView: View {
   enum Field { case email, password }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 20) {
-      VStack(alignment: .leading, spacing: 12) {
-        LogoMark(size: 48)
-        SwiftUI.Text("Zaloguj się").font(.title2.bold())
-      }
-      ServerCard(model: model)
+    AuthScreen {
+      AuthHeader(title: "Zaloguj się")
+      ServerChip(model: model)
       if let skew = model.clockSkew {
         NoticeBox(
           message:
@@ -39,38 +37,62 @@ struct LoginView: View {
       }
       if let notice = model.notice { NoticeBox(message: notice) }
 
-      VStack(alignment: .leading, spacing: 6) {
-        FieldLabel("E-mail")
-        TextField("anna@firma.pl", text: $email)
-          .textContentType(.username)
-          .keyboardType(.emailAddress)
-          .textInputAutocapitalization(.never)
-          .autocorrectionDisabled()
-          .submitLabel(.next)
-          .focused($field, equals: .email)
-          .onSubmit { field = .password }
-          .fieldStyle()
-      }
-      VStack(alignment: .leading, spacing: 6) {
-        HStack {
-          FieldLabel("Hasło")
-          Spacer()
-          Button("Nie pamiętasz hasła?") { resetting = true }
-            .font(.footnote)
-            .foregroundStyle(APColor.blue)
+      AuthCard {
+        VStack(alignment: .leading, spacing: 6) {
+          FieldLabel("E-mail")
+          IconField(systemImage: "envelope") {
+            TextField("anna@firma.pl", text: $email)
+              .textContentType(.username)
+              .keyboardType(.emailAddress)
+              .textInputAutocapitalization(.never)
+              .autocorrectionDisabled()
+              .submitLabel(.next)
+              .focused($field, equals: .email)
+              .onSubmit { field = .password }
+          }
         }
-        SecureField("", text: $password)
-          .textContentType(.password)
-          .submitLabel(.go)
-          .focused($field, equals: .password)
-          .onSubmit { Task { await signIn() } }
-          .fieldStyle()
+        VStack(alignment: .leading, spacing: 6) {
+          FieldLabel("Hasło")
+          IconField(systemImage: "lock") {
+            Group {
+              if showPassword {
+                TextField("Hasło", text: $password)
+                  .textInputAutocapitalization(.never)
+                  .autocorrectionDisabled()
+              } else {
+                SecureField("Hasło", text: $password)
+              }
+            }
+            .textContentType(.password)
+            .submitLabel(.go)
+            .focused($field, equals: .password)
+            .onSubmit { Task { await signIn() } }
+          } trailing: {
+            Button {
+              showPassword.toggle()
+              field = .password
+            } label: {
+              Image(systemName: showPassword ? "eye.slash" : "eye")
+                .foregroundStyle(APColor.sub)
+                .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(showPassword ? "Ukryj hasło" : "Pokaż hasło")
+          }
+        }
+        if let error { ErrorLine(message: error) }
+        PrimaryButton("Zaloguj się", working: working, height: 50) { Task { await signIn() } }
+          .disabled(working || email.isEmpty || password.isEmpty)
+        Button("Nie pamiętasz hasła?") { resetting = true }
+          .font(.subheadline.weight(.medium))
+          .foregroundStyle(APColor.blue)
+          .frame(maxWidth: .infinity, minHeight: 44)
       }
-      if let error { ErrorLine(message: error) }
-      PrimaryButton("Zaloguj się", working: working) { Task { await signIn() } }
-        .disabled(working || email.isEmpty || password.isEmpty)
+      SwiftUI.Text("Hasło podpowie pęk kluczy iCloud. Klucz urządzenia powstaje w Secure Enclave.")
+        .font(.footnote)
+        .foregroundStyle(APColor.sub)
+        .multilineTextAlignment(.center)
+      AuthFooter()
     }
-    .formScreen()
     .navigationDestination(item: $ticket) { ticket in
       TotpView(model: model, ticket: ticket)
     }
@@ -122,39 +144,39 @@ struct TotpView: View {
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 20) {
-      SwiftUI.Text(
-        useRecovery
-          ? "Wpisz jeden z kodów zapasowych. Każdy działa tylko raz."
-          : "Wpisz 6-cyfrowy kod z aplikacji uwierzytelniającej dla konta \(ticket.email)."
-      )
-      .font(.subheadline)
-      .foregroundStyle(APColor.sub)
-      if useRecovery {
-        VStack(alignment: .leading, spacing: 6) {
-          FieldLabel("Kod zapasowy")
-          TextField("abcde-fgh23", text: $recovery)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .submitLabel(.go)
-            .onSubmit { Task { await verify() } }
-            .fieldStyle()
+    AuthScreen {
+      AuthHeader(
+        title: "Kod weryfikacyjny",
+        subtitle: useRecovery
+          ? "Wpisz jeden z kodów zapasowych dla \(ticket.email). Każdy działa tylko raz."
+          : "Wpisz 6 cyfr z aplikacji uwierzytelniającej dla \(ticket.email)")
+      AuthCard {
+        if useRecovery {
+          VStack(alignment: .leading, spacing: 6) {
+            FieldLabel("Kod zapasowy")
+            IconField(systemImage: "key") {
+              TextField("abcde-fgh23", text: $recovery)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.go)
+                .onSubmit { Task { await verify() } }
+            }
+          }
+        } else {
+          CodeField(code: $code) { Task { await verify() } }
         }
-      } else {
-        CodeField(code: $code) { Task { await verify() } }
+        if let error { ErrorLine(message: error) }
+        PrimaryButton("Zweryfikuj", working: working, height: 50) { Task { await verify() } }
+          .disabled(working || (useRecovery ? recovery.isEmpty : code.count != CodeField.length))
+        Button(useRecovery ? "Użyj kodu z aplikacji" : "Użyj kodu zapasowego") {
+          useRecovery.toggle()
+          error = nil
+        }
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(APColor.blue)
+        .frame(maxWidth: .infinity, minHeight: 44)
       }
-      if let error { ErrorLine(message: error) }
-      PrimaryButton("Zweryfikuj", working: working) { Task { await verify() } }
-        .disabled(working || (useRecovery ? recovery.isEmpty : code.count != CodeField.length))
-      Button(useRecovery ? "Użyj kodu z aplikacji" : "Użyj kodu zapasowego") {
-        useRecovery.toggle()
-        error = nil
-      }
-      .font(.subheadline)
-      .foregroundStyle(APColor.blue)
     }
-    .formScreen()
-    .navigationTitle("Weryfikacja dwuetapowa")
     .navigationBarTitleDisplayMode(.inline)
   }
 
@@ -243,26 +265,31 @@ struct PasswordResetSheet: View {
   }
 }
 
-/// Serwer, z którym aplikacja jest połączona, z możliwością zmiany.
-struct ServerCard: View {
+/// Serwer, z którym aplikacja jest połączona (kapsuła z zieloną kropką), z możliwością zmiany.
+struct ServerChip: View {
   let model: AppModel
   @State private var confirming = false
 
   var body: some View {
-    HStack(spacing: 12) {
-      Image(systemName: "server.rack").foregroundStyle(APColor.sub)
-      VStack(alignment: .leading, spacing: 2) {
-        SwiftUI.Text(model.profile?.name ?? "Serwer").font(.body.weight(.semibold))
-        SwiftUI.Text(model.connection?.server.host() ?? "").font(.footnote).foregroundStyle(APColor.sub)
-      }
-      Spacer()
+    HStack(spacing: 8) {
+      Circle()
+        .fill(APColor.green)
+        .frame(width: 8, height: 8)
+        .accessibilityHidden(true)
+      SwiftUI.Text(model.profile?.name ?? model.connection?.server.host() ?? "Serwer")
+        .font(.subheadline.weight(.medium))
+        .lineLimit(1)
+        .accessibilityLabel("Serwer \(model.profile?.name ?? model.connection?.server.host() ?? "")")
       Button("Zmień") { confirming = true }
-        .font(.subheadline)
+        .font(.subheadline.weight(.semibold))
         .foregroundStyle(APColor.blue)
+        .frame(minWidth: 44, minHeight: 44)
+        .accessibilityLabel("Zmień serwer")
     }
-    .padding(12)
-    .background(APColor.side, in: .rect(cornerRadius: 8))
-    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(APColor.line))
+    .padding(.leading, 14)
+    .padding(.trailing, 6)
+    .background(.regularMaterial, in: .capsule)
+    .overlay(Capsule().strokeBorder(APColor.line.opacity(0.7)))
     .confirmationDialog("Połączyć z innym serwerem?", isPresented: $confirming, titleVisibility: .visible) {
       Button("Zmień serwer", role: .destructive) { Task { await model.disconnect() } }
     } message: {

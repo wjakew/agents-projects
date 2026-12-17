@@ -18,4 +18,23 @@ public struct AppVersion: Sendable, Equatable {
   }
 
   public var header: String { "\(marketing) (\(build))" }
+
+  /// Czy wersja `marketing` jest co najmniej `minimum` (porównanie liczbowe części: 1.10.0 > 1.9.2,
+  /// brakujące części to zera). Nieczytelna wersja minimalna nie blokuje aplikacji.
+  public func satisfies(minimum: String) -> Bool {
+    func parts(_ text: String) -> [Int]? {
+      let core = text.trimmingCharacters(in: .whitespaces).split(separator: "-").first.map(String.init) ?? ""
+      let values = core.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
+      guard !values.isEmpty, values.allSatisfy({ $0 != nil }) else { return nil }
+      return values.compactMap { $0 }
+    }
+    guard let required = parts(minimum) else { return true }
+    let own = parts(marketing) ?? [0]
+    for index in 0..<max(own.count, required.count) {
+      let a = index < own.count ? own[index] : 0
+      let b = index < required.count ? required[index] : 0
+      if a != b { return a > b }
+    }
+    return true
+  }
 }

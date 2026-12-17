@@ -96,3 +96,15 @@ struct APIProblemTests {
     #expect(TaskStatus(rawValue: "blocked") == nil)
   }
 }
+
+@Suite("Wersja aplikacji")
+struct AppVersionTests {
+  @Test(arguments: [
+    ("1.2.0", "1.2.0", true), ("1.2.1", "1.2.0", true), ("1.10.0", "1.9.2", true), ("1.2", "1.2.0", true),
+    ("1.1.9", "1.2.0", false), ("1.2.0", "1.2.1", false), ("2.0.0", "10.0", false), ("1.0.0", "nieznana", true),
+    ("1.2.0", "1.2.0-beta", true),
+  ])
+  func porównanieZMinimalną(own: String, minimum: String, ok: Bool) {
+    #expect(AppVersion(marketing: own, build: "1").satisfies(minimum: minimum) == ok)
+  }
+}

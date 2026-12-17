@@ -1,17 +1,23 @@
 import APDesign
 import SwiftUI
 
-/// Główny przycisk ekranu: Liquid Glass w kolorze `blue`, tekst `onAccent`, wysokość 44.
+/// Główny przycisk ekranu: Liquid Glass w kolorze `blue`, tekst `onAccent`, wysokość 44 (50 na ekranach
+/// połączenia i logowania).
 struct PrimaryButton: View {
   let title: String
   let systemImage: String?
   let working: Bool
+  let height: CGFloat
   let action: () -> Void
 
-  init(_ title: String, systemImage: String? = nil, working: Bool, action: @escaping () -> Void) {
+  init(
+    _ title: String, systemImage: String? = nil, working: Bool, height: CGFloat = 44,
+    action: @escaping () -> Void
+  ) {
     self.title = title
     self.systemImage = systemImage
     self.working = working
+    self.height = height
     self.action = action
   }
 
@@ -25,7 +31,8 @@ struct PrimaryButton: View {
         }
         SwiftUI.Text(title)
       }
-      .frame(maxWidth: .infinity, minHeight: 44)
+      .font(height > 44 ? .body.weight(.semibold) : .body)
+      .frame(maxWidth: .infinity, minHeight: height)
       .foregroundStyle(APColor.onAccent)
     }
     .buttonStyle(.glassProminent)
@@ -75,8 +82,8 @@ struct NoticeBox: View {
   }
 }
 
-/// Kod z aplikacji uwierzytelniającej: sześć pól na cyfry, autouzupełnianie kodu jednorazowego,
-/// wysyłka po wpisaniu ostatniej cyfry.
+/// Kod z aplikacji uwierzytelniającej: sześć pól na cyfry (3 + 3) nad jednym ukrytym polem tekstowym,
+/// więc działa autouzupełnianie kodu jednorazowego i wklejanie; wysyłka po wpisaniu ostatniej cyfry.
 struct CodeField: View {
   static let length = 6
   @Binding var code: String
@@ -91,23 +98,16 @@ struct CodeField: View {
         .focused($focused)
         .opacity(0.02)
         .accessibilityLabel("Kod z aplikacji uwierzytelniającej")
+        .accessibilityValue("wpisano \(code.count) z \(Self.length) cyfr")
         .onChange(of: code) { _, new in
           let digits = String(new.filter(\.isNumber).prefix(Self.length))
           if digits != new { code = digits }
-          if digits.count == Self.length { onComplete() }
+          if digits.count == Self.length, new.count == Self.length { onComplete() }
         }
       HStack(spacing: 8) {
-        ForEach(0..<Self.length, id: \.self) { index in
-          let chars = Array(code)
-          SwiftUI.Text(index < chars.count ? String(chars[index]) : "")
-            .font(.title2.monospacedDigit().weight(.semibold))
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(APColor.bg, in: .rect(cornerRadius: 6))
-            .overlay(
-              RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(focused && index == min(chars.count, Self.length - 1) ? APColor.blue : APColor.line,
-                  lineWidth: focused && index == min(chars.count, Self.length - 1) ? 2 : 1))
-        }
+        boxes(0..<3)
+        SwiftUI.Text("–").font(.title3).foregroundStyle(APColor.sub)
+        boxes(3..<6)
       }
       .allowsHitTesting(false)
       .accessibilityHidden(true)
@@ -115,6 +115,23 @@ struct CodeField: View {
     .contentShape(.rect)
     .onTapGesture { focused = true }
     .onAppear { focused = true }
+  }
+
+  private func boxes(_ range: Range<Int>) -> some View {
+    let chars = Array(code)
+    let active = min(chars.count, Self.length - 1)
+    return HStack(spacing: 6) {
+      ForEach(range, id: \.self) { index in
+        let current = focused && index == active
+        SwiftUI.Text(index < chars.count ? String(chars[index]) : "")
+          .font(.title2.monospacedDigit().weight(.semibold))
+          .frame(maxWidth: .infinity, minHeight: 54)
+          .background(current ? APColor.bluebg : APColor.bg, in: .rect(cornerRadius: 10))
+          .overlay(
+            RoundedRectangle(cornerRadius: 10)
+              .strokeBorder(current ? APColor.blue : APColor.line, lineWidth: current ? 2 : 1))
+      }
+    }
   }
 }
 
@@ -127,16 +144,9 @@ extension View {
       .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(APColor.line))
   }
 
-  /// Układ ekranów formularzy: przewijanie, odstępy 24, szerokość do 480 (iPad), tło i kolor tekstu.
+  /// Układ ekranów formularzy przed wejściem do aplikacji (konfiguracja konta, ekrany blokujące): karta
+  /// wyśrodkowana na falującym tle, jak logowanie.
   func formScreen() -> some View {
-    ScrollView {
-      self
-        .padding(24)
-        .frame(maxWidth: 480)
-        .frame(maxWidth: .infinity)
-    }
-    .scrollDismissesKeyboard(.interactively)
-    .background(APColor.bg)
-    .foregroundStyle(APColor.ink)
+    AuthScreen { AuthCard(spacing: 20) { self } }
   }
 }
