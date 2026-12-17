@@ -23,7 +23,7 @@ struct DemoScreen: Sendable {
     DemoScreen(name: "07-diagram", route: "/diagrams/D-1", marker: "Architektura systemu"),
     DemoScreen(name: "08-konto", route: "/account", marker: "Konto"),
     DemoScreen(name: "09-agenci", route: "/admin/agents", marker: "Asystent kodu"),
-    DemoScreen(name: "10-agent-ai", route: "/agent", marker: "Podsumowanie sprintu 48"),
+    DemoScreen(name: "10-agent-ai", route: "/agent", marker: "Podsumowanie sprintu 48", largeTextMarker: "zapytań dziś"),
     DemoScreen(name: "11-admin-agent-ai", route: "/admin/assistant", marker: "Agent włączony"),
   ]
 }

@@ -15,6 +15,9 @@ struct MyDayView: View {
   @State private var error: String?
   @State private var tab = TodoTab.today
   @State private var day: String?
+  /// Tydzień widoczny w pasie i kierunek ostatniej zmiany (animacja).
+  @State private var weekPage = 0
+  @State private var weekForward = true
   @State private var who = Who.all
   /// Odhaczone w tej wizycie: zostają na liście z możliwością cofnięcia (jak w webie).
   @State private var completed: [String: TaskStatus] = [:]
@@ -107,26 +110,45 @@ struct MyDayView: View {
     // Po 7 dni na stronę; kolejne tygodnie przewija się w bok jak w Kalendarzu.
     let weeks = stride(from: 0, to: d.days.count, by: 7).map { Array(d.days[$0..<min($0 + 7, d.days.count)]) }
     return VStack(spacing: 12) {
-      ScrollView(.horizontal, showsIndicators: false) {
-        LazyHStack(spacing: 0) {
-          ForEach(weeks, id: \.first?.date) { week in
-            HStack(spacing: 0) {
-              ForEach(0..<7, id: \.self) { i in
-                if i < week.count { weekDay(week[i], d, style) } else { Color.clear.frame(maxWidth: .infinity) }
-              }
-            }
-            .containerRelativeFrame(.horizontal)
+      // Jeden tydzień naraz, kolejne przesuwa się gestem w bok jak w Kalendarzu. Bez przewijanego pasa
+      // z sąsiednimi stronami: ich dni leżały tuż za krawędzią karty i audyt dostępności mierzył ich kontrast.
+      let page = min(weekPage, max(weeks.count - 1, 0))
+      HStack(spacing: 0) {
+        if weeks.indices.contains(page) {
+          ForEach(0..<7, id: \.self) { i in
+            if i < weeks[page].count { weekDay(weeks[page][i], d, style) } else { Color.clear.frame(maxWidth: .infinity) }
           }
         }
-        .scrollTargetLayout()
       }
-      .scrollTargetBehavior(.paging)
+      .id(page)
+      .transition(.push(from: weekForward ? .trailing : .leading))
+      .frame(maxWidth: .infinity)
+      .clipped()
+      .contentShape(.rect)
+      .gesture(
+        DragGesture(minimumDistance: 20).onEnded { g in
+          guard abs(g.translation.width) > abs(g.translation.height), abs(g.translation.width) > 40 else { return }
+          turnWeek(g.translation.width < 0 ? 1 : -1, count: weeks.count)
+        })
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel("Tydzień \(page + 1) z \(weeks.count)")
+      .accessibilityScrollAction { edge in
+        switch edge {
+        case .trailing: turnWeek(1, count: weeks.count)
+        case .leading: turnWeek(-1, count: weeks.count)
+        default: break
+        }
+      }
       if overdue > 0 {
         let on = day == "overdue"
         Button {
           day = on ? nil : "overdue"
         } label: {
-          Label("Zaległe: \(overdue)", systemImage: "exclamationmark.circle")
+          // Ikona i tekst osobno: Label w kapsule ściskał tytuł (audyt: ucięty tekst).
+          HStack(spacing: 6) {
+            Image(systemName: "exclamationmark.circle")
+            Text("Zaległe: \(overdue)").fixedSize()
+          }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(on ? APColor.onAccent : APColor.red)
             .padding(.horizontal, 14)
@@ -140,6 +162,14 @@ struct MyDayView: View {
     }
     .padding(.vertical, 12)
     .padding(.horizontal, 4)
+  }
+
+  /// Następny albo poprzedni tydzień w pasie (gest, VoiceOver).
+  private func turnWeek(_ step: Int, count: Int) {
+    let next = weekPage + step
+    guard next >= 0, next < count else { return }
+    weekForward = step > 0
+    withAnimation(.snappy) { weekPage = next }
   }
 
   private func weekDay(_ item: Dashboard.Day, _ d: Dashboard, _ style: Date.FormatStyle) -> some View {
