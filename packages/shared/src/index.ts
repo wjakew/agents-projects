@@ -87,8 +87,14 @@ export const changePasswordSchema = z
     path: ['newPassword'],
   });
 export const updateUserSchema = z
-  .object({ role: roleSchema.optional(), status: z.enum(USER_STATUSES).optional() })
-  .refine((v) => v.role !== undefined || v.status !== undefined, { error: 'Brak zmian do zapisania' });
+  .object({
+    role: roleSchema.optional(),
+    status: z.enum(USER_STATUSES).optional(),
+    demo: z.boolean().optional(),
+  })
+  .refine((v) => v.role !== undefined || v.status !== undefined || v.demo !== undefined, {
+    error: 'Brak zmian do zapisania',
+  });
 
 export const loginTotpSchema = z.union(
   [z.object({ code: totpCodeSchema }).strict(), z.object({ recoveryCode: recoveryCodeSchema }).strict()],
@@ -139,6 +145,13 @@ export interface MeDto {
   totpEnabled: boolean;
   /** Niewykorzystane kody zapasowe. */
   recoveryCodesLeft: number;
+  /** Konto pokazowe (ADR-026): bez TOTP, bez zmiany hasła i ustawień weryfikacji dwuetapowej. */
+  demo: boolean;
+}
+/** Ustawienia serwera dla panelu Użytkownicy (administrator). */
+export interface UsersSettingsDto {
+  /** Konta pokazowe bez TOTP są dozwolone (DEMO_ACCOUNTS=true, ADR-026). */
+  demoAccounts: boolean;
 }
 export interface UserDto extends Omit<MeDto, 'notifyEmail' | 'emailTypes' | 'setup' | 'recoveryCodesLeft'> {
   status: UserStatus;

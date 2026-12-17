@@ -5,14 +5,16 @@ import {
   type CreateUserInput,
   type UpdateUserInput,
   type UserDto,
+  type UsersSettingsDto,
 } from '@ap/shared';
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, count, eq, isNull, ne, sql } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service';
 import { hashPassword } from '../auth/password';
 import { SessionService } from '../auth/session.service';
 import { newTemporaryPassword } from '../auth/totp';
 import type { AuthUser } from '../common/decorators';
+import { type AppConfig, CONFIG } from '../config';
 import { InjectDb } from '../db/db.module';
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
@@ -23,7 +25,12 @@ export class UsersService {
     @InjectDb() private readonly db: Db,
     private readonly audit: AuditService,
     private readonly sessions: SessionService,
+    @Inject(CONFIG) private readonly cfg: AppConfig,
   ) {}
+
+  settings(): UsersSettingsDto {
+    return { demoAccounts: this.cfg.DEMO_ACCOUNTS };
+  }
 
   async list(): Promise<UserDto[]> {
     const rows = await this.db
@@ -38,6 +45,7 @@ export class UsersService {
         avatarColor: principals.avatarColor,
         mustChangePassword: users.mustChangePassword,
         totpEnabledAt: users.totpEnabledAt,
+        demo: users.demo,
       })
       .from(users)
       .innerJoin(principals, eq(principals.id, users.id))
@@ -102,6 +110,13 @@ export class UsersService {
       if (!target) throw new NotFoundException('Nie znaleziono użytkownika');
       if (id === actor.id && input.status === 'disabled')
         throw new ConflictException('Nie możesz zablokować własnego konta');
+      // Konto pokazowe (ADR-026): tylko na instancji z DEMO_ACCOUNTS=true i nigdy z rolą administratora.
+      const demo = input.demo ?? target.demo;
+      const role = input.role ?? target.role;
+      if (input.demo && !target.demo && !this.cfg.DEMO_ACCOUNTS)
+        throw new ConflictException('Konta pokazowe są wyłączone na tym serwerze (DEMO_ACCOUNTS)');
+      if (demo && role === 'admin')
+        throw new ConflictException('Konto pokazowe nie może mieć roli administratora');
       const losesAdmin =
         target.role === 'admin' &&
         target.status === 'active' &&
@@ -127,6 +142,7 @@ export class UsersService {
       const diff: Record<string, unknown> = {};
       if (input.role && input.role !== target.role) diff.role = [target.role, input.role];
       if (input.status && input.status !== target.status) diff.status = [target.status, input.status];
+      if (input.demo !== undefined && input.demo !== target.demo) diff.demo = [target.demo, input.demo];
       await this.audit.record(tx, {
         type: 'user.updated',
         actorId: actor.id,

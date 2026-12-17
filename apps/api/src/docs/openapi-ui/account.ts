@@ -53,6 +53,11 @@ const userProps = {
   role,
   avatarColor: str(),
   totpEnabled: { type: 'boolean' },
+  demo: {
+    type: 'boolean',
+    description:
+      'Konto pokazowe (ADR-026): logowanie bez TOTP na serwerze z DEMO_ACCOUNTS=true; bez zmiany hasła i TOTP',
+  },
 };
 
 const schemas: Record<string, Json> = {
@@ -91,6 +96,12 @@ const schemas: Record<string, Json> = {
     mustChangePassword: {
       type: 'boolean',
       description: 'Hasło tymczasowe od administratora, jeszcze niezmienione',
+    },
+  }),
+  UsersSettings: obj({
+    demoAccounts: {
+      type: 'boolean',
+      description: 'Konta pokazowe bez TOTP są dozwolone (DEMO_ACCOUNTS=true, ADR-026)',
     },
   }),
   CreateUser: input(createUserSchema),
@@ -220,12 +231,21 @@ const paths: Record<string, Json> = {
       responses: { ...ok(ref('CreatedUser'), 'Utworzono', '201'), ...pick('400', '401', '403', '409') },
     }),
   },
+  '/users/settings': {
+    get: op('Ustawienia panelu Użytkownicy', {
+      operationId: 'getUsersSettings',
+      tags: [people],
+      description: 'Administrator. Czy serwer pozwala na konta pokazowe (ADR-026).',
+      responses: { ...ok(ref('UsersSettings')), ...pick('401', '403') },
+    }),
+  },
   '/users/{id}': {
     parameters: [pathId('id')],
-    patch: op('Zmiana roli lub statusu użytkownika', {
+    patch: op('Zmiana roli, statusu lub trybu pokazowego użytkownika', {
       operationId: 'updateUser',
       tags: [people],
-      description: 'Administrator. Wymaga step-up.',
+      description:
+        'Administrator. Wymaga step-up. Pole `demo` tylko na serwerze z DEMO_ACCOUNTS=true i nie dla roli administratora (409).',
       requestBody: body('UpdateUser'),
       responses: { ...ok(ref('UserAccount')), ...pick('400', '401', '403', '404', '409') },
     }),

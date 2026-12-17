@@ -189,6 +189,9 @@ export function AccountSecurityModal({ open, onClose }: { open: boolean; onClose
   const [repeat, setRepeat] = useState('');
   const [done, setDone] = useState(false);
   const [confirmAll, setConfirmAll] = useState(false);
+  const me = useQuery({ queryKey: ['me', 'security'], queryFn: () => api<MeDto>('/auth/me'), enabled: open });
+  // Konto pokazowe (ADR-026) dzielą osoby, którym je udostępniono: hasła i TOTP nie da się zmienić.
+  const demo = !!me.data?.demo;
   const change = useMutation({
     mutationFn: () => api<void>('/auth/password', { body: { currentPassword: current, newPassword: next } }),
     onSuccess: () => {
@@ -243,15 +246,17 @@ export function AccountSecurityModal({ open, onClose }: { open: boolean; onClose
             <Button variant="subtle" onClick={close}>
               Zamknij
             </Button>
-            <Button
-              variant="primary"
-              type="submit"
-              form="change-password"
-              busy={change.isPending}
-              disabled={!ready}
-            >
-              Zmień hasło
-            </Button>
+            {demo ? null : (
+              <Button
+                variant="primary"
+                type="submit"
+                form="change-password"
+                busy={change.isPending}
+                disabled={!ready}
+              >
+                Zmień hasło
+              </Button>
+            )}
           </>
         }
       >
@@ -260,86 +265,95 @@ export function AccountSecurityModal({ open, onClose }: { open: boolean; onClose
             Inne urządzenia zostały wylogowane. Przy następnym logowaniu użyj nowego hasła.
           </Callout>
         ) : null}
-        <DialogSection
-          title="Zmiana hasła"
-          description="Najpierw podaj obecne hasło, żeby potwierdzić, że to Ty."
-        >
-          <form id="change-password" onSubmit={submit} noValidate>
-            {err && !Object.keys(err.fieldErrors).length ? <Alert>{err.message}</Alert> : null}
-            <Field label="Obecne hasło" error={err?.fieldErrors.currentPassword}>
-              {(id, d) => (
-                <PasswordInput
-                  id={id}
-                  autoComplete="current-password"
-                  autoFocus
-                  value={current}
-                  onChange={setCurrent}
-                  invalid={!!err?.fieldErrors.currentPassword}
-                  describedBy={d}
-                />
-              )}
-            </Field>
-            <div className="grid gap-x-4 sm:grid-cols-2">
-              <Field label="Nowe hasło" error={err?.fieldErrors.newPassword}>
-                {(id, d) => (
-                  <PasswordInput
-                    id={id}
-                    autoComplete="new-password"
-                    value={next}
-                    onChange={setNext}
-                    invalid={!!err?.fieldErrors.newPassword}
-                    describedBy={d}
-                  />
-                )}
-              </Field>
-              <Field
-                label="Powtórz nowe hasło"
-                error={repeat && !rules.match ? 'Hasła się różnią' : undefined}
-              >
-                {(id, d) => (
-                  <PasswordInput
-                    id={id}
-                    autoComplete="new-password"
-                    value={repeat}
-                    onChange={setRepeat}
-                    invalid={!!repeat && !rules.match}
-                    describedBy={d}
-                  />
-                )}
-              </Field>
-            </div>
-          </form>
-          <div className="rounded-lg border border-line bg-side px-3.5 py-3">
-            <div className="mb-2 flex items-center gap-3">
-              <span className="text-xs font-semibold text-sub">Siła hasła</span>
-              <div className="flex flex-1 gap-1" aria-hidden>
-                {[0, 1, 2].map((n) => (
-                  <span
-                    key={n}
-                    className={cx(
-                      'h-1.5 flex-1 rounded-full transition-colors',
-                      next && n < Math.max(1, level) ? LEVELS[level].bar : 'bg-line',
+        {demo ? (
+          <Callout tone="blue" title="Konto pokazowe">
+            Logujesz się bez weryfikacji dwuetapowej. Hasła i ustawień weryfikacji nie da się zmienić, bo z
+            konta korzysta więcej osób. Ustawia je administrator serwera.
+          </Callout>
+        ) : (
+          <>
+            <DialogSection
+              title="Zmiana hasła"
+              description="Najpierw podaj obecne hasło, żeby potwierdzić, że to Ty."
+            >
+              <form id="change-password" onSubmit={submit} noValidate>
+                {err && !Object.keys(err.fieldErrors).length ? <Alert>{err.message}</Alert> : null}
+                <Field label="Obecne hasło" error={err?.fieldErrors.currentPassword}>
+                  {(id, d) => (
+                    <PasswordInput
+                      id={id}
+                      autoComplete="current-password"
+                      autoFocus
+                      value={current}
+                      onChange={setCurrent}
+                      invalid={!!err?.fieldErrors.currentPassword}
+                      describedBy={d}
+                    />
+                  )}
+                </Field>
+                <div className="grid gap-x-4 sm:grid-cols-2">
+                  <Field label="Nowe hasło" error={err?.fieldErrors.newPassword}>
+                    {(id, d) => (
+                      <PasswordInput
+                        id={id}
+                        autoComplete="new-password"
+                        value={next}
+                        onChange={setNext}
+                        invalid={!!err?.fieldErrors.newPassword}
+                        describedBy={d}
+                      />
                     )}
-                  />
-                ))}
+                  </Field>
+                  <Field
+                    label="Powtórz nowe hasło"
+                    error={repeat && !rules.match ? 'Hasła się różnią' : undefined}
+                  >
+                    {(id, d) => (
+                      <PasswordInput
+                        id={id}
+                        autoComplete="new-password"
+                        value={repeat}
+                        onChange={setRepeat}
+                        invalid={!!repeat && !rules.match}
+                        describedBy={d}
+                      />
+                    )}
+                  </Field>
+                </div>
+              </form>
+              <div className="rounded-lg border border-line bg-side px-3.5 py-3">
+                <div className="mb-2 flex items-center gap-3">
+                  <span className="text-xs font-semibold text-sub">Siła hasła</span>
+                  <div className="flex flex-1 gap-1" aria-hidden>
+                    {[0, 1, 2].map((n) => (
+                      <span
+                        key={n}
+                        className={cx(
+                          'h-1.5 flex-1 rounded-full transition-colors',
+                          next && n < Math.max(1, level) ? LEVELS[level].bar : 'bg-line',
+                        )}
+                      />
+                    ))}
+                  </div>
+                  <span className={cx('text-xs font-semibold', next ? LEVELS[level].text : 'text-sub')}>
+                    {next ? LEVELS[level].label : '—'}
+                  </span>
+                </div>
+                <ul className="grid gap-1 text-[13px] sm:grid-cols-2" aria-label="Wymagania hasła">
+                  <Rule ok={rules.length}>{`Co najmniej ${PASSWORD_MIN} znaków`}</Rule>
+                  <Rule ok={rules.common}>Nie z listy popularnych haseł</Rule>
+                  <Rule ok={rules.differs}>Inne niż obecne</Rule>
+                  <Rule ok={rules.match}>Oba pola są takie same</Rule>
+                </ul>
+                <p className="mt-2 text-xs text-sub">
+                  Dobre hasło to kilka przypadkowych słów, np. z menedżera haseł. Wielkie litery i cyfry
+                  pomagają mniej niż długość.
+                </p>
               </div>
-              <span className={cx('text-xs font-semibold', next ? LEVELS[level].text : 'text-sub')}>
-                {next ? LEVELS[level].label : '—'}
-              </span>
-            </div>
-            <ul className="grid gap-1 text-[13px] sm:grid-cols-2" aria-label="Wymagania hasła">
-              <Rule ok={rules.length}>{`Co najmniej ${PASSWORD_MIN} znaków`}</Rule>
-              <Rule ok={rules.common}>Nie z listy popularnych haseł</Rule>
-              <Rule ok={rules.differs}>Inne niż obecne</Rule>
-              <Rule ok={rules.match}>Oba pola są takie same</Rule>
-            </ul>
-            <p className="mt-2 text-xs text-sub">
-              Dobre hasło to kilka przypadkowych słów, np. z menedżera haseł. Wielkie litery i cyfry pomagają
-              mniej niż długość.
-            </p>
-          </div>
-        </DialogSection>
-        <TotpSection />
+            </DialogSection>
+            <TotpSection />
+          </>
+        )}
         <DialogSection
           title="Sesje"
           description="Sesja to zalogowana przeglądarka. Wygasa sama według zasad poniżej."

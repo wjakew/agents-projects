@@ -17,6 +17,7 @@ import { and, eq, gt, isNull, lt } from 'drizzle-orm';
 import type { Request } from 'express';
 import { AuditService } from '../audit/audit.service';
 import { AuthService } from '../auth/auth.service';
+import { accountSetup, isDemo } from '../auth/demo';
 import { hashToken, newToken } from '../common/crypto';
 import { type AuthUser, clientMeta } from '../common/decorators';
 import { type AppConfig, CONFIG } from '../config';
@@ -219,7 +220,7 @@ export class MobileAuthService {
     // Hasło dopiero po App Attest: bez oryginalnej aplikacji nie da się nawet sprawdzać haseł.
     const attest = await this.attest(settings, input.attestation, jkt, req);
     const user = await this.auth.checkPassword(input.email, input.password, meta);
-    if (user.totpEnabled) {
+    if (user.totpEnabled && !user.demo) {
       const extra: MobileTicket = { channel: 'mobile', jkt, device: input.device, attest };
       const t = await this.auth.issueMfaTicket(user.id, input.email, extra, MOBILE_PREFIXES.mfaTicket);
       return { status: 'totp_required', mfaTicket: t.ticket, expiresIn: t.expiresIn };
@@ -281,18 +282,20 @@ export class MobileAuthService {
         })
         .returning();
       const tokens = await this.issue(tx, d!, settings, now);
-      const [u] = await tx
-        .update(users)
-        .set({ lastLoginAt: now })
-        .where(eq(users.id, userId))
-        .returning({ must: users.mustChangePassword, totp: users.totpEnabledAt });
+      const [u] = await tx.update(users).set({ lastLoginAt: now }).where(eq(users.id, userId)).returning({
+        must: users.mustChangePassword,
+        totp: users.totpEnabledAt,
+        demo: users.demo,
+        role: users.role,
+      });
+      const demo = !!u && isDemo(this.cfg, u);
       const via = { via: 'mobile', deviceId: d!.id, appVersion: device.appVersion };
       await this.audit.record(tx, {
         type: 'auth.login',
         actorId: userId,
         objectType: 'user',
         objectId: userId,
-        data: { ip: meta.ip, method, ...via },
+        data: { ip: meta.ip, method, ...via, ...(demo ? { demo: true } : {}) },
       });
       await this.audit.record(tx, {
         type: 'mobile.device.registered',
@@ -308,7 +311,7 @@ export class MobileAuthService {
           ...via,
         },
       });
-      const setup = u?.must ? 'password' : u?.totp ? null : 'totp';
+      const setup = accountSetup(!!u?.must, !!u?.totp, demo);
       return setup ? { ...tokens, status: 'setup_required', setup } : tokens;
     });
   }
@@ -432,6 +435,7 @@ export class MobileAuthService {
         role: users.role,
         mustChangePassword: users.mustChangePassword,
         totpEnabledAt: users.totpEnabledAt,
+        demoFlag: users.demo,
         name: principals.displayName,
         avatarColor: principals.avatarColor,
       })
@@ -468,7 +472,8 @@ export class MobileAuthService {
         })
         .where(eq(mobileDevices.id, d.id));
     }
-    const setup = row.mustChangePassword ? 'password' : row.totpEnabledAt ? null : 'totp';
+    const demo = isDemo(this.cfg, { demo: row.demoFlag, role: row.role });
+    const setup = accountSetup(row.mustChangePassword, !!row.totpEnabledAt, demo);
     return {
       kind: 'user',
       id: d.userId,
@@ -478,6 +483,7 @@ export class MobileAuthService {
       avatarColor: row.avatarColor,
       sessionId: d.id,
       setup,
+      demo,
       mobile: {
         deviceId: d.id,
         appVersion: appVersion ?? d.appVersion,
@@ -489,7 +495,8 @@ export class MobileAuthService {
 
   /** Operacja wrażliwa z aplikacji: kod TOTP potwierdzony w ciągu ostatnich 10 minut. */
   static assertFreshAuth(u: AuthUser) {
-    if (!u.mobile) return;
+    // Konto pokazowe nie ma TOTP, więc nie ma czym potwierdzić (ADR-026); zmiany hasła i TOTP są dla niego zablokowane.
+    if (!u.mobile || u.demo) return;
     if (Date.now() - u.mobile.authTime.getTime() > MOBILE_LIMITS.stepUpMaxAgeSec * 1000)
       throw mobileProblem(
         401,

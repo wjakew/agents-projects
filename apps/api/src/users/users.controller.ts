@@ -4,6 +4,7 @@ import {
   createUserSchema,
   type UpdateUserInput,
   type UserDto,
+  type UsersSettingsDto,
   updateUserSchema,
 } from '@ap/shared';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
@@ -35,6 +36,13 @@ export class UsersController {
   @HttpCode(204)
   async resetTotp(@CurrentUser() actor: AuthUser, @Param('id', new ParseUUIDPipe()) id: string) {
     await this.totp.adminReset(actor, id);
+  }
+
+  /** Co serwer pozwala ustawić w panelu Użytkownicy (konta pokazowe tylko z DEMO_ACCOUNTS=true). */
+  @Roles('admin')
+  @Get('settings')
+  settings(): UsersSettingsDto {
+    return this.users.settings();
   }
 
   /** Lista dostępna dla wszystkich zalogowanych: potrzebna do przypisywania zadań. */

@@ -30,16 +30,13 @@ Plan I9 zostawia decyzję o właścicielu do wysyłki 1.0: bez wpisanego właśc
 
 ### Konto recenzenta i weryfikacja dwuetapowa
 
-**Luka:** serwer nie ma zasady zwalniającej konto z TOTP. Weryfikacja dwuetapowa jest obowiązkowa dla wszystkich (`MobileAuthService.login`: konto bez TOTP dostaje `setup_required` i tokeny działające tylko na konfigurację konta), a `mobile_settings` nie ma pola w rodzaju „konta bez TOTP”. Plan I9 zakładał „konto demo bez wymogu TOTP przez politykę”; takiej polityki nie ma ani w API (`updateMobileSettingsSchema`), ani w panelu.
+Konto recenzenta jest **kontem pokazowym** ([ADR-026](architektura.html)): loguje się samym e-mailem i hasłem, w przeglądarce i w aplikacji, bez kodu TOTP i bez step-upu.
 
-Obejście bez zmian w serwerze, którego używamy:
+1. W `.env.prod` instancji demo ustaw `DEMO_ACCOUNTS=true` i zrestartuj API. Na zwykłych instancjach zostaw domyślne `false`: wtedy flagi nie da się włączyć, a ustawiona w bazie nic nie zmienia.
+2. Administracja → Użytkownicy → przy koncie `<EMAIL_DEMO>` przycisk **Konto pokazowe** (`PATCH /users/:id` z `demo: true`). Kolumna „Weryfikacja 2FA” pokazuje „Konto pokazowe”, a zmiana trafia do dziennika (`user.updated`).
+3. Hasło konta ustaw przed wykonaniem migawki; reset instancji je przywraca.
 
-1. Konto recenzenta ma TOTP skonfigurowany przez właściciela (sekret w sejfie haseł, nie u recenzenta).
-2. Właściciel generuje **kody zapasowe** (menu konta → Bezpieczeństwo konta → Weryfikacja dwuetapowa → Nowe kody zapasowe, `POST /auth/totp/recovery-codes`; 10 kodów, każdy działa raz) i przed wykonaniem migawki zapisuje je w sejfie.
-3. Recenzent loguje się e-mailem, hasłem i kodem zapasowym (aplikacja: „Użyj kodu zapasowego”). Trzy kody idą do notatek dla recenzenta.
-4. Codzienny reset przywraca migawkę, a z nią wszystkie 10 kodów jako niewykorzystane.
-
-Ograniczenie: operacje wymagające step-up (zmiana hasła, wylogowanie innego urządzenia, administracja) chcą kodu z aplikacji uwierzytelniającej, więc recenzent ich nie wykona; konto Member ich nie potrzebuje. Docelowo warto dodać do serwera zasadę „konta demo” (lista kont bez TOTP, dostępna tylko gdy `DEMO_MODE=true` w `.env`, z ostrzeżeniem w panelu) albo stały kod dla jednego konta. To zmiana w bezpieczeństwie logowania: wymaga ADR i przeglądu według `docs/bezpieczenstwo.md`.
+Ograniczenia: konto pokazowe nie może mieć roli Admin (serwer odrzuca obie kolejności zmian), nie zmieni hasła i nie włączy ani nie zmieni TOTP, więc recenzent nie zablokuje konta innym. Logowania mają w dzienniku `auth.login` z `demo: true`. Panele administracji recenzent sprawdzi tylko na osobnym koncie Admin z TOTP.
 
 ## Aplikacja mobilna na demo
 
@@ -86,7 +83,7 @@ dc_ exec -T api tar -C /data/uploads -czf - . > /var/lib/ap-demo/uploads.tar.gz 
 date -u +%F > /var/lib/ap-demo/golden.date
 ```
 
-Te same polecenia co w `scripts/backup.sh` (zrzut `pg_dump -Fc`, archiwum wolumenu `uploads`), tylko do lokalnego katalogu i bez szyfrowania S3. Migawka zawiera skróty klucza „App Review” i kodów zapasowych: traktuj ją jak sekret.
+Te same polecenia co w `scripts/backup.sh` (zrzut `pg_dump -Fc`, archiwum wolumenu `uploads`), tylko do lokalnego katalogu i bez szyfrowania S3. Migawka zawiera skróty klucza „App Review” i haseł: traktuj ją jak sekret.
 
 ### Reset (cron, codziennie 03:00 UTC)
 
@@ -134,13 +131,13 @@ Kiedy: wyciek (klucz jest w App Store Connect, czyli u Apple i u każdego z dost
 1. Administracja → Aplikacja mobilna → Klucze → „App Review” → **Rotacja** z okresem przejściowym 7 dni (`POST /mobile/admin/keys/:id/rotate`, `graceDays` 0–30, domyślnie 7). Przy wycieku: okres 0 albo **Odwołaj** z „wyloguj urządzenia” (`POST /mobile/admin/keys/:id/revoke`, `revokeDevices: true`).
 2. Nowy kod QR i link zapisz w sejfie; podmień załącznik i link w App Store Connect (App Review Information). Wersja w trakcie recenzji: odpowiedz recenzentowi w Resolution Center z nowym linkiem.
 3. **Od razu wykonaj nową migawkę**: inaczej najbliższy reset przywróci stary klucz (a z nim stare skróty) i nowy przestanie działać.
-4. Hasło konta recenzenta i kody zapasowe zmieniaj tak samo: zmiana, nowe kody, nowa migawka, aktualizacja App Store Connect.
+4. Hasło konta recenzenta zmieniaj tak samo: zmiana, nowa migawka, aktualizacja App Store Connect.
 
 ## Przed wysłaniem do recenzji
 
 - [ ] `curl -fsS https://<ADRES_DEMO>/api/v1/health/ready` i `curl -fsS https://<ADRES_DEMO>/api/v1/mobile/server` (`mobile.enabled: true`).
 - [ ] Ostatni reset w `/var/log/ap-demo-reset.log` z wynikiem OK, migawka nie starsza niż miesiąc.
 - [ ] Minimalna wersja w zasadach nie wyższa niż wysyłana wersja.
-- [ ] Na telefonie z kompilacją z TestFlight: połączenie kodem QR z załącznika i linkiem, logowanie kontem recenzenta i kodem zapasowym, Mój dzień ma treść, propozycje czekają, akceptacja działa.
-- [ ] Wartości w App Store Connect (adres, link, załącznik, konto, kody, kontakt) zgodne z sejfem.
+- [ ] Na telefonie z kompilacją z TestFlight: połączenie kodem QR z załącznika i linkiem, logowanie kontem recenzenta samym hasłem (bez kodu), Mój dzień ma treść, propozycje czekają, akceptacja działa.
+- [ ] Wartości w App Store Connect (adres, link, załącznik, konto, kontakt) zgodne z sejfem.
 - [ ] Właściciel i kontakt wpisani wyżej i w App Store Connect.

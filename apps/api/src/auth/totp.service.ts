@@ -14,6 +14,7 @@ import { type AuthUser, sessionRef } from '../common/decorators';
 import { type AppConfig, CONFIG } from '../config';
 import { InjectDb } from '../db/db.module';
 import { RedisService } from '../redis/redis.service';
+import { assertNotDemo } from './demo';
 import { SessionService } from './session.service';
 import {
   decryptTotpSecret,
@@ -52,6 +53,7 @@ export class TotpService {
 
   /** Nowy sekret do zeskanowania. Zapisany (zaszyfrowany) w Redisie do czasu potwierdzenia kodem. */
   async setup(u: AuthUser): Promise<TotpSetupDto> {
+    assertNotDemo(u, 'zmieniać weryfikacji dwuetapowej');
     const [row] = await this.db
       .select({ enabled: users.totpEnabledAt })
       .from(users)
@@ -69,6 +71,7 @@ export class TotpService {
 
   /** Potwierdzenie pierwszym kodem: włącza TOTP, wydaje kody zapasowe i kończy inne sesje. */
   async enable(u: AuthUser, code: string): Promise<RecoveryCodesDto> {
+    assertNotDemo(u, 'zmieniać weryfikacji dwuetapowej');
     const enc = await this.redis.client.get(this.setupKey(u.id));
     if (!enc) throw new BadRequestException('Konfiguracja wygasła. Zeskanuj nowy kod QR.');
     const step = verifyTotp(decryptTotpSecret(this.cfg.API_KEY_PEPPER, enc), code, null);
@@ -97,6 +100,7 @@ export class TotpService {
 
   /** Nowe kody zapasowe (stare przestają działać); wymaga aktualnego kodu z aplikacji. */
   async regenerateCodes(u: AuthUser, code: string): Promise<RecoveryCodesDto> {
+    assertNotDemo(u, 'zmieniać weryfikacji dwuetapowej');
     if (!(await this.checkCode(u.id, code))) throw invalidCode();
     const codes = newRecoveryCodes();
     await this.db.transaction(async (tx) => {

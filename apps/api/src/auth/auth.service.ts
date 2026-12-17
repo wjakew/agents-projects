@@ -20,6 +20,7 @@ import { InjectDb } from '../db/db.module';
 import { MailService } from '../mail/mail.service';
 import { NotificationPolicyService } from '../mail/notification-policy.service';
 import { RedisService } from '../redis/redis.service';
+import { assertNotDemo, isDemo } from './demo';
 import { hashPassword, verifyPassword } from './password';
 import { type NewSession, SessionService } from './session.service';
 import { TotpService } from './totp.service';
@@ -60,6 +61,8 @@ export class AuthService {
         passwordHash: users.passwordHash,
         status: users.status,
         totpEnabledAt: users.totpEnabledAt,
+        role: users.role,
+        demo: users.demo,
       })
       .from(users)
       .where(eq(sql`lower(${users.email})`, email.toLowerCase()))
@@ -103,7 +106,13 @@ export class AuthService {
     }
     if (user.status !== 'active')
       throw new ForbiddenException('Konto jest zablokowane. Skontaktuj się z administratorem.');
-    return { id: user.id, totpEnabled: !!user.totpEnabledAt, clearFails: () => this.redis.client.del(key) };
+    return {
+      id: user.id,
+      totpEnabled: !!user.totpEnabledAt,
+      // Konto pokazowe (ADR-026): bez drugiego kroku, nawet jeśli ma włączone TOTP.
+      demo: isDemo(this.cfg, user),
+      clearFails: () => this.redis.client.del(key),
+    };
   }
 
   /**
@@ -128,10 +137,11 @@ export class AuthService {
 
   async login(email: string, password: string, meta: Meta): Promise<LoginResult> {
     const user = await this.checkPassword(email, password, meta);
-    if (user.totpEnabled) return { kind: 'totp', ticket: (await this.issueMfaTicket(user.id, email)).ticket };
-    // Bez TOTP sesja działa tylko na konfigurację konta (AuthGuard + AllowDuringSetup).
+    if (user.totpEnabled && !user.demo)
+      return { kind: 'totp', ticket: (await this.issueMfaTicket(user.id, email)).ticket };
+    // Bez TOTP sesja działa tylko na konfigurację konta (AuthGuard + AllowDuringSetup); konto pokazowe w pełni.
     await user.clearFails();
-    return { kind: 'session', ...(await this.startSession(user.id, meta, 'password')) };
+    return { kind: 'session', ...(await this.startSession(user.id, meta, 'password', user.demo)) };
   }
 
   /**
@@ -212,7 +222,7 @@ export class AuthService {
     });
   }
 
-  private startSession(userId: string, meta: Meta, method: 'password' | 'totp' | 'recovery') {
+  private startSession(userId: string, meta: Meta, method: 'password' | 'totp' | 'recovery', demo = false) {
     return this.db.transaction(async (tx) => {
       const s = await this.sessions.create(userId, meta, tx);
       await tx.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, userId));
@@ -221,7 +231,7 @@ export class AuthService {
         actorId: userId,
         objectType: 'user',
         objectId: userId,
-        data: { ip: meta.ip, method },
+        data: { ip: meta.ip, method, ...(demo ? { demo: true } : {}) },
       });
       return s;
     });
@@ -251,6 +261,7 @@ export class AuthService {
       setup: u.setup,
       totpEnabled,
       recoveryCodesLeft: totpEnabled ? await this.totp.codesLeft(u.id) : 0,
+      demo: !!u.demo,
     };
   }
 
@@ -338,6 +349,7 @@ export class AuthService {
 
   /** Zmiana hasła po podaniu obecnego. Kończy sesje na innych urządzeniach. */
   async changePassword(u: AuthUser, current: string, next: string): Promise<void> {
+    assertNotDemo(u, 'zmienić hasła');
     const [row] = await this.db
       .select({ passwordHash: users.passwordHash })
       .from(users)
