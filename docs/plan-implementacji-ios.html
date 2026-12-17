@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aplikacja iOS: plan implementacji</title>
+<meta name="claude:search" content="Szczegółowy plan implementacji natywnej aplikacji iOS i iPadOS w SwiftUI, podzielony na dziesięć faz od fundamentu do wydania w App Store. Każda faza ma zadania, moduły i pliki, endpointy API, testy i kryteria odbioru. Zawiera strukturę projektu, konwencje, definicję ukończenia i ryzyka.">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#1d2125);--side:light-dark(#f7f8f9,#161a1d);--ink:light-dark(#172b4d,#c7d1db);--sub:light-dark(#5b6880,#96a3b2);
+--line:light-dark(#dfe1e6,#38414a);--soft:light-dark(#f1f2f4,#22272b);--blue:light-dark(#0c66e4,#579dff);--bluebg:light-dark(#e9f2ff,#1c2b41);
+--agent:light-dark(#6e5dc6,#9f8fef);--agentbg:light-dark(#f3f0ff,#2b273f);--green:light-dark(#216e4e,#4bce97);--greenbg:light-dark(#dcfff1,#1c3329);
+--amber:light-dark(#7f5f01,#e2b203);--amberbg:light-dark(#fff7d6,#332e1b);--red:light-dark(#ae2e24,#f87168);--redbg:light-dark(#ffeceb,#42221f);
+--hero:light-dark(#0c66e4,#0b3f8c);--f:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--f);overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 16px;font-weight:800;letter-spacing:-.02em}
+h2{font-size:clamp(26px,3.2vw,34px);line-height:1.1;margin:0 0 12px;font-weight:800;letter-spacing:-.015em}
+h3{font-size:17px;margin:0 0 6px}
+p{max-width:75ch}
+a{color:var(--blue)}
+code{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--soft);border-radius:6px;padding:14px 16px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;margin:0}
+.scroll{overflow-x:auto}
+.lead{font-size:18px;color:var(--sub)}
+.hero{background:var(--hero);color:#fff}
+.hero .lead{color:#dbe8ff}
+.hero code{background:rgba(255,255,255,.15);color:#fff}
+.flowbar{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin-top:26px}
+.flowbar a{display:block;text-decoration:none;color:#fff;background:rgba(255,255,255,.14);border-radius:4px;padding:10px 8px;min-height:74px}
+.flowbar a:hover,.flowbar a:focus-visible{background:rgba(255,255,255,.26)}
+.flowbar b{display:block;font-size:18px}
+.flowbar span{font-size:12.5px;line-height:1.3;display:block;color:#dbe8ff}
+.flowbar a.tf{box-shadow:inset 0 -4px #4bce97}
+.legend{font-size:13.5px;color:#dbe8ff;margin-top:8px}
+@media(max-width:800px){.flowbar{grid-template-columns:repeat(5,minmax(0,1fr))}}
+nav.toc{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+nav.toc .scroll{display:flex;gap:2px;padding:6px max(5vw,16px);white-space:nowrap}
+nav.toc a{flex:none;text-decoration:none;color:var(--ink);font-weight:600;font-size:14px;padding:10px 11px;border-radius:3px;min-height:44px;display:inline-flex;align-items:center}
+nav.toc a:hover,nav.toc a:focus-visible{background:var(--soft)}
+@media(max-width:900px){nav.toc{position:static}}
+.alt{background:var(--side)}
+.cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:22px 40px}
+ul.t{padding-left:20px;margin:6px 0}
+ul.t li{margin:4px 0}
+.box{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:16px 18px}
+.warn{background:var(--amberbg);border-color:transparent}
+.warn h3{color:var(--amber)}
+/* phase */
+.phase{border-top:1px solid var(--line)}
+.phead{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}
+.pno{font-size:44px;font-weight:800;color:var(--blue);line-height:1}
+.phead h2{margin:0}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 16px}
+.pill{font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:12px;background:var(--soft);color:var(--sub)}
+.pill.b{background:var(--bluebg);color:var(--blue)}
+.pill.g{background:var(--greenbg);color:var(--green)}
+.pill.p{background:var(--agentbg);color:var(--agent)}
+.pill.a{background:var(--amberbg);color:var(--amber)}
+.pg{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px 36px;margin-top:8px}
+@media(max-width:900px){.pg{grid-template-columns:minmax(0,1fr)}}
+.tasks{counter-reset:k;list-style:none;padding:0;margin:0}
+.tasks>li{position:relative;padding:10px 0 10px 54px;border-bottom:1px solid var(--line)}
+.tasks>li:last-child{border-bottom:0}
+.tasks>li::before{counter-increment:k;content:attr(data-p) "." counter(k);position:absolute;left:0;top:11px;font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--blue)}
+.tasks b{display:block}
+.tasks span{color:var(--sub);font-size:15px}
+.side h3{font-size:14px;color:var(--sub);margin:18px 0 6px;font-weight:700}
+.side h3:first-child{margin-top:0}
+.side ul{padding-left:18px;margin:0;font-size:15px}
+.side li{margin:3px 0}
+.done{background:var(--greenbg);border-radius:6px;padding:12px 14px;font-size:15px}
+.done h3{color:var(--green);margin:0 0 4px;font-size:14px}
+.done ul{margin:0;padding-left:18px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--sub);font-weight:600}
+td:first-child{font-weight:600}
+footer{border-top:1px solid var(--line);color:var(--sub);font-size:14px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--sub);font-weight:600}.stack td:empty{display:none}.tasks>li{padding-left:46px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="hero band"><div class="wrap">
+ <h1>Plan implementacji aplikacji iOS: dziesięć faz od fundamentu do App Store</h1>
+ <p class="lead">Rozwinięcie zaakceptowanego planu i mockupów (15 grudnia 2026). Każda faza ma zadania, moduły, endpointy, testy i kryteria odbioru. Pracę zaczynam od I0. Każda faza kończy się zielonym <code>xcodebuild test</code> i przeglądem na iPhonie i iPadzie.</p>
+ <p class="lead">Jedna zmiana względem zaakceptowanego planu: kontrakt OpenAPI na serwerze opisuje dziś tylko API agentów i moduł mobilny, bez endpointów używanych wyłącznie przez interfejs (pulpit, akceptacja propozycji, konto, administracja). Nie ma też w nim <code>operationId</code>, których potrzebuje generator klienta Swift. Faza I0 uzupełnia sam dokument kontraktu jako ADR-025, bez nowych endpointów i bez zmian w ich działaniu.</p>
+ <nav class="flowbar" aria-label="Fazy">
+  <a href="#i0"><b>I0</b><span>Fundament i kontrakt</span></a>
+  <a href="#i1"><b>I1</b><span>Połączenie i sesja</span></a>
+  <a href="#i2"><b>I2</b><span>Szkielet i sync</span></a>
+  <a href="#i3" class="tf"><b>I3</b><span>Zadania i projekty</span></a>
+  <a href="#i4" class="tf"><b>I4</b><span>Współpraca</span></a>
+  <a href="#i5" class="tf"><b>I5</b><span>Treści</span></a>
+  <a href="#i6" class="tf"><b>I6</b><span>Push</span></a>
+  <a href="#i7" class="tf"><b>I7</b><span>Konto i admin</span></a>
+  <a href="#i8" class="tf"><b>I8</b><span>iPad i dopracowanie</span></a>
+  <a href="#i9" class="tf"><b>I9</b><span>Jakość i wydanie</span></a>
+ </nav>
+ <p class="legend">Zielony pasek: faza kończy się kompilacją w TestFlight (od I3 wewnętrzny, od I6 zewnętrzny).</p>
+</div></header>
+
+<nav class="toc" aria-label="Sekcje"><div class="scroll">
+ <a href="#decyzje">Przyjęte decyzje</a><a href="#struktura">Struktura</a><a href="#zasady">Zasady i DoD</a><a href="#i0">I0</a><a href="#i1">I1</a><a href="#i2">I2</a><a href="#i3">I3</a><a href="#i4">I4</a><a href="#i5">I5</a><a href="#i6">I6</a><a href="#i7">I7</a><a href="#i8">I8</a><a href="#i9">I9</a><a href="#ryzyka">Ryzyka</a>
+</div></nav>
+
+<section class="band" id="decyzje"><div class="wrap">
+ <h2>Przyjęte decyzje</h2>
+ <div class="cols2">
+  <div>
+   <ul class="t">
+    <li><b>Stos:</b> SwiftUI, Observation, Swift 6 ze ścisłą współbieżnością, iOS i iPadOS 27, Xcode 27. Liquid Glass tylko w warstwie nawigacji.</li>
+    <li><b>Diagramy:</b> pełne płótno z przeciąganiem na iPadzie; na iPhonie podgląd, zaznaczanie, inspektor i operacje z menu.</li>
+    <li><b>Bez sieci:</b> odczyt z pamięci podręcznej i kolejka prostych zapisów (status, osoba, priorytet, komentarz, podzadanie, przeczytane).</li>
+   </ul>
+  </div>
+  <div>
+   <ul class="t">
+    <li><b>Kod QR:</b> bez zmian na serwerze. Administrator przekazuje kod albo link; aplikacja przyjmuje skan, link z aparatu i wklejony tekst.</li>
+    <li><b>Recenzja Apple:</b> instancja demo z danymi przykładowymi przygotowana w I9 (runbook w monorepo); kto ją utrzymuje, ustalimy przed wysłaniem do recenzji.</li>
+    <li><b>Zależności:</b> tylko pakiety Apple (<code>swift-openapi-generator</code>, <code>swift-openapi-runtime</code>, <code>swift-openapi-urlsession</code>, <code>swift-markdown</code>) i <code>swift-snapshot-testing</code> wyłącznie w testach.</li>
+   </ul>
+  </div>
+ </div>
+</div></section>
+
+<section class="band alt" id="struktura"><div class="wrap">
+ <h2>Struktura projektu</h2>
+ <p>Aplikacja zostaje w osobnym repozytorium <code>agents-project-ios</code> (ma własny <code>.git</code>). Logika żyje w lokalnym pakiecie <code>APKit</code>; cel aplikacji tylko składa ekrany i zależności. Moduły pakietu zależą od siebie tylko w dół listy.</p>
+ <div class="cols2" style="margin-top:16px">
+<pre>agents-project-ios/
+├─ agents-project-ios.xcodeproj
+├─ agents-project-ios/           cel aplikacji
+│  ├─ App/       AgentsProjectApp, AppEnvironment, RootView
+│  ├─ Resources/ Assets (kolory, ikony), Localizable.xcstrings
+│  └─ Info.plist, *.entitlements, PrivacyInfo.xcprivacy
+├─ NotificationService/          rozszerzenie push (I6)
+├─ Packages/APKit/
+│  ├─ Package.swift
+│  ├─ Sources/
+│  │  ├─ APCore/        modele domeny, błędy, formatowanie
+│  │  ├─ APNetworking/  klient OpenAPI, middleware, SSE
+│  │  ├─ APSecurity/    Keychain, DPoP, App Attest, pinning
+│  │  ├─ APSession/     serwer, logowanie, tokeny, step-up
+│  │  ├─ APSync/        bootstrap, zdarzenia, cache, kolejka
+│  │  ├─ APDesign/      tokeny, ikony, komponenty
+│  │  └─ APFeatures/    ekrany według obszarów
+│  └─ Tests/            Swift Testing + migawki
+├─ UITests/              XCUITest ścieżek krytycznych
+├─ Config/               Debug.xcconfig, Release.xcconfig
+├─ scripts/              test.sh, openapi.sh, tokens.sh
+└─ docs/                 plan, mockupy, README dla zespołu</pre>
+  <div>
+   <h3>Zależności modułów</h3>
+   <table class="stack">
+    <thead><tr><th>Moduł</th><th>Zależy od</th><th>Zawiera</th></tr></thead>
+    <tbody>
+     <tr><td>APCore</td><td></td><td>DTO domeny po stronie aplikacji, <code>APIProblem</code>, statusy, priorytety, etykiety statusów po polsku (z <code>@ap/shared</code>)</td></tr>
+     <tr><td>APDesign</td><td>APCore</td><td>Kolory, 37 symboli, komponenty, katalog podglądów</td></tr>
+     <tr><td>APSecurity</td><td>APCore</td><td>Keychain, klucz urządzenia, dowody DPoP, App Attest, delegat TLS</td></tr>
+     <tr><td>APNetworking</td><td>APCore, APSecurity</td><td>Wygenerowany klient, middleware, klient SSE, wysyłanie plików</td></tr>
+     <tr><td>APSession</td><td>APNetworking</td><td>Konfiguracja serwera, aktor sesji, step-up, blokada Face ID</td></tr>
+     <tr><td>APSync</td><td>APSession</td><td>Bootstrap, strumień zdarzeń, SwiftData, kolejka zapisów, repozytoria</td></tr>
+     <tr><td>APFeatures</td><td>wszystkie</td><td>Ekrany i modele <code>@Observable</code>, router</td></tr>
+    </tbody>
+   </table>
+  </div>
+ </div>
+</div></section>
+
+<section class="band" id="zasady"><div class="wrap">
+ <h2>Zasady pracy i definicja ukończenia</h2>
+ <div class="cols2">
+  <div class="box">
+   <h3>Zasady kodu</h3>
+   <ul class="t">
+    <li>Zależności przez <code>AppEnvironment</code> wstrzykiwany w <code>.environment</code>; bez singletonów poza nim. Każda usługa ma protokół i atrapę do podglądów i testów.</li>
+    <li>Ekrany nie wołają klienta API bezpośrednio, tylko repozytoria z APSync. Repozytorium zwraca dane z pamięci podręcznej od razu, a potem odświeża je z serwera.</li>
+    <li>Teksty tylko z <code>Localizable.xcstrings</code>, po polsku, zgodne z webem (te same etykiety statusów, ról i typów powiadomień).</li>
+    <li>Komunikat błędu to <code>detail</code> z <code>problem+json</code>; przy 400 pola formularza dostają komunikat po <code>errors[].path</code>.</li>
+    <li>Żadnych tokenów, kluczy ani treści powiadomień w logach (<code>Logger</code> z <code>privacy: .private</code>).</li>
+    <li>Commity w trybie rozkazującym, pierwsza linia do 72 znaków, bez dopisków o asystencie (zgodnie z <code>AGENTS.md</code>). Każda faza na osobnej gałęzi <code>feat/ios-iN</code>.</li>
+   </ul>
+  </div>
+  <div class="box">
+   <h3>Definicja ukończenia, każda faza</h3>
+   <ul class="t">
+    <li><code>scripts/test.sh</code>: kompilacja bez ostrzeżeń w Swift 6, testy pakietu i testy UI na iPhone 17 Pro i iPadzie w symulatorze.</li>
+    <li><code>swift format lint</code> bez uwag.</li>
+    <li>Nowe ekrany mają podgląd Xcode w jasnym i ciemnym motywie oraz w dużym rozmiarze tekstu; migawki kluczowych stanów (lista, pusty, błąd, ładowanie).</li>
+    <li>Ekran sprawdzony na iPhonie i iPadzie (sprawdzam to sam w symulatorze; zrzuty w opisie fazy).</li>
+    <li>Etykiety VoiceOver dla ikon i akcji; cele dotyku co najmniej 44 pt.</li>
+    <li>Testy integracyjne fazy przechodzą na lokalnym serwerze z danymi z <code>pnpm seed:dev</code>.</li>
+   </ul>
+  </div>
+ </div>
+</div></section>
+
+<!-- ===================== I0 ===================== -->
+<section class="band phase" id="i0"><div class="wrap">
+ <div class="phead"><span class="pno">I0</span><h2>Fundament i kontrakt</h2></div>
+ <div class="meta"><span class="pill b">monorepo: feat/ios-contract</span><span class="pill b">iOS: feat/ios-i0</span><span class="pill a">ADR-025</span></div>
+ <p>Uzupełniony kontrakt API, uporządkowany projekt, pakiet modułów, design system i rdzeń sieci. Po tej fazie każdy kolejny ekran składa się z gotowych klocków.</p>
+ <div class="pg">
+  <ol class="tasks">
+   <li data-p="0"><b>Kontrakt dla aplikacji (serwer, tylko dokumentacja)</b><span>W <code>apps/api/src/docs</code> dodać <code>operationId</code> do każdej operacji obu dokumentów (konwencja <code>listTasks</code>, <code>getTask</code>, <code>acceptProposal</code>). Dokument <code>/mobile/openapi.json</code> rozszerzyć o endpointy używane tylko przez interfejs: <code>/dashboard</code>, <code>/proposals/count</code>, <code>accept</code>, <code>reject</code>, <code>/events/:seq/revert</code>, rewizje i przywracanie, <code>/saved-filters</code>, <code>/labels</code>, <code>/trash</code>, <code>/auth/*</code>, <code>/users</code>, <code>/invitations</code>, <code>/agents/*</code>, <code>/admin/mail/*</code>, <code>/admin/notifications/policy</code>. Schematy z tych samych schematów Zod z <code>@ap/shared</code>.</span></li>
+   <li data-p="0"><b>Test zgodności tras</b><span>Test w <code>openapi-mobile.test.ts</code> porównuje trasy kontrolerów Nest z dokumentem; wyjątki tylko jawne (MCP, webhooki poczty, zdrowie). Skrypt <code>pnpm --filter @ap/api openapi:export</code> zapisuje oba dokumenty do pliku. ADR-025 w <code>docs/architektura.html</code>.</span></li>
+   <li data-p="0"><b>Porządki w projekcie Xcode</b><span>Usunąć <code>Item.swift</code>, szablonowy <code>ContentView</code>, uprawnienie iCloud/CloudKit i katalogi <code>xcuserdata</code> z repozytorium (<code>.gitignore</code>). Swift 6, ostrzeżenia jako błędy w Release, pliki <code>xcconfig</code>.</span></li>
+   <li data-p="0"><b>Uprawnienia i Info.plist</b><span>Grupa aplikacji <code>group.pl.pakumi.agents-project</code>, Keychain sharing, App Attest, <code>aps-environment</code>, schemat URL <code>agentsproject</code>, <code>NSCameraUsageDescription</code>, <code>NSFaceIDUsageDescription</code>, <code>ITSAppUsesNonExemptEncryption = NO</code>.</span></li>
+   <li data-p="0"><b>Pakiet APKit</b><span>Siedem modułów z listy wyżej, cele testowe, generator OpenAPI jako plugin budowania (<code>openapi-generator-config.yaml</code>: typy i klient, dostęp <code>package</code>). <code>scripts/openapi.sh</code> kopiuje dokument z monorepo.</span></li>
+   <li data-p="0"><b>Tokeny kolorów</b><span><code>scripts/tokens.sh</code> czyta <code>apps/web/app/globals.css</code> i tworzy zestawy kolorów (jasny i ciemny) w katalogu zasobów, plus <code>Color.ap.blue</code> itd. Ponowne uruchomienie po zmianie webu daje te same kolory.</span></li>
+   <li data-p="0"><b>Ikony jako symbole</b><span>Skrypt zamienia 37 ścieżek z <code>components/icons.tsx</code> na szablony SF Symbols (siatka 16, kreska 1,5, warianty wagi); sprawdzenie w aplikacji SF Symbols, import do katalogu. <code>Image(ap: .home)</code>.</span></li>
+   <li data-p="0"><b>Komponenty</b><span>Znacznik statusu, ikona priorytetu, awatar (osoba i agent), etykieta, klucz obiektu, wiersz zadania, karta tablicy, pasek postępu, wiersz pola, wiersz różnicy, pusty stan, baner błędu, przycisk główny i szklany. Ekran „Katalog” widoczny tylko w kompilacji Debug.</span></li>
+   <li data-p="0"><b>Rdzeń sieci</b><span>Middleware: <code>X-App-Key</code>, <code>X-App-Version</code> z numeru wersji i kompilacji, <code>Idempotency-Key</code> dla zapisów, dekodowanie <code>problem+json</code> do <code>APIProblem</code> (typy z <code>docs/aplikacja-ios.md</code>), ponawianie przy 429 z <code>Retry-After</code>. Miejsca na DPoP i token przygotowane pod I1.</span></li>
+   <li data-p="0"><b>Skrypty i CI</b><span><code>scripts/test.sh</code> (format, budowanie, testy na dwóch symulatorach). CI na runnerze macOS dodamy, gdy repozytorium dostanie zdalne repo; do tego czasu skrypt uruchamiam przed każdym commitem.</span></li>
+  </ol>
+  <div class="side">
+   <h3>Endpointy</h3><ul><li>bez nowych; dokument <code>/api/v1/mobile/openapi.json</code> rozszerzony</li></ul>
+   <h3>Testy</h3><ul><li>serwer: zgodność tras z kontraktem, istniejące testy OpenAPI</li><li>iOS: dekodowanie każdego typu błędu, middleware nagłówków na atrapie transportu, obecność wszystkich kolorów i symboli</li><li>migawki komponentów w obu motywach</li></ul>
+   <div class="done" style="margin-top:16px"><h3>Odbiór</h3><ul><li><code>pnpm build</code>, <code>typecheck</code>, <code>test</code>, <code>lint</code> w monorepo przechodzą</li><li>klient Swift kompiluje się z kontraktu</li><li>Katalog komponentów wygląda jak web w obu motywach</li></ul></div>
+  </div>
+ </div>
+</div></section>
+
+<!-- ===================== I1 ===================== -->
+<section class="band phase alt" id="i1"><div class="wrap">
+ <div class="phead"><span class="pno">I1</span><h2>Połączenie i sesja</h2></div>
+ <div class="meta"><span class="pill b">APSecurity</span><span class="pill b">APSession</span><span class="pill b">APFeatures/Connect, Auth</span></div>
+ <p>Od pustej aplikacji do zalogowanego użytkownika z sesją trwającą tygodniami, zgodnie z <code>docs/aplikacja-ios.md</code> punkt po punkcie.</p>
+ <div class="pg">
+  <ol class="tasks">
+   <li data-p="1"><b>Adres serwera</b><span>Normalizacja jak <code>normalizeServerUrl</code> (https, wyjątek localhost w Debug). <code>GET /mobile/server</code>: <code>service</code>, <code>api.supported</code> zawiera <code>v1</code>, <code>mobile.enabled</code>, zapamiętany <code>instanceId</code>, ostrzeżenie przy różnicy zegara powyżej 60 s.</span></li>
+   <li data-p="1"><b>Klucz aplikacji: QR, link, wklejenie</b><span>Skaner VisionKit (<code>DataScannerViewController</code>, tylko QR), stany: brak zgody na aparat, urządzenie bez skanera. Parser <code>agentsproject://connect</code> przeniesiony z <code>parseConnectUri</code> z tymi samymi przypadkami testowymi co <code>mobile.test.ts</code>. <code>onOpenURL</code> dla linku z aparatu systemowego. <code>POST /mobile/handshake</code>, klucz do Keychain, zasady do pamięci.</span></li>
+   <li data-p="1"><b>Keychain</b><span>Magazyn z grupą dostępu wspólną z rozszerzeniem, <code>kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly</code>. Wpisy: klucz aplikacji, para tokenów, odwołanie do klucza urządzenia, przypięte SPKI.</span></li>
+   <li data-p="1"><b>Klucz urządzenia i DPoP</b><span>P-256 w Secure Enclave (w symulatorze bez Secure Enclave klucz programowy, tylko Debug). Dowód: <code>jwk</code>, <code>jti</code>, <code>iat</code>, <code>htm</code>, <code>htu</code> bez query, <code>ath</code>; podpis r‖s. Odcisk <code>jkt</code> (RFC 7638). Middleware dokłada dowód do każdego żądania.</span></li>
+   <li data-p="1"><b>App Attest</b><span><code>generateKey</code> przy każdym logowaniu, <code>POST /mobile/attest/challenge</code>, <code>clientDataHash</code> z <code>"challenge.jkt"</code>, <code>attestKey</code>; jedna ponowna próba przy <code>attestation-invalid</code>. Pominięte, gdy usługa niedostępna i polityka nie wymaga.</span></li>
+   <li data-p="1"><b>Logowanie</b><span>Ekran logowania, kod TOTP (sześć pól, autouzupełnianie kodu, przełącznik na kod odzyskiwania), <code>setup_required</code>: ustawienie hasła i włączenie TOTP (sekret do aplikacji Hasła przez link <code>otpauth://</code> albo kod do przepisania), przypomnienie hasła.</span></li>
+   <li data-p="1"><b>Aktor sesji</b><span>Jedno odświeżanie naraz, para w Keychain przed użyciem, ponowienie po <code>session-expired</code> tylko raz, obsługa powtórzenia w 30 s (odczyt z Keychain), terminy <code>refreshExpiresAt</code> i <code>sessionExpiresAt</code>, wylogowanie z zachowaniem konfiguracji serwera.</span></li>
+   <li data-p="1"><b>Step-up</b><span>Koordynator: przy <code>step-up-required</code> arkusz z kodem, <code>POST /mobile/auth/step-up</code>, powtórzenie oryginalnego żądania; ważność do <code>validUntil</code> bez ponownego pytania.</span></li>
+   <li data-p="1"><b>Face ID i zasłona</b><span><code>LAContext</code> przy otwarciu, gdy wymaga polityka albo użytkownik; zasłona treści przy przejściu w tło.</span></li>
+   <li data-p="1"><b>Ekrany błędów i pinning</b><span>Aktualizacja wymagana (426), odwołany klucz aplikacji, aplikacja wyłączona, zmieniona instancja, zegar. Delegat <code>URLSession</code> sprawdza SHA-256 SPKI z <code>policy.pinnedSpki</code> od kolejnego połączenia.</span></li>
+  </ol>
+  <div class="side">
+   <h3>Endpointy</h3><ul><li><code>/mobile/server</code>, <code>/mobile/handshake</code></li><li><code>/mobile/attest/challenge</code></li><li><code>/mobile/auth/login</code>, <code>/login/totp</code>, <code>/refresh</code>, <code>/step-up</code>, <code>/logout</code></li><li><code>/auth/setup/password</code>, <code>/auth/totp/*</code>, <code>/auth/password-reset</code></li></ul>
+   <h3>Testy</h3><ul><li>parser linku: te same przypadki co w <code>@ap/shared</code></li><li>DPoP: struktura, podpis weryfikowany kluczem publicznym, <code>htu</code> bez query, <code>ath</code></li><li>aktor sesji: 50 równoległych żądań daje jedno odświeżenie</li><li>integracja: logowanie z TOTP na lokalnym serwerze, odświeżenie, step-up, wylogowanie, odwołanie klucza</li></ul>
+   <div class="done" style="margin-top:16px"><h3>Odbiór</h3><ul><li>połączenie przez QR i przez wpisany klucz działa na telefonie</li><li>sesja przeżywa zabicie aplikacji i 15 minut bezczynności</li><li>każdy typ błędu z tabeli w <code>aplikacja-ios.md</code> ma swój ekran</li></ul></div>
+  </div>
+ </div>
+</div></section>
+
+<!-- ===================== I2 ===================== -->
+<section class="band phase" id="i2"><div class="wrap">
+ <div class="phead"><span class="pno">I2</span><h2>Szkielet aplikacji i synchronizacja</h2></div>
+ <div class="meta"><span class="pill b">APSync</span><span class="pill b">APFeatures/Shell, Search</span></div>
+ <p>Nawigacja z mockupów, dane z serwera w pamięci podręcznej i zmiany na żywo. Na końcu fazy ekrany są jeszcze proste, ale wszystko pod nimi działa.</p>
+ <div class="pg">
+  <ol class="tasks">
+   <li data-p="2"><b>Router</b><span><code>Route</code> dla każdego obiektu i panelu; parser ścieżek webu (te same, które przychodzą w <code>path</code> powiadomień i linkach), stos nawigacji na kartę, otwieranie z push i z linku.</span></li>
+   <li data-p="2"><b>Nawigacja</b><span>iPhone: pięć kart (Mój dzień, Zadania, Projekty, Propozycje, Więcej), Propozycje ukryte dla roli przeglądającej, chowanie paska przy przewijaniu. iPad: <code>.sidebarAdaptable</code> z grupami jak w <code>shell.tsx</code> (Projekty z listy aktywnych, Administracja dla administratora). Pasek narzędzi: Szukaj, dzwonek z licznikiem, Utwórz.</span></li>
+   <li data-p="2"><b>Bootstrap</b><span><code>GET /mobile/bootstrap</code> po starcie i powrocie: <code>me</code>, rola, liczniki, zasady, <code>lastEventSeq</code>. Magazyn <code>MeStore</code> dostępny dla wszystkich ekranów.</span></li>
+   <li data-p="2"><b>Klient SSE</b><span><code>URLSession.bytes</code>, parser <code>event</code>/<code>id</code>/<code>data</code>, limit ciszy, ponawianie z rosnącą przerwą, <code>Last-Event-ID</code>. Na pierwszym planie połączony, w tle rozłączony. Kropka stanu jak w webie.</span></li>
+   <li data-p="2"><b>Dociąganie zdarzeń</b><span>Po powrocie z tła i po zerwaniu: <code>/events?after=</code> stronami do końca, potem strumień. Zdarzenie wskazuje obiekt; repozytorium pobiera jego aktualną wersję.</span></li>
+   <li data-p="2"><b>Pamięć podręczna</b><span>SwiftData w kontenerze grupy aplikacji: zadania, projekty, notatki, diagramy i artefakty (metadane), propozycje, powiadomienia, osoby. Czyszczona przy wylogowaniu i zmianie serwera.</span></li>
+   <li data-p="2"><b>Kolejka zapisów</b><span><code>OutboxItem</code> z <code>Idempotency-Key</code>; dozwolone tylko proste zapisy z listy decyzji. Wysyłka przy powrocie sieci (<code>NWPathMonitor</code>) i na pierwszym planie. Odmowa serwera: wpis usunięty, baner z <code>detail</code> i odświeżony obiekt.</span></li>
+   <li data-p="2"><b>Wyszukiwanie</b><span>Ekran jak paleta ⌘K: zakresy, wyniki według typu z <code>/search</code>, ostatnio otwierane zapisane lokalnie.</span></li>
+  </ol>
+  <div class="side">
+   <h3>Endpointy</h3><ul><li><code>/mobile/bootstrap</code></li><li><code>/stream</code>, <code>/events</code></li><li><code>/search</code>, <code>/principals/search</code></li></ul>
+   <h3>Testy</h3><ul><li>parser SSE na nagranych strumieniach (podział w pół linii, komentarze, ponowne połączenie)</li><li>dociąganie: kolejność i brak duplikatów</li><li>router: każda ścieżka webu daje właściwy <code>Route</code></li><li>integracja: zmiana w webie widoczna w aplikacji; zapis z kolejki po odzyskaniu sieci nie tworzy duplikatu</li></ul>
+   <div class="done" style="margin-top:16px"><h3>Odbiór</h3><ul><li>zmiana z przeglądarki w aplikacji w ciągu sekundy</li><li>po godzinie w tle aplikacja dogania wszystkie zdarzenia</li><li>tryb samolotowy: listy dalej się wyświetlają</li></ul></div>
+  </div>
+ </div>
+</div></section>
+
+<!-- ===================== I3 ===================== -->
+<section class="band phase alt" id="i3"><div class="wrap">
+ <div class="phead"><span class="pno">I3</span><h2>Zadania i projekty</h2></div>
+ <div class="meta"><span class="pill b">APFeatures/Home, Tasks, Projects, Task</span><span class="pill g">TestFlight wewnętrzny</span></div>
+ <p>Codzienna praca bez otwierania webu: pulpit, lista, tablica i pełne zadanie. Każdy ekran od razu w układzie iPhone i iPad.</p>
+ <div class="pg">
+  <ol class="tasks">
+   <li data-p="3"><b>Mój dzień</b><span>Powitanie i zdanie podsumowania (ta sama logika co web), pas tygodnia z zaległymi, Do zrobienia (Na dziś, Ten tydzień, Do przeglądu), Czeka na Ciebie z akceptacją w miejscu, Co się zmieniło (Wszystko, Ludzie, Agenci), Moje projekty, mapa aktywności.</span></li>
+   <li data-p="3"><b>Zadania</b><span>Filtry w chipach: osoba, status, projekt, priorytet, termin (<code>DUE_FILTERS</code>), etykiety; zapisane filtry (lista, zapis, usunięcie); grupy według statusu; przewijanie stronami; gesty: Gotowe, Przypisz do mnie.</span></li>
+   <li data-p="3"><b>Projekty</b><span>Lista aktywnych i zarchiwizowanych, tworzenie i edycja (<code>createProjectSchema</code>), zakładki Tablica, Notatki, Pliki, Szczegóły (opis, archiwizacja, usunięcie do Kosza, historia zmian).</span></li>
+   <li data-p="3"><b>Tablica</b><span>Kolumny według <code>TASK_STATUSES</code>; na iPhonie po jednej z podglądem następnej, na iPadzie wszystkie. Przeciąganie (<code>draggable</code>, <code>dropDestination</code>) między kolumnami i w kolumnie, pozycja z <code>positionBetween</code> przeniesionego z <code>@ap/shared</code>. Filtr tekstowy i osoby.</span></li>
+   <li data-p="3"><b>Zadanie</b><span>Jeden widok dla arkusza (iPhone) i inspektora (iPad): tytuł, status z menu, osoba, priorytet, termin, etykiety (z tworzeniem i kolorem), projekt, opis (markdown z podglądem; pełny edytor z I5), podzadania (dodaj, odhacz, otwórz), usunięcie z cofnięciem.</span></li>
+   <li data-p="3"><b>Załączniki</b><span>Zdjęcia (<code>PhotosPicker</code>), aparat, skaner dokumentów, Pliki; wysyłka z postępem do <code>/attachments</code>, limit 25 MB sprawdzany przed wysłaniem, podgląd w QuickLook, usuwanie.</span></li>
+   <li data-p="3"><b>Komentarze i wzmianki</b><span>Lista, pole w szkle, podpowiedzi <code>@</code> z <code>/principals/search</code>, edycja i usuwanie własnych, znacznik Agent. ⌘⏎ wysyła, jak Ctrl+Enter w webie.</span></li>
+   <li data-p="3"><b>Historia</b><span>Rewizje zadania i projektu z autorem, przywracanie wersji.</span></li>
+   <li data-p="3"><b>Utwórz</b><span>Menu z przycisku + (szkło łączy się z przyciskiem) i arkusz nowego zadania (projekt, tytuł, osoba, priorytet, termin); nowy projekt.</span></li>
+  </ol>
+  <div class="side">
+   <h3>Endpointy</h3><ul><li><code>/dashboard</code>, <code>/events/heatmap</code></li><li><code>/tasks</code>, <code>/tasks/:key</code>, <code>/tasks/:key/comments</code>, <code>/tasks/:key/revisions</code></li><li><code>/projects</code>, <code>/projects/:key</code>, <code>/attachments</code>, <code>/projects/:key/attachments</code>, <code>/projects/:key/revisions</code></li><li><code>/saved-filters</code>, <code>/labels</code>, <code>/comments/:id</code></li></ul>
+   <h3>Testy</h3><ul><li>kodowanie filtrów do zapytania, <code>positionBetween</code> z przypadkami z webu</li><li>migawki: wiersz zadania, karta, arkusz zadania, Mój dzień</li><li>UI: logowanie → Mój dzień → zadanie → zmiana statusu → komentarz → widoczne w webie</li></ul>
+   <div class="done" style="margin-top:16px"><h3>Odbiór</h3><ul><li>pierwsza kompilacja w TestFlight</li><li>przeciągnięcie karty na iPadzie zmienia kolejność także w webie</li><li>ekrany zgodne z mockupami</li></ul></div>
+  </div>
+ </div>
+</div></section>
+
+<!-- ===================== I4 ===================== -->
+<section class="band phase" id="i4"><div class="wrap">
+ <div class="phead"><span class="pno">I4</span><h2>Współpraca z agentami</h2></div>
+ <div class="meta"><span class="pill b">APFeatures/Proposals, Notifications, Activity, Trash</span><span class="pill g">TestFlight wewnętrzny</span></div>
+ <p>Wszystko, co dotyczy decyzji o pracy agentów i śledzenia zmian.</p>
+ <div class="pg">
+  <ol class="tasks">
+   <li data-p="4"><b>Propozycje</b><span>Oczekujące i rozpatrzone, licznik na karcie (<code>/proposals/count</code> i zdarzenia), szczegóły z różnicami pole po polu, akceptacja i odrzucenie, przejście do obiektu.</span></li>
+   <li data-p="4"><b>Podgląd zmian diagramu</b><span>SVG z <code>/proposals/:id/preview?theme=</code> w małym <code>WKWebView</code> bez sieci (SwiftUI nie rysuje SVG z sieci), w motywie aplikacji.</span></li>
+   <li data-p="4"><b>Powiadomienia</b><span>Arkusz z dzwonka: nieprzeczytane i wszystkie, oznaczanie pojedyncze i wszystkich, przejście do obiektu, licznik na dzwonku i ikonie aplikacji.</span></li>
+   <li data-p="4"><b>Aktywność</b><span>Strumień z filtrem Ludzie i Agenci oraz projektem, grupy „N zmian w projekcie” z rozwinięciem, mapa aktywności, cofnięcie zmiany agenta z potwierdzeniem.</span></li>
+   <li data-p="4"><b>Kosz</b><span>Usunięte obiekty według typu, przywracanie, przejście do przywróconego obiektu.</span></li>
+   <li data-p="4"><b>Role</b><span>Akcje niedostępne dla roli są ukryte (przeglądający: bez akceptacji, bez tworzenia); serwer i tak odmówi, a aplikacja pokaże <code>detail</code>.</span></li>
+  </ol>
+  <div class="side">
+   <h3>Endpointy</h3><ul><li><code>/proposals</code>, <code>/proposals/count</code>, <code>/proposals/:id</code>, <code>/preview</code>, <code>/accept</code>, <code>/reject</code></li><li><code>/notifications</code>, <code>/notifications/read</code></li><li><code>/events</code>, <code>/events/:seq/revert</code></li><li><code>/trash</code>, <code>/trash/:type/:id/restore</code></li></ul>
+   <h3>Testy</h3><ul><li>dekodowanie każdego rodzaju propozycji (zadanie, notatka, diagram, nowy obiekt)</li><li>UI: agent tworzy propozycję kluczem API w teście, użytkownik akceptuje w aplikacji</li><li>migawki: karta propozycji, lista powiadomień</li></ul>
+   <div class="done" style="margin-top:16px"><h3>Odbiór</h3><ul><li>propozycję z web i MCP da się rozpatrzyć w aplikacji</li><li>licznik zgadza się z webem bez odświeżania</li></ul></div>
+  </div>
+ </div>
+</div></section>
+
+<!-- ===================== I5 ===================== -->
+<section class="band phase alt" id="i5"><div class="wrap">
+ <div class="phead"><span class="pno">I5</span><h2>Notatki, diagramy, artefakty</h2></div>
+ <div class="meta"><span class="pill b">APFeatures/Notes, Diagrams, Artifacts</span><span class="pill g">TestFlight wewnętrzny</span></div>
+ <p>Najtrudniejsza faza: edytory muszą zapisywać dokładnie to, co rozumie web, i niczego nie gubić.</p>
+ <div class="pg">
+  <ol class="tasks">
+   <li data-p="5"><b>Lista notatek</b><span>Przypięte na górze, filtr projektu, wyszukiwanie, tworzenie, przypinanie, przeniesienie do projektu, usunięcie.</span></li>
+   <li data-p="5"><b>Edytor notatki</b><span>Edycja źródła markdown (<code>TextEditor</code> z zaznaczeniem) i natywny podgląd do czytania: nagłówki, pogrubienie, kursywa, przekreślenie, kod, odnośniki, listy, listy zadań (odhaczanie w podglądzie), cytaty, bloki kodu, tabele, obrazy z załączników. Pasek formatowania w szkle nad klawiaturą, polecenia „/” jak w <code>slash.tsx</code>.</span></li>
+   <li data-p="5"><b>Bez utraty treści</b><span><b>Zmiana względem pierwszej wersji planu:</b> zamiast edytora WYSIWYG z konwersją markdown ↔ <code>AttributedString</code> aplikacja edytuje sam tekst markdown. Konwersja w obie strony zmieniałaby zapis notatek z webu (np. tabele, łamania, znaczniki), a edycja źródła zapisuje dokładnie to, co wpisał użytkownik. Narzędzia paska i „/” tylko wstawiają składnię w tekst. Testy parsera podglądu na notatce w dialekcie edytora webowego.</span></li>
+   <li data-p="5"><b>Zapis notatki</b><span>Automatyczny po chwili bez pisania, stan „zapisano”, konflikt z równoległą zmianą: pokazanie obu wersji i wybór. Komentarze i historia z przywracaniem.</span></li>
+   <li data-p="5"><b>Płótno diagramu</b><span>Rysowanie z dokumentu JSON (kształty, kolory, grupy, połączenia, odnośniki do zadań ze statusem z <code>refs</code>), przybliżanie i przesuwanie, zaznaczanie, inspektor w szkle.</span></li>
+   <li data-p="5"><b>Edycja diagramu</b><span>Zmiany jako operacje <code>/ops</code> z <code>baseVersion</code>; przy 409 przeładowanie i ponowne zastosowanie. iPad: przeciąganie węzłów i rysowanie połączeń. iPhone: menu (dodaj węzeł obok, połącz z…, zmień kształt i kolor, usuń). Auto-układ, cofanie, historia, komentarze, tworzenie z tekstu Mermaid z ostrzeżeniami serwera.</span></li>
+   <li data-p="5"><b>Artefakty</b><span>Lista z filtrami, podgląd w <code>WKWebView</code> przez własny schemat (<code>WKURLSchemeHandler</code>) z nagłówkiem CSP z serwera i regułą blokującą sieć, wybór wersji, pobranie przez arkusz udostępniania, otwarcie w Safari, import pliku HTML i nowa wersja dla autora i administratora.</span></li>
+  </ol>
+  <div class="side">
+   <h3>Endpointy</h3><ul><li><code>/notes</code>, <code>/notes/:key</code>, <code>/comments</code>, <code>/revisions</code></li><li><code>/diagrams</code>, <code>/diagrams/:key</code>, <code>/ops</code>, <code>/layout</code>, <code>/doc</code>, <code>/revisions</code>, <code>/comments</code>, <code>/diagrams/preview</code></li><li><code>/artifacts</code>, <code>/artifacts/:key</code>, <code>/artifacts/:key/raw</code></li></ul>
+   <h3>Testy</h3><ul><li>markdown w obie strony na zbiorze notatek z webu</li><li>diagram: każda operacja na atrapie, konflikt 409</li><li>artefakt: skrypt w HTML nie może wykonać żądania sieciowego</li><li>integracja: notatka i diagram zmienione w aplikacji wyglądają tak samo w webie</li></ul>
+   <div class="done" style="margin-top:16px"><h3>Odbiór</h3><ul><li>żadna notatka z danych demo nie traci treści po edycji</li><li>diagram z iPada i z webu można edytować na zmianę bez konfliktów</li></ul></div>
+  </div>
+ </div>
+</div></section>
+
+<!-- ===================== I6 ===================== -->
+<section class="band phase" id="i6"><div class="wrap">
+ <div class="phead"><span class="pno">I6</span><h2>Powiadomienia push</h2></div>
+ <div class="meta"><span class="pill b">NotificationService</span><span class="pill b">APFeatures/Push</span><span class="pill g">TestFlight zewnętrzny</span></div>
+ <p>Push zgodny z sekcją 8 dokumentu dla zespołu iOS, z akcjami na ekranie blokady.</p>
+ <div class="pg">
+  <ol class="tasks">
+   <li data-p="6"><b>Zgoda w kontekście</b><span>Ekran po pierwszym logowaniu (co przychodzi i dlaczego), dopiero potem systemowe pytanie. Odmowa: przełącznik w ustawieniach prowadzi do ustawień systemu.</span></li>
+   <li data-p="6"><b>Rejestracja tokenu</b><span>Token hex do <code>PUT /mobile/devices/current/push</code> ze środowiskiem z profilu (<code>sandbox</code> albo <code>production</code>); ponownie po każdej zmianie. Wyłączenie: <code>DELETE</code>.</span></li>
+   <li data-p="6"><b>Rozszerzenie</b><span>W trybie prywatnym pobiera treść z <code>/mobile/push/{pushId}</code> z kluczem aplikacji, tokenem i dowodem DPoP (klucz Secure Enclave w grupie dostępu). Nigdy nie odświeża tokenu; przy 401 i 404 zostaje tekst ogólny. Wątki z <code>thread-id</code>.</span></li>
+   <li data-p="6"><b>Kategorie i akcje</b><span><code>AP_PROPOSAL</code> (Zaakceptuj i Odrzuć wymagają odblokowania telefonu, Przeczytane), <code>AP_REPLY</code> (odpowiedź tekstem, Przeczytane), <code>AP_READ</code>. Obsługa w aplikacji przez <code>POST /mobile/notifications/:id/actions</code>.</span></li>
+   <li data-p="6"><b>Otwieranie i licznik</b><span>Dotknięcie otwiera obiekt z <code>path</code> przez router. Licznik z <code>aps.badge</code>, zerowany razem z przeczytaniem.</span></li>
+   <li data-p="6"><b>Preferencje urządzenia</b><span>Godziny ciszy w strefie telefonu i typy powiadomień (<code>NOTIFICATION_TYPES</code> z polskimi etykietami) przez <code>PATCH /mobile/devices/current/preferences</code>.</span></li>
+   <li data-p="6"><b>Stan wdrożenia</b><span>Rozszerzenie linkuje tylko moduł <code>APPush</code> (bez SwiftUI). Akcje z ekranu blokady działają też, gdy system uruchomi aplikację w tle: klient powstaje wtedy z sesji w Keychain. <code>simctl push</code> nie uruchamia rozszerzenia (symulator traktuje je jak lokalne powiadomienie), więc pobranie treści w trybie prywatnym sprawdzają testy na atrapach, a pełną ścieżkę dopiero telefon z danymi APNs na serwerze. Do sprawdzania zgody, kategorii i otwierania w symulatorze służy argument <code>-APPushPreview</code> (tylko Debug): push jest „dostępny” bez danych APNs, a token nie trafia na serwer.</span></li>
+  </ol>
+  <div class="side">
+   <h3>Endpointy</h3><ul><li><code>/mobile/devices/current/push</code></li><li><code>/mobile/push/:pushId</code></li><li><code>/mobile/notifications/:id/actions</code></li><li><code>/mobile/devices/current/preferences</code></li><li><code>/mobile/admin/push-credentials/test</code> (próbny push)</li></ul>
+   <h3>Testy</h3><ul><li>rozszerzenie na atrapach: 200, 401, 404, przekroczony czas</li><li>dekodowanie payloadu we wszystkich trybach treści</li><li>ręcznie na telefonie: każda kategoria i akcja, godziny ciszy</li></ul>
+   <div class="done" style="margin-top:16px"><h3>Odbiór</h3><ul><li>akceptacja propozycji i odpowiedź na wzmiankę z ekranu blokady</li><li>w trybie prywatnym Apple widzi tylko tekst ogólny</li><li>TestFlight zewnętrzny</li></ul></div>
+  </div>
+ </div>
+</div></section>
+
+<!-- ===================== I7 ===================== -->
+<section class="band phase alt" id="i7"><div class="wrap">
+ <div class="phead"><span class="pno">I7</span><h2>Konto i administracja</h2></div>
+ <div class="meta"><span class="pill b">APFeatures/Account, Admin</span><span class="pill a">każda zmiana ze step-up</span><span class="pill g">TestFlight zewnętrzny</span></div>
+ <p>Pełne ustawienia użytkownika i wszystkie panele administracji z webu.</p>
+ <div class="pg">
+  <ol class="tasks">
+   <li data-p="7"><b>Konto i bezpieczeństwo</b><span>Profil, preferencje (motyw i pozostałe z <code>/auth/me/preferences</code>), zmiana hasła, nowe kody odzyskiwania, Face ID i czas blokady, urządzenia z wylogowaniem innego, wylogowanie wszędzie, wylogowanie z tego urządzenia.</span></li>
+   <li data-p="7"><b>Użytkownicy</b><span>Lista, zaproszenia (wysłanie, ponowienie, odwołanie), zmiana roli, dezaktywacja, reset TOTP.</span></li>
+   <li data-p="7"><b>Agenci: lista i ustawienia</b><span>Tworzenie, nazwa i opis, wyłączenie, usunięcie.</span></li>
+   <li data-p="7"><b>Agenci: uprawnienia</b><span>Macierz zasobów i akcji, tryb bezpośredni lub draft, zakres projektów, pozostałe ograniczenia z webu.</span></li>
+   <li data-p="7"><b>Agenci: klucze, użycie, aktywność, webhooki</b><span>Klucze (sekret pokazany raz z kopiowaniem, rotacja, odwołanie, odwołanie wszystkich, wygasanie), wykres użycia w Swift Charts, dziennik audytu, webhooki (tworzenie, edycja, rotacja sekretu, próba, dostawy z ponowieniem).</span></li>
+   <li data-p="7"><b>Aplikacja mobilna</b><span>Klucze z kodem QR generowanym w telefonie (Core Image) na pełnym, rozjaśnionym ekranie, żeby zeskanować go drugim telefonem; urządzenia z odwołaniem; dane APNs (plik <code>.p8</code> z Plików) i próbny push; ustawienia polityki.</span></li>
+   <li data-p="7"><b>Poczta i powiadomienia</b><span>Przegląd, dostawca, DNS, polityka powiadomień, szablony z podglądem i przywróceniem domyślnych, blokady adresów, dziennik doręczeń z ponowieniem.</span></li>
+   <li data-p="7"><b>Stan wdrożenia</b><span>Agenta nie da się usunąć: API nie ma <code>DELETE /agents/:id</code> (web też tego nie robi), więc „wyłączenie” to zawieszenie. Kreator połączenia agenta ma trzy kroki (klucz, konfiguracja MCP, test połączenia); paczkę startową ZIP składa tylko web. Wynik próbnego pushu pokazuje liczbę urządzeń, bez listy błędów APNs. Podgląd szablonów e-mail jest rysowany natywnie z tych samych przykładowych zmiennych co w webie. Blokada Face ID ma czas („Od razu” do „Po godzinie”) zapisany w telefonie. Sekrety (klucze API, sekrety webhooków, klucze aplikacji, hasła tymczasowe, kody zapasowe) są oznaczone <code>privacySensitive</code>, zasłonięte w przełączniku aplikacji i kopiowane do schowka tylko lokalnie, z wygaśnięciem po 2 minutach.</span></li>
+  </ol>
+  <div class="side">
+   <h3>Endpointy</h3><ul><li><code>/auth/me</code>, <code>/auth/me/preferences</code>, <code>/auth/password</code>, <code>/auth/totp/recovery-codes</code>, <code>/auth/logout-all</code></li><li><code>/mobile/devices</code>, <code>/mobile/devices/:id</code></li><li><code>/users</code>, <code>/invitations</code></li><li><code>/agents/*</code>, <code>/agents/:id/permissions</code>, <code>/webhooks/*</code></li><li><code>/mobile/admin/*</code></li><li><code>/admin/mail/*</code>, <code>/admin/notifications/policy</code></li></ul>
+   <h3>Testy</h3><ul><li>integracja: każda zmiana administracyjna bez kodu dostaje step-up, z kodem przechodzi</li><li>UI: utworzenie klucza agenta, skopiowanie, odwołanie</li><li>migawki: macierz uprawnień, kod QR klucza</li></ul>
+   <div class="done" style="margin-top:16px"><h3>Odbiór</h3><ul><li>każdy panel administracji z webu działa w aplikacji</li><li>sekrety nie trafiają do logów ani do zrzutów w przełączniku aplikacji</li></ul></div>
+  </div>
+ </div>
+</div></section>
+
+<!-- ===================== I8 ===================== -->
+<section class="band phase" id="i8"><div class="wrap">
+ <div class="phead"><span class="pno">I8</span><h2>iPad i dopracowanie</h2></div>
+ <div class="meta"><span class="pill b">wszystkie moduły</span><span class="pill g">TestFlight zewnętrzny</span></div>
+ <p>Ekrany są adaptacyjne od I3; ta faza dodaje to, co ma sens tylko na dużym ekranie, oraz przegląd jakości całej aplikacji.</p>
+ <div class="pg">
+  <ol class="tasks">
+   <li data-p="8"><b>Układy kolumnowe</b><span>Lista i szczegóły obok siebie w Zadaniach, Notatkach, Diagramach, Artefaktach i Administracji; inspektor zadania przy tablicy.</span></li>
+   <li data-p="8"><b>Klawiatura i menu</b><span>⌘K szukaj, ⌘N nowe zadanie, ⌘F filtr, ⌘R odśwież, strzałki i spacja na listach i tablicy, ⌘⏎ wyślij komentarz; polecenia w pasku menu iPadOS.</span></li>
+   <li data-p="8"><b>Okna i przeciąganie</b><span>Otwieranie zadania, notatki i diagramu w nowym oknie, Stage Manager, przeciąganie zadania do innego okna lub aplikacji jako odnośnik do webu, efekty wskaźnika.</span></li>
+   <li data-p="8"><b>Dostępność</b><span>Przegląd VoiceOver (kolejność, rotor nagłówków), Dynamic Type do największych rozmiarów (wiersze się zawijają), Ogranicz ruch, Ogranicz przezroczystość, Zwiększ kontrast; status zawsze opisany tekstem, nie tylko kolorem.</span></li>
+   <li data-p="8"><b>Wydajność</b><span>Pomiar w Instruments: lista 1000 zadań, tablica z 300 kartami, duży diagram; buforowanie obrazów i awatarów, czas zimnego startu.</span></li>
+   <li data-p="8"><b>Teksty</b><span>Przegląd wszystkich komunikatów, pustych stanów i błędów z wersją webową (te same nazwy i ton).</span></li>
+   <li data-p="8"><b>Stan wdrożenia</b><span>Lista i szczegóły obok siebie w Notatkach, Diagramach, Artefaktach i panelu agentów (⌘⇧L chowa listę); Użytkownicy, aplikacja mobilna i poczta nie mają osobnego ekranu szczegółów, więc zostają jedną kolumną, a zadanie otwiera się w inspektorze. Wszystkie okna dzielą jeden model aplikacji (jedna sesja, synchronizacja i kolejka zapisów), bo osobne modele odświeżałyby nawzajem ten sam token. Przeciągnięte zadanie jest adresem w webie; tablica przyjmuje taki adres także z innego okna. Tryb pokazowy <code>-APDemo</code> (tylko Debug, dane w pamięci, osobny host <code>demo.agents-project.invalid</code>) służy do testów UI, zrzutów i audytu; <code>-APDemoScale large</code> daje 1000 zadań, tablicę z 300 kartami i diagram ze 160 węzłami. Audyt dostępności przechodzi na iPhonie i iPadzie; zgłoszenia uznane za fałszywe (szkło, kropka synchronizacji, inspektor nad tłem) mają opisany powód w teście. Pomiary wydajności nie pokazały wąskiego gardła w kodzie aplikacji: przewijanie i otwieranie tablicy to w całości praca SwiftUI. Dwa komunikaty walidacji w aplikacji są poprawione językowo względem <code>packages/shared</code> do czasu poprawki w webie. Zostaje dług: węzły diagramu i dni na mapie aktywności nie są osobnymi elementami VoiceOver.</span></li>
+  </ol>
+  <div class="side">
+   <h3>Testy</h3><ul><li>migawki kluczowych ekranów: iPhone i iPad, oba motywy, największy rozmiar tekstu</li><li>audyt dostępności w Xcode (<code>performAccessibilityAudit</code>) w testach UI</li><li>testy wydajności w XCTest dla list i tablicy</li></ul>
+   <div class="done" style="margin-top:16px"><h3>Odbiór</h3><ul><li>przegląd projektowy na iPhonie i iPadzie bez uwag krytycznych</li><li>audyt dostępności bez błędów</li></ul></div>
+  </div>
+ </div>
+</div></section>
+
+<!-- ===================== I9 ===================== -->
+<section class="band phase alt" id="i9"><div class="wrap">
+ <div class="phead"><span class="pno">I9</span><h2>Jakość i wydanie</h2></div>
+ <div class="meta"><span class="pill b">monorepo: runbook demo, docs</span><span class="pill g">App Store 1.0</span></div>
+ <p>Domknięcie testów, prywatność, instancja demo i materiały do recenzji.</p>
+ <div class="pg">
+  <ol class="tasks">
+   <li data-p="9"><b>Testy end-to-end</b><span>Plan testów UI: połączenie przez link w argumencie startu, logowanie, zadanie, propozycja, notatka, push próbny, wylogowanie. Testy integracyjne na serwerze z monorepo (Docker, dane z seedu) uruchamiane przed każdym wydaniem.</span></li>
+   <li data-p="9"><b>Diagnostyka</b><span>MetricKit (awarie, zawieszenia, czas startu) bez zewnętrznej analityki; ekran „Informacje” z wersją, serwerem i kopiowaniem diagnostyki bez danych osobowych.</span></li>
+   <li data-p="9"><b>Prywatność i zgodność</b><span><code>PrivacyInfo.xcprivacy</code> z powodami użycia API, etykiety prywatności (dane konta i treści, bez śledzenia), szyfrowanie standardowe.</span></li>
+   <li data-p="9"><b>Instancja demo</b><span>Runbook w monorepo: serwer demo z danymi przykładowymi, konto demo bez wymogu TOTP przez politykę, klucz aplikacji „App Review”, codzienne przywracanie danych.</span></li>
+   <li data-p="9"><b>Materiały do App Store</b><span>Zrzuty iPhone i iPad generowane testem UI, opis po polsku, adres pomocy i polityki prywatności, notatki dla recenzenta (adres, link połączenia, konto).</span></li>
+   <li data-p="9"><b>Dokumentacja</b><span>README w repozytorium iOS (uruchomienie, skrypty, architektura), aktualizacja <code>docs/aplikacja-ios.md</code> i podręcznika użytkownika w monorepo o aplikację, lista kontrolna wydania.</span></li>
+   <li data-p="9"><b>Wydanie</b><span>App Attest i APNs w trybie <code>production</code>, minimalna wersja w panelu, wysyłka do recenzji, wydanie 1.0.</span></li>
+   <li data-p="9"><b>Stan wdrożenia</b><span>Gotowe w repozytorium: <code>scripts/e2e.sh</code> (serwer z monorepo na czystej bazie w osobnym projekcie Docker Compose, konto z TOTP, dane z seedu, propozycja agenta; przebieg przechodzi na iPhonie i iPadzie, a skrypt sprawdza zapisy po stronie serwera), diagnostyka MetricKit tylko w telefonie i ekran „Informacje”, <code>PrivacyInfo.xcprivacy</code> dla aplikacji i rozszerzenia, zrzuty do App Store z testu UI (<code>scripts/store-screenshots.sh</code>), teksty i notatki dla recenzenta w <code>docs/app-store/</code>, lista kontrolna wydania i runbook instancji demo w monorepo (<code>docs/instancja-demo.md</code>). Push w teście pominięty (odłożony). Test iPada wykrył brak drogi do konta i wylogowania w pasku bocznym; doszła sekcja „Konto → Ustawienia”. Zostaje u właściciela: konto Apple (App Attest i APNs <code>production</code>, wysyłka do recenzji), adresy pomocy i polityki prywatności, serwer demo. Konto recenzenta jest kontem pokazowym bez TOTP (ADR-026 w monorepo, serwer z <code>DEMO_ACCOUNTS=true</code>). Usuwanie konta w aplikacji (wytyczna 5.1.1(v)): Konto → Usuń konto, hasło i kod, serwer anonimizuje konto (ADR-027 w monorepo).</span></li>
+  </ol>
+  <div class="side">
+   <h3>Testy</h3><ul><li>pełny plan testów UI na dwóch urządzeniach</li><li>integracja ze wszystkimi fazami na czystej bazie</li><li>ręczny test aktualizacji z kompilacji TestFlight do wydania</li></ul>
+   <div class="done" style="margin-top:16px"><h3>Odbiór</h3><ul><li>wersja 1.0 zatwierdzona w App Store</li><li>instancja demo działa i ma właściciela</li></ul></div>
+  </div>
+ </div>
+</div></section>
+
+<section class="band" id="ryzyka"><div class="wrap">
+ <h2>Ryzyka i jak je ograniczam</h2>
+ <div class="scroll">
+ <table class="stack">
+  <thead><tr><th>Ryzyko</th><th>Skutek</th><th>Co robię</th><th>Faza</th></tr></thead>
+  <tbody>
+   <tr><td>Edytor markdown gubi treść</td><td>Utrata pracy użytkownika</td><td>Test w obie strony na prawdziwych notatkach; tryb źródła dla nieobsługiwanych konstrukcji</td><td>I5</td></tr>
+   <tr><td>Wyścig odświeżania tokenu</td><td>Wylogowanie albo wykrycie kradzieży</td><td>Jeden aktor, zapis przed użyciem, rozszerzenie nie odświeża, test z 50 żądaniami</td><td>I1, I6</td></tr>
+   <tr><td>Brak App Attest w symulatorze</td><td>Nie da się zalogować w testach</td><td><code>requireAttest</code> wyłączone na serwerze deweloperskim; test poświadczenia na telefonie</td><td>I1</td></tr>
+   <tr><td>Recenzja Apple bez serwera</td><td>Odrzucenie aplikacji</td><td>Instancja demo z runbookiem i notatki dla recenzenta</td><td>I9</td></tr>
+   <tr><td>Rozjazd kontraktu z serwerem</td><td>Błędy dekodowania po aktualizacji API</td><td>Test zgodności tras w monorepo, ignorowanie nieznanych pól, eksport kontraktu w skrypcie</td><td>I0</td></tr>
+   <tr><td>Czytelność szkła</td><td>Słaby kontrast na treści</td><td>Szkło tylko nad treścią płaską, migawki z „Ogranicz przezroczystość” i „Zwiększ kontrast”</td><td>I0, I8</td></tr>
+   <tr><td>SSE w tle</td><td>Przegapione zmiany</td><td>Rozłączanie w tle, dociąganie <code>/events</code> po powrocie, push dla ważnych zdarzeń</td><td>I2</td></tr>
+  </tbody>
+ </table>
+ </div>
+ <h3 style="margin-top:28px">Następny krok</h3>
+ <p>Start fazy I0 od kontraktu po stronie serwera (gałąź <code>feat/ios-contract</code> w monorepo, ADR-025), równolegle porządki w projekcie Xcode i pakiet <code>APKit</code> na gałęzi <code>feat/ios-i0</code>.</p>
+</div></section>
+
+<footer class="band"><div class="wrap">
+ Rozwinięcie zaakceptowanego planu „Aplikacja iOS: plan i mockupy”. Źródła: <code>docs/aplikacja-ios.md</code>, <code>docs/api.md</code>, <code>apps/api/src/docs/openapi*.ts</code>, <code>packages/shared/src</code>, <code>apps/web/components</code>, projekt <code>agents-project-ios</code>.
+</div></footer>
+</body>
+</html>

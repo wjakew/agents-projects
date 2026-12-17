@@ -1,0 +1,6 @@
+# Klient generowany z kontraktu aplikacji (ADR-025): scripts/openapi.sh odświeża openapi.json.
+generate:
+  - types
+  - client
+accessModifier: package
+namingStrategy: idiomatic
