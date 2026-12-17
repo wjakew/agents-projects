@@ -210,11 +210,13 @@ public struct AppCommands: Commands {
       Button("Szukaj") { actions?.search() }
         .keyboardShortcut("k", modifiers: .command)
         .disabled(actions == nil)
+      // ⇧⌘F, bo ⌘F i ⌥⌘F zajmuje systemowe menu „Znajdź”, którego SwiftUI nie pozwala usunąć.
       Button("Filtruj") { actions?.filter() }
-        .keyboardShortcut("f", modifiers: .command)
+        .keyboardShortcut("f", modifiers: [.command, .shift])
         .disabled(actions == nil)
     }
-    CommandMenu("Widok") {
+    // Do systemowego menu „Widok”; własne `CommandMenu("Widok")` dublowało je w pasku menu.
+    CommandGroup(after: .sidebar) {
       Button("Odśwież") { actions?.refresh() }
         .keyboardShortcut("r", modifiers: .command)
         .disabled(actions == nil)

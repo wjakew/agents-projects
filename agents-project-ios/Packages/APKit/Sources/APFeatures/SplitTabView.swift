@@ -40,7 +40,7 @@ struct SplitTabView: View {
             } label: {
               Label(router.listHidden.contains(tab) ? "Pokaż listę" : "Ukryj listę", systemImage: "sidebar.left")
             }
-            .keyboardShortcut("l", modifiers: [.command, .shift])
+            // ⌘⇧L obsługuje polecenie „Pokaż lub ukryj listę” w `AppCommands`.
           }
         }
         .navigationDestination(for: Route.self) { RouteView(route: $0) }

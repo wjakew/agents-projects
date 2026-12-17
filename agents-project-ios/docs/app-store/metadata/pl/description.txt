@@ -26,7 +26,7 @@ BEZ SIECI
 Zadania i projekty są dostępne bez połączenia. Zmiana statusu, priorytetu, osoby, komentarz czy podzadanie czekają w kolejce i wysyłają się same po powrocie sieci, bez duplikatów.
 
 IPAD
-Lista i szczegóły obok siebie, inspektor zadania przy tablicy, wiele okien i Stage Manager, przeciąganie zadań między oknami oraz skróty klawiszowe: ⌘K szukaj, ⌘N nowe zadanie, ⌘F filtr.
+Lista i szczegóły obok siebie, inspektor zadania przy tablicy, wiele okien i Stage Manager, przeciąganie zadań między oknami oraz skróty klawiszowe: ⌘K szukaj, ⌘N nowe zadanie, ⇧⌘F filtr.
 
 BEZPIECZEŃSTWO
 • Logowanie hasłem i kodem z aplikacji uwierzytelniającej.
