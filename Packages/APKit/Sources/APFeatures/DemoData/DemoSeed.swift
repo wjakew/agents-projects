@@ -184,10 +184,15 @@
       let assignee: DemoPerson? =
         i % 3 == 0 ? Self.me : (i % 11 == 7 ? nil : assignees[(i * 7 + 1) % assignees.count])
       let status = i == 0 ? "in_progress" : Self.statuses[(i * 5 + i / 4) % 4]
-      let dueOffset = [-3, -1, 0, 1, 2, 5, 9, 14, nil, nil][i % 10]
+      // Zadanie z treścią (WEB-1) jest na zrzutach do App Store: termin za dwa dni, etykiety pasujące do makiety.
+      let dueOffset = i == 0 ? 2 : [-3, -1, 0, 1, 2, 5, 9, 14, nil, nil][i % 10]
       var labels: [DemoJSON] = []
-      if i % 2 == 0 { labels.append(label(i / 2)) }
-      if i % 5 == 0 { labels.append(label(i / 5 + 2)) }
+      if i == 0 {
+        labels = [label(0), label(3)]
+      } else {
+        if i % 2 == 0 { labels.append(label(i / 2)) }
+        if i % 5 == 0 { labels.append(label(i / 5 + 2)) }
+      }
       let title =
         i < Self.titles.count ? Self.titles[i] : "\(Self.titles[i % Self.titles.count]) (\(i / Self.titles.count + 1))"
       var json: DemoJSON = [
