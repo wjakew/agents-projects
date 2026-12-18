@@ -580,3 +580,42 @@ enum ChatListItem: Identifiable {
     return items
   }
 }
+
+extension View {
+  /// Wątek obok rozmowy (kanał, Tablica): arkusz w wąskim układzie, inspektor obok w szerokim.
+  func chatThread(
+    _ thread: Binding<ChatMessage?>, compact: Bool,
+    @ViewBuilder sheet: @escaping (ChatMessage) -> some View,
+    @ViewBuilder inspector: @escaping (ChatMessage) -> some View
+  ) -> some View {
+    modifier(ChatThreadPresentation(thread: thread, compact: compact, sheet: sheet, inspector: inspector))
+  }
+}
+
+/// Tylko jedna prezentacja wątku naraz. `.inspector` w wąskim układzie sam jest arkuszem: obok `.sheet`
+/// na ekranie ze stosu nawigacji otwarcie wątku (np. z odpowiedzią agenta) zrywało stos karty Czat. Ekran
+/// wracał do listy kanałów, ścieżka stosu zostawała z kanałem, a kanały przestawały się otwierać.
+private struct ChatThreadPresentation<Sheet: View, Inspector: View>: ViewModifier {
+  @Binding var thread: ChatMessage?
+  let compact: Bool
+  let sheet: (ChatMessage) -> Sheet
+  let inspector: (ChatMessage) -> Inspector
+
+  func body(content: Content) -> some View {
+    if compact {
+      content.sheet(item: $thread) { root in
+        sheet(root)
+          .presentationDetents([.medium, .large])
+          .presentationDragIndicator(.visible)
+      }
+    } else {
+      content.inspector(isPresented: Binding(get: { thread != nil }, set: { if !$0 { thread = nil } })) {
+        if let root = thread {
+          inspector(root)
+            .id(root.id)
+            .inspectorColumnWidth(min: 320, ideal: 380, max: 520)
+        }
+      }
+    }
+  }
+}

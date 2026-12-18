@@ -59,19 +59,11 @@ struct ChatChannelView: View {
     }
     .onChange(of: model.newest?.id) { if atBottom { Task { await model.markRead(data) } } }
     .sheet(isPresented: $showsPinned) { pinnedSheet }
-    .sheet(item: compactThread) { root in
+    .chatThread($thread, compact: sizeClass == .compact) { root in
       ChatThreadView(root: root, channel: model.channel, onChanged: model.upsert, onOpenRef: openFromSheet)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-    }
-    .inspector(isPresented: regularThread) {
-      if let root = thread {
-        ChatThreadView(
-          root: root, channel: model.channel, onChanged: model.upsert, onOpenRef: open, onClose: { thread = nil }
-        )
-        .id(root.id)
-        .inspectorColumnWidth(min: 320, ideal: 380, max: 520)
-      }
+    } inspector: { root in
+      ChatThreadView(
+        root: root, channel: model.channel, onChanged: model.upsert, onOpenRef: open, onClose: { thread = nil })
     }
     .sheet(item: $editing) { m in ChatEditSheet(message: m) { model.upsert($0) } }
     .confirmationDialog(
@@ -182,14 +174,6 @@ struct ChatChannelView: View {
 
   private var deletingShown: Binding<Bool> {
     Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
-  }
-
-  private var compactThread: Binding<ChatMessage?> {
-    Binding(get: { sizeClass == .compact ? thread : nil }, set: { thread = $0 })
-  }
-
-  private var regularThread: Binding<Bool> {
-    Binding(get: { sizeClass != .compact && thread != nil }, set: { if !$0 { thread = nil } })
   }
 
   private func open(_ ref: ChatRef) {
