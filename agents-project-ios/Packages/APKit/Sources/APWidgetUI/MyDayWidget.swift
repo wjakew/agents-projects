@@ -15,7 +15,7 @@ public struct MyDayWidget: Widget {
     .configurationDisplayName("Mój dzień")
     .description("Zadania na dziś, zaległe i propozycje agentów do decyzji.")
     .supportedFamilies([
-      .systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline,
+      .systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline,
     ])
   }
 }
@@ -25,6 +25,7 @@ public struct MyDayWidgetView: View {
   /// Rozmiar podany wprost (testy migawek); w widgecie z otoczenia.
   let family: WidgetFamily?
   @Environment(\.widgetFamily) private var environmentFamily
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   public init(entry: SnapshotEntry, family: WidgetFamily? = nil) {
     self.entry = entry
@@ -49,6 +50,7 @@ public struct MyDayWidgetView: View {
     switch family ?? environmentFamily {
     case .systemSmall: small(s, a)
     case .systemLarge: large(s, a)
+    case .systemExtraLarge: extraLarge(s, a)
     case .accessoryCircular: MyDayCircular(today: a.openToday)
     case .accessoryRectangular: MyDayRectangular(snapshot: s, agenda: a)
     case .accessoryInline: MyDayInline(snapshot: s, agenda: a)
@@ -92,7 +94,7 @@ public struct MyDayWidgetView: View {
       HStack(alignment: .top, spacing: 12) {
         VStack(alignment: .leading, spacing: 2) { counts(s, a) }
           .frame(width: 86, alignment: .leading)
-        let rows = Array((week ? a.ordered : a.overdue + a.dueToday).prefix(3))
+        let rows = Array((week ? a.ordered : a.overdue + a.dueToday).prefix(rowLimit(3, typeSize)))
         if rows.isEmpty {
           empty(a)
         } else {
@@ -108,7 +110,36 @@ public struct MyDayWidgetView: View {
     }
   }
 
-  private func large(_ s: WidgetSnapshot, _ a: WidgetSnapshot.Agenda) -> some View {
+  /// iPad: agenda jak w dużym widgecie i obok to, co czeka na decyzję, z przyciskami.
+  private func extraLarge(_ s: WidgetSnapshot, _ a: WidgetSnapshot.Agenda) -> some View {
+    // Szerokości wprost: wiersze z przyciskami nie mogą wypchnąć prawej kolumny poza widget.
+    GeometryReader { geo in
+    let side = (geo.size.width - 33) * 0.45
+    HStack(alignment: .top, spacing: 16) {
+      large(s, a, footer: false)
+        .frame(width: geo.size.width - 33 - side)
+      Rectangle().fill(APColor.line).frame(width: 1).accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 4) {
+        WidgetHeader(icon: .bell, title: "Czeka na Ciebie", trailing: s.unread > 0 ? "\(s.unread)" : nil, staleSince: nil)
+        if s.inbox.isEmpty {
+          WidgetMessage(
+            title: "Wszystko przeczytane", detail: "Nowe propozycje agentów i wzmianki pojawią się tutaj.",
+            icon: .checkCircle, color: APColor.green)
+        } else {
+          ForEach(Array(s.inbox.prefix(rowLimit(5, typeSize)).enumerated()), id: \.element.id) { i, item in
+            if i > 0 { Divider().overlay(APColor.line) }
+            InboxRow(item: item, hide: s.hideContent, showsTime: true, actions: true).padding(.vertical, 5)
+          }
+        }
+        Spacer(minLength: 0)
+      }
+      .frame(width: side)
+    }
+    }
+  }
+
+  /// `footer`: odnośnik do propozycji pod listą; w bardzo dużym propozycje są w prawej kolumnie.
+  private func large(_ s: WidgetSnapshot, _ a: WidgetSnapshot.Agenda, rows: Int = 5, footer: Bool = true) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       WidgetHeader(icon: .home, title: title, trailing: longDateText, staleSince: stale(s))
       WeekStrip(days: s.days, today: a.today, overdue: a.overdue.count)
@@ -116,14 +147,15 @@ public struct MyDayWidgetView: View {
         let groups: [(String, [WidgetTask], Bool)] = [
           ("Zaległe", a.overdue, true), ("Dziś", a.dueToday, false), ("Wkrótce", week ? a.upcoming : [], false),
         ]
-        // Najwyżej 5 wierszy łącznie, od najpilniejszych.
-        let limited = limit(groups, to: 5)
+        // Najwyżej 5 wierszy łącznie (mniej przy dużym tekście), od najpilniejszych.
+        // Pasek tygodnia i stopka zajmują stałe miejsce: przy rozmiarach dostępności jeszcze jeden wiersz mniej.
+        let limited = limit(groups, to: rowLimit(rows, typeSize) - (typeSize.isAccessibilitySize ? 1 : 0))
         if limited.isEmpty {
           empty(a)
         }
         ForEach(limited, id: \.0) { title, tasks, red in
           Text(title)
-            .font(.system(size: 10, weight: .bold))
+            .wfont(10, .bold)
             .foregroundStyle(red ? APColor.red : APColor.sub)
             .padding(.top, 5)
             .padding(.bottom, 1)
@@ -133,17 +165,17 @@ public struct MyDayWidgetView: View {
         }
       }
       Spacer(minLength: 0)
-      if s.pendingProposals > 0 {
+      if footer && s.pendingProposals > 0 {
         Link(destination: WidgetLink.url(path: Route.proposals.webPath)) {
           HStack(spacing: 6) {
-            Lozenge("\(s.pendingProposals)", tone: .agent)
+            WidgetLozenge("\(s.pendingProposals)", tone: .agent)
             Text(
               "\(s.pendingProposals == 1 ? "propozycja agenta czeka" : "propozycje agentów czekają") na decyzję"
             )
-            .font(.system(size: 11, weight: .semibold))
+            .wfont(11, .semibold)
             .lineLimit(1)
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
+            Image(systemName: "chevron.right").wfont(11, .semibold).accessibilityHidden(true)
           }
           .foregroundStyle(APColor.agent)
           .padding(.top, 6)
@@ -178,6 +210,9 @@ struct WeekStrip: View {
   let days: [WidgetSnapshot.Day]
   let today: String
   let overdue: Int
+  @Environment(\.widgetRenderingMode) private var mode
+  @Environment(\.widgetForceTinted) private var force
+  private var tinted: Bool { Tint.isTinted(mode, force: force) }
 
   private static let style = Date.FormatStyle(locale: Locale(identifier: "pl_PL"), timeZone: TimeZone(identifier: "UTC")!)
 
@@ -189,19 +224,23 @@ struct WeekStrip: View {
         let isToday = day.date == today
         VStack(spacing: 1) {
           Text(date.formatted(Self.style.weekday(.abbreviated)))
-            .font(.system(size: 9))
+            .wfont(9)
           Text(date.formatted(Self.style.day()))
-            .font(.system(size: 12, weight: .bold))
+            .wfont(12, .bold)
             .monospacedDigit()
           Circle()
-            .fill(day.due > 0 ? (isToday ? APColor.onAccent : APColor.blue) : .clear)
+            .fill(day.due > 0 ? (isToday && !tinted ? APColor.onAccent : APColor.blue) : .clear)
             .frame(width: 4, height: 4)
         }
-        .foregroundStyle(isToday ? APColor.onAccent : APColor.ink)
+        .foregroundStyle(isToday && !tinted ? APColor.onAccent : APColor.ink)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 3)
-        .background(isToday ? APColor.blue : .clear, in: .rect(cornerRadius: 5))
-        .overlay { if !isToday { RoundedRectangle(cornerRadius: 5).stroke(APColor.line) } }
+        .background(isToday && !tinted ? APColor.blue : .clear, in: .rect(cornerRadius: 5))
+        .overlay {
+          // W trybie przyciemnionym dziś ma grubszy obrys zamiast wypełnienia (biały tekst zlałby się z tłem).
+          if !isToday { RoundedRectangle(cornerRadius: 5).stroke(APColor.line) }
+          else if tinted { RoundedRectangle(cornerRadius: 5).stroke(lineWidth: 2).widgetAccentable() }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
           "\(isToday ? "Dziś" : date.formatted(Self.style.weekday(.wide).day().month(.wide))), "

@@ -18,7 +18,7 @@ struct WidgetHeader: View {
     HStack(spacing: 5) {
       Icon(icon, size: 12).foregroundStyle(APColor.sub)
       Text(title)
-        .font(.system(size: 11, weight: .bold))
+        .wfont(11, .bold)
         .foregroundStyle(APColor.sub)
         .lineLimit(1)
         .layoutPriority(1)
@@ -28,14 +28,14 @@ struct WidgetHeader: View {
           Icon(.clock, size: 11)
           Text("dane z \(staleSince.formatted(.dateTime.hour().minute()))")
         }
-        .font(.system(size: 10, weight: .semibold))
+        .wfont(10, .semibold)
         .foregroundStyle(APColor.amber)
         .lineLimit(1)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Dane z \(staleSince.formatted(.dateTime.hour().minute())), bez nowszej synchronizacji")
       } else if let trailing {
         Text(trailing)
-          .font(.system(size: 10.5, weight: .semibold))
+          .wfont(10.5, .semibold)
           .foregroundStyle(APColor.sub)
           .lineLimit(1)
       }
@@ -53,12 +53,12 @@ struct BigCount: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 1) {
       Text(value, format: .number)
-        .font(.system(size: 30, weight: .bold))
+        .wfont(30, .bold)
         .monospacedDigit()
         .foregroundStyle(color)
         .widgetAccentable()
       Text(caption)
-        .font(.system(size: 11))
+        .wfont(11)
         .foregroundStyle(APColor.sub)
         .lineLimit(1)
     }
@@ -74,7 +74,7 @@ struct DotLine: View {
   var body: some View {
     HStack(spacing: 5) {
       Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true)
-      Text(text).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+      Text(text).wfont(11, .semibold).lineLimit(1).minimumScaleFactor(0.75)
     }
     .foregroundStyle(color)
   }
@@ -90,26 +90,25 @@ struct TaskCheck: View {
   let key: String
   let done: Bool
   var size: CGFloat = 16
+  @Environment(\.dynamicTypeSize) private var typeSize
+  private var scale: CGFloat { WidgetFont.scale(typeSize) }
 
   var body: some View {
     Button(intent: ToggleTaskIntent(taskKey: key)) {
-      ZStack {
-        if done {
-          Circle().fill(APColor.green)
-          Image(systemName: "checkmark")
-            .font(.system(size: size * 0.55, weight: .bold))
-            .foregroundStyle(APColor.onAccent)
-        } else {
-          Circle().strokeBorder(APColor.sub.opacity(0.7), lineWidth: 1.5)
-        }
-      }
-      .frame(width: size, height: size)
-      .widgetAccentable()
+      // Symbol z wyciętym znakiem: czytelny także w trybie przyciemnionym (jeden kolor).
+      Image(systemName: done ? "checkmark.circle.fill" : "circle")
+        .resizable()
+        .fontWeight(done ? .regular : .light)
+        .foregroundStyle(done ? APColor.green : APColor.sub.opacity(0.8))
+        .frame(width: size * scale, height: size * scale)
+        .widgetAccentable()
       .padding(2)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(done ? "Cofnij odhaczenie \(key)" : "Odhacz \(key)")
+    // Jak w aplikacji („Oznacz jako gotowe”); klucz odróżnia przyciski sąsiednich wierszy.
+    .accessibilityLabel(done ? "Przywróć zadanie \(key)" : "Oznacz \(key) jako gotowe")
+    .accessibilityAddTraits(done ? .isSelected : [])
   }
 }
 
@@ -122,7 +121,7 @@ struct TaskTitle: View {
 
   var body: some View {
     Text(title)
-      .font(.system(size: size, weight: .medium))
+      .wfont(size, .medium)
       .strikethrough(done, color: APColor.sub)
       .foregroundStyle(done ? APColor.sub : APColor.ink)
       .lineLimit(1)
@@ -163,7 +162,7 @@ struct CompactTaskRow: View {
           PriorityIcon(task.priority, size: 11)
           TaskTitle(title: task.title, done: task.isDone, hide: hide, size: 12)
           Spacer(minLength: 2)
-          TaskTrailing(key: task.key, due: task.dueDate, today: today, done: task.isDone).font(.system(size: 10))
+          TaskTrailing(key: task.key, due: task.dueDate, today: today, done: task.isDone).wfont(10)
         }
       }
       .accessibilityElement(children: .combine)
@@ -185,9 +184,9 @@ struct TaskRow: View {
           TaskTitle(title: task.title, done: task.isDone, hide: hide)
           HStack(spacing: 5) {
             PriorityIcon(task.priority, size: 11)
-            Text(task.key).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(APColor.sub)
-            if task.status != .todo && !task.isDone { StatusLozenge(task.status).scaleEffect(0.85, anchor: .leading) }
-            TaskTrailing(key: task.key, due: task.dueDate, today: today, done: task.isDone).font(.system(size: 10.5))
+            Text(task.key).wfont(10.5, .semibold).foregroundStyle(APColor.sub)
+            if task.status != .todo && !task.isDone { WidgetLozenge(task.status).scaleEffect(0.85, anchor: .leading) }
+            TaskTrailing(key: task.key, due: task.dueDate, today: today, done: task.isDone).wfont(10.5)
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -220,8 +219,8 @@ struct WidgetMessage: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       if let icon { Icon(icon, size: 16).foregroundStyle(color) }
-      Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(APColor.ink)
-      Text(detail).font(.system(size: 11)).foregroundStyle(APColor.sub).fixedSize(horizontal: false, vertical: true)
+      Text(title).wfont(13, .semibold).foregroundStyle(APColor.ink)
+      Text(detail).wfont(11).foregroundStyle(APColor.sub).fixedSize(horizontal: false, vertical: true)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     .accessibilityElement(children: .combine)
@@ -253,5 +252,113 @@ extension View {
   /// Tło widgetu w kolorze aplikacji (w trybie przyciemnionym system je zastępuje).
   func widgetBackground() -> some View {
     containerBackground(for: .widget) { APColor.bg }
+  }
+}
+
+// MARK: Duży tekst i tryb przyciemniony (W4)
+
+extension EnvironmentValues {
+  /// Testy zrzutów: widok jak w trybie przyciemnionym albo przezroczystym (system ustawia go sam).
+  @Entry var widgetForceTinted = false
+}
+
+/// Czcionka widgetu rośnie z rozmiarem tekstu, ale najwyżej o 30%: widget ma stałą wielkość,
+/// więc przy dużym tekście pokazuje mniej wierszy (`rowLimit`) zamiast ucinać.
+struct WidgetFont: ViewModifier {
+  let size: CGFloat
+  let weight: Font.Weight
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  func body(content: Content) -> some View {
+    content.font(.system(size: size * Self.scale(typeSize), weight: weight))
+  }
+
+  static func scale(_ size: DynamicTypeSize) -> CGFloat {
+    switch size {
+    case .xSmall: 0.88
+    case .small: 0.92
+    case .medium: 0.96
+    case .large: 1
+    case .xLarge: 1.08
+    case .xxLarge: 1.16
+    case .xxxLarge: 1.24
+    default: 1.3
+    }
+  }
+}
+
+extension View {
+  func wfont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> some View {
+    modifier(WidgetFont(size: size, weight: weight))
+  }
+}
+
+/// Liczba wierszy listy przy danym rozmiarze tekstu: o jeden mniej od xxLarge (czcionka i tak rośnie najwyżej o 30%).
+func rowLimit(_ normal: Int, _ size: DynamicTypeSize) -> Int {
+  max(1, normal - (size >= .xxLarge ? 1 : 0))
+}
+
+/// Tryb przyciemniony i przezroczysty: system zostawia tylko kształt treści (kanał alfa) w jednym kolorze.
+/// Wypełnione tło z tekstem na nim zlewa się wtedy w jedną plamę, więc takie elementy dostają obrys.
+struct Tint {
+  @MainActor static func isTinted(_ mode: WidgetRenderingMode, force: Bool) -> Bool { force || mode != .fullColor }
+}
+
+/// Znacznik jak w aplikacji; w trybie przyciemnionym obrys zamiast wypełnienia.
+struct WidgetLozenge: View {
+  let text: String
+  let tone: Tone
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.widgetRenderingMode) private var mode
+  @Environment(\.widgetForceTinted) private var force
+
+  init(_ text: String, tone: Tone = .grey) {
+    self.text = text
+    self.tone = tone
+  }
+
+  init(_ status: TaskStatus) {
+    self.init(status.label, tone: status.tone)
+  }
+
+  var body: some View {
+    // Własny rysunek zamiast Lozenge z APDesign: tamten rośnie z tekstem bez limitu i w widgecie się ucina.
+    let tinted = Tint.isTinted(mode, force: force)
+    let colors = APColor.lozenge(tone)
+    Text(text.uppercased())
+      .wfont(11, .bold)
+      .lineLimit(1)
+      .padding(.horizontal, 6)
+      .frame(minHeight: 18 * WidgetFont.scale(typeSize))
+      .foregroundStyle(tinted ? Color.primary : colors.foreground)
+      .background(tinted ? .clear : colors.background, in: .rect(cornerRadius: 3))
+      .overlay { if tinted { RoundedRectangle(cornerRadius: 3).stroke(lineWidth: 1) } }
+      .layoutPriority(1)
+      .accessibilityLabel(text)
+  }
+}
+
+/// Awatar osoby; w trybie przyciemnionym inicjały w obrysie.
+struct WidgetAvatar: View {
+  let name: String
+  let colorHex: String
+  var size: CGFloat = 20
+  @Environment(\.widgetRenderingMode) private var mode
+  @Environment(\.widgetForceTinted) private var force
+
+  var body: some View {
+    if Tint.isTinted(mode, force: force) {
+      Text(initials)
+        .font(.system(size: size * 0.42, weight: .bold))
+        .frame(width: size, height: size)
+        .overlay(Circle().stroke(lineWidth: 1))
+        .accessibilityLabel(name)
+    } else {
+      Avatar(name: name, colorHex: colorHex, size: size)
+    }
+  }
+
+  private var initials: String {
+    name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
   }
 }

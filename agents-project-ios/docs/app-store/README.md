@@ -1,6 +1,6 @@
-# Materiały do App Store (wersja 1.0)
+# Materiały do App Store (wersja 1.1)
 
-Wszystko, co trzeba wpisać w App Store Connect przy pierwszym wydaniu. Wartości w nawiasach `<…>` uzupełnia właściciel konta Apple Developer przed wysyłką; w repozytorium nie ma sekretów.
+Wszystko, co trzeba wpisać w App Store Connect przy wydaniu (pierwsze: 1.0, teraz 1.1 z widgetami). Wartości w nawiasach `<…>` uzupełnia właściciel konta Apple Developer przed wysyłką; w repozytorium nie ma sekretów.
 
 | Plik | Pole w App Store Connect |
 |---|---|
@@ -20,16 +20,16 @@ Układ katalogu `metadata/` odpowiada `fastlane deliver`, gdyby wysyłka miała 
 
 ## Limity znaków
 
-`scripts/store-texts.sh` liczy znaki Unicode (jak App Store Connect) i kończy się błędem przy przekroczeniu. Stan dla wersji 1.0:
+`scripts/store-texts.sh` liczy znaki Unicode (jak App Store Connect) i kończy się błędem przy przekroczeniu. Stan dla wersji 1.1:
 
 | Pole | Znaki | Limit |
 |---|---|---|
 | Nazwa | 14 | 30 |
 | Podtytuł | 30 | 30 |
 | Tekst promocyjny | 140 | 170 |
-| Opis | 2622 | 4000 |
+| Opis | 2888 | 4000 |
 | Słowa kluczowe | 93 (97 bajtów UTF-8) | 100 |
-| Co nowego | 409 | 4000 |
+| Co nowego | 427 | 4000 |
 
 Słowa kluczowe nie powtarzają słów z nazwy i podtytułu (App Store i tak je indeksuje) i nie zawierają nazw cudzych produktów (np. „Jira”), bo to częsty powód odrzucenia.
 

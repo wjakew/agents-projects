@@ -16,7 +16,7 @@ public struct InboxWidget: Widget {
     .configurationDisplayName("Czeka na Ciebie")
     .description("Propozycje agentów, wzmianki i przypisania, które czekają na Ciebie.")
     .supportedFamilies([
-      .systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline,
+      .systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline,
     ])
   }
 }
@@ -25,6 +25,7 @@ public struct InboxWidgetView: View {
   let entry: SnapshotEntry
   let family: WidgetFamily?
   @Environment(\.widgetFamily) private var environmentFamily
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   public init(entry: SnapshotEntry, family: WidgetFamily? = nil) {
     self.entry = entry
@@ -37,6 +38,7 @@ public struct InboxWidgetView: View {
         switch family ?? environmentFamily {
         case .systemSmall: small(snapshot)
         case .systemLarge: list(snapshot, rows: 5, header: count(snapshot.unread, ("nieprzeczytane", "nieprzeczytane", "nieprzeczytanych")), actions: true)
+        case .systemExtraLarge: columns(snapshot)
         case .accessoryCircular: InboxCircular(value: proposalsOnly ? snapshot.pendingProposals : snapshot.unread, proposals: proposalsOnly)
         case .accessoryRectangular: InboxRectangular(snapshot: snapshot, proposalsOnly: proposalsOnly)
         case .accessoryInline: InboxInline(snapshot: snapshot, proposalsOnly: proposalsOnly)
@@ -64,6 +66,51 @@ public struct InboxWidgetView: View {
     out.inbox = s.inbox.filter { kinds.contains($0.kind) }
     if !kinds.contains(.proposal) { out.pendingProposals = 0 }
     return out
+  }
+
+  /// iPad: propozycje agentów i powiadomienia w dwóch kolumnach, z przyciskami.
+  private func columns(_ s: WidgetSnapshot) -> some View {
+    let proposals = s.inbox.filter { $0.kind == .proposal }
+    let other = s.inbox.filter { $0.kind != .proposal }
+    return VStack(alignment: .leading, spacing: 6) {
+      WidgetHeader(
+        icon: .bell, title: title, trailing: count(s.unread, ("nieprzeczytane", "nieprzeczytane", "nieprzeczytanych")),
+        staleSince: stale(s))
+      if s.inbox.isEmpty {
+        WidgetMessage(
+          title: "Wszystko przeczytane", detail: "Nowe propozycje agentów i wzmianki pojawią się tutaj.",
+          icon: .checkCircle, color: APColor.green)
+      } else {
+        let both = kinds.contains(.proposal) && kinds != [.proposal]
+        GeometryReader { geo in
+          let width = both ? (geo.size.width - 16) / 2 : geo.size.width
+          HStack(alignment: .top, spacing: 16) {
+            if kinds.contains(.proposal) {
+              column("Propozycje agentów", proposals, empty: "Nic do decyzji.", s).frame(width: width)
+            }
+            if kinds != [.proposal] {
+              column("Wzmianki i przypisania", other, empty: "Brak nowych powiadomień.", s).frame(width: width)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private func column(_ heading: String, _ items: [WidgetInboxItem], empty: String, _ s: WidgetSnapshot) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(heading).wfont(10, .bold).foregroundStyle(APColor.sub).padding(.bottom, 2)
+        .accessibilityAddTraits(.isHeader)
+      if items.isEmpty {
+        Text(empty).wfont(11).foregroundStyle(APColor.sub).padding(.top, 4)
+      }
+      ForEach(Array(items.prefix(rowLimit(4, typeSize)).enumerated()), id: \.element.id) { i, item in
+        if i > 0 { Divider().overlay(APColor.line) }
+        InboxRow(item: item, hide: s.hideContent, showsTime: true, actions: true).padding(.vertical, 5)
+      }
+      Spacer(minLength: 0)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private func small(_ s: WidgetSnapshot) -> some View {
@@ -94,7 +141,7 @@ public struct InboxWidgetView: View {
           icon: .checkCircle, color: APColor.green)
       } else {
         VStack(alignment: .leading, spacing: 0) {
-          ForEach(Array(s.inbox.prefix(rows).enumerated()), id: \.element.id) { i, item in
+          ForEach(Array(s.inbox.prefix(rowLimit(rows, typeSize)).enumerated()), id: \.element.id) { i, item in
             if i > 0 { Divider().overlay(APColor.line) }
             InboxRow(item: item, hide: s.hideContent, showsTime: rows > 2, actions: actions).padding(.vertical, 5)
           }
@@ -141,20 +188,20 @@ struct InboxRow: View {
     Link(destination: WidgetLink.url(path: item.path)) {
       VStack(alignment: .leading, spacing: 3) {
         HStack(spacing: 5) {
-          Lozenge(item.kind.label, tone: item.kind.tone).scaleEffect(0.9, anchor: .leading)
+          WidgetLozenge(item.kind.label, tone: item.kind.tone).scaleEffect(0.9, anchor: .leading)
           Text([item.who, item.context].compactMap { $0 }.joined(separator: " · "))
-            .font(.system(size: 10.5))
+            .wfont(10.5)
             .foregroundStyle(APColor.sub)
             .lineLimit(1)
           Spacer(minLength: 0)
           if showsTime {
             Text(item.at, format: .dateTime.hour().minute())
-              .font(.system(size: 10))
+              .wfont(10)
               .foregroundStyle(APColor.sub)
           }
         }
         Text(item.text)
-          .font(.system(size: 12.5, weight: .medium))
+          .wfont(12.5, .medium)
           .foregroundStyle(APColor.ink)
           .lineLimit(1)
           .privacySensitive(hide)
@@ -171,14 +218,18 @@ struct ActionButton<I: AppIntent>: View {
   let symbol: String
   let color: Color
   let label: String
+  @Environment(\.widgetRenderingMode) private var mode
+  @Environment(\.widgetForceTinted) private var force
 
   var body: some View {
+    let tinted = Tint.isTinted(mode, force: force)
     Button(intent: intent) {
       Image(systemName: symbol)
-        .font(.system(size: 11, weight: .bold))
+        .wfont(11, .bold)
         .foregroundStyle(color)
         .frame(width: 26, height: 26)
-        .background(APColor.soft, in: .circle)
+        .background(tinted ? .clear : APColor.soft, in: .circle)
+        .overlay { if tinted { Circle().stroke(lineWidth: 1) } }
         .widgetAccentable()
     }
     .buttonStyle(.plain)

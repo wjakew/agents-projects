@@ -135,20 +135,23 @@ public struct ContentWidgetView: View {
 struct ProgressBar: View {
   let stats: WidgetProjectStats
   var height: CGFloat = 6
+  @Environment(\.widgetRenderingMode) private var mode
+  @Environment(\.widgetForceTinted) private var force
 
   var body: some View {
     let f = stats.fractions
+    // W trybie przyciemnionym kolory znikają: odcienie odróżnia przezroczystość (gotowe najmocniej).
+    let tinted = Tint.isTinted(mode, force: force)
     GeometryReader { geo in
       HStack(spacing: 0) {
-        Rectangle().fill(APColor.green).frame(width: geo.size.width * f.done)
-        Rectangle().fill(APColor.blue).frame(width: geo.size.width * f.review)
-        Rectangle().fill(APColor.red).frame(width: geo.size.width * f.overdue)
+        Rectangle().fill(APColor.green).frame(width: geo.size.width * f.done).widgetAccentable()
+        Rectangle().fill(APColor.blue.opacity(tinted ? 0.55 : 1)).frame(width: geo.size.width * f.review)
+        Rectangle().fill(APColor.red.opacity(tinted ? 0.35 : 1)).frame(width: geo.size.width * f.overdue)
         Spacer(minLength: 0)
       }
-      .widgetAccentable()
     }
     .frame(height: height)
-    .background(APColor.soft)
+    .background(APColor.soft.opacity(tinted ? 0.15 : 1))
     .clipShape(.capsule)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("\(stats.done) z \(stats.total) gotowe, \(stats.percent) procent")
@@ -163,8 +166,8 @@ struct StatColumn: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text(value, format: .number).font(.system(size: 15, weight: .bold)).monospacedDigit().foregroundStyle(color)
-      Text(label).font(.system(size: 10)).foregroundStyle(APColor.sub).lineLimit(1)
+      Text(value, format: .number).wfont(15, .bold).monospacedDigit().foregroundStyle(color)
+      Text(label).wfont(10).foregroundStyle(APColor.sub).lineLimit(1)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .combine)
@@ -172,6 +175,7 @@ struct StatColumn: View {
 }
 
 struct ProjectView: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let p: ProjectContent
   let header: WidgetHeader
   let size: WidgetFamily
@@ -189,23 +193,23 @@ struct ProjectView: View {
           Circle().stroke(APColor.soft, lineWidth: 7)
           Circle().trim(from: 0, to: Double(s.percent) / 100).stroke(APColor.green, style: .init(lineWidth: 7, lineCap: .round))
             .rotationEffect(.degrees(-90)).widgetAccentable()
-          Text("\(s.percent)%").font(.system(size: 15, weight: .bold)).monospacedDigit()
+          Text("\(s.percent)%").wfont(15, .bold).monospacedDigit()
         }
         .frame(width: 58, height: 58)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(s.percent) procent gotowe")
         Spacer(minLength: 0)
-        Text(s.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+        Text(s.name).wfont(12, .semibold).lineLimit(1)
         Text(s.inReview > 0 ? "\(s.inReview) do przeglądu" : "\(s.done) z \(s.total) gotowe")
-          .font(.system(size: 11)).foregroundStyle(APColor.sub).lineLimit(1)
+          .wfont(11).foregroundStyle(APColor.sub).lineLimit(1)
       }
     default:
       VStack(alignment: .leading, spacing: 6) {
         header
         HStack(alignment: .firstTextBaseline) {
-          Text("\(s.done) z \(s.total)").font(.system(size: 20, weight: .bold)).monospacedDigit()
+          Text("\(s.done) z \(s.total)").wfont(20, .bold).monospacedDigit()
           Spacer()
-          Text("gotowe · \(s.percent)%").font(.system(size: 11)).foregroundStyle(APColor.sub)
+          Text("gotowe · \(s.percent)%").wfont(11).foregroundStyle(APColor.sub)
         }
         ProgressBar(stats: s)
         HStack {
@@ -215,11 +219,11 @@ struct ProjectView: View {
         }
         .padding(.top, 2)
         if size == .systemLarge {
-          Text(p.listTitle).font(.system(size: 10, weight: .bold)).foregroundStyle(APColor.sub).padding(.top, 6)
+          Text(p.listTitle).wfont(10, .bold).foregroundStyle(APColor.sub).padding(.top, 6)
           if p.list.isEmpty {
-            Text("Brak zadań na tej liście.").font(.system(size: 11)).foregroundStyle(APColor.sub)
+            Text("Brak zadań na tej liście.").wfont(11).foregroundStyle(APColor.sub)
           }
-          ForEach(p.list) { task in
+          ForEach(p.list.prefix(rowLimit(ProjectContent.maxList, typeSize))) { task in
             ListTaskRow(task: task, today: today, hide: hide, showsStatus: false).padding(.vertical, 3)
           }
         }
@@ -232,6 +236,7 @@ struct ProjectView: View {
 // MARK: Projekty
 
 struct ProjectsView: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let p: ProjectsContent
   let header: WidgetHeader
   let size: WidgetFamily
@@ -256,16 +261,16 @@ struct ProjectsView: View {
     } else {
       VStack(alignment: .leading, spacing: 4) {
         header
-        ForEach(p.projects.prefix(size == .systemLarge ? ProjectsContent.maxProjects : 3)) { s in
+        ForEach(p.projects.prefix(rowLimit(size == .systemLarge ? ProjectsContent.maxProjects : 3, typeSize))) { s in
           Link(destination: WidgetLink.url(path: s.path)) {
             VStack(alignment: .leading, spacing: 4) {
               HStack(spacing: 5) {
                 if size == .systemLarge {
-                  Text(s.key).font(.system(size: 10.5, weight: .bold)).foregroundStyle(APColor.sub)
+                  Text(s.key).wfont(10.5, .bold).foregroundStyle(APColor.sub)
                 }
-                Text(s.name).font(.system(size: 12, weight: .medium)).foregroundStyle(APColor.ink).lineLimit(1)
+                Text(s.name).wfont(12, .medium).foregroundStyle(APColor.ink).lineLimit(1)
                 Spacer(minLength: 2)
-                Text("\(s.done) z \(s.total)").font(.system(size: 10.5)).foregroundStyle(APColor.sub).monospacedDigit()
+                Text("\(s.done) z \(s.total)").wfont(10.5).foregroundStyle(APColor.sub).monospacedDigit()
               }
               ProgressBar(stats: s, height: 5)
             }
@@ -299,14 +304,14 @@ struct ListTaskRow: View {
             TaskTitle(title: task.title, done: done, hide: hide)
             HStack(spacing: 5) {
               PriorityIcon(task.priority, size: 11)
-              Text(task.key).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(APColor.sub)
-              if showsStatus && task.status != .todo && !done { StatusLozenge(task.status).scaleEffect(0.85, anchor: .leading) }
-              TaskTrailing(key: task.key, due: task.dueDate, today: today, done: done).font(.system(size: 10.5))
+              Text(task.key).wfont(10.5, .semibold).foregroundStyle(APColor.sub)
+              if showsStatus && task.status != .todo && !done { WidgetLozenge(task.status).scaleEffect(0.85, anchor: .leading) }
+              TaskTrailing(key: task.key, due: task.dueDate, today: today, done: done).wfont(10.5)
             }
           }
           Spacer(minLength: 2)
           if let name = task.assignee {
-            Avatar(name: name, colorHex: task.assigneeColor ?? "#5b6880", size: 20)
+            WidgetAvatar(name: name, colorHex: task.assigneeColor ?? "#5b6880", size: 20)
               .overlay(alignment: .bottomTrailing) {
                 if task.assigneeIsAgent {
                   Circle().fill(APColor.agent).frame(width: 7, height: 7).overlay(Circle().stroke(APColor.bg, lineWidth: 1))
@@ -323,6 +328,7 @@ struct ListTaskRow: View {
 }
 
 struct TasksView: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let t: TasksContent
   let header: WidgetHeader
   let size: WidgetFamily
@@ -342,9 +348,9 @@ struct TasksView: View {
           color: t.allOverdue && t.count > 0 ? APColor.red : APColor.ink)
         Spacer(minLength: 4)
         if let oldest = t.oldestDue, let date = DateText.date(oldest) {
-          Text("najstarsze: \(date.formatted(Self.short))").font(.system(size: 11, weight: .medium)).foregroundStyle(APColor.sub)
+          Text("najstarsze: \(date.formatted(Self.short))").wfont(11, .medium).foregroundStyle(APColor.sub)
         } else if let first = t.tasks.first {
-          Text(first.key).font(.system(size: 11, weight: .semibold)).foregroundStyle(APColor.sub)
+          Text(first.key).wfont(11, .semibold).foregroundStyle(APColor.sub)
         }
       }
     default:
@@ -354,7 +360,7 @@ struct TasksView: View {
           WidgetMessage(title: "Nic tutaj", detail: "Żadne zadanie nie pasuje do filtra.", icon: .checkCircle, color: APColor.green)
         } else if size == .systemMedium {
           VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(t.tasks.prefix(3).enumerated()), id: \.element.key) { i, task in
+            ForEach(Array(t.tasks.prefix(rowLimit(3, typeSize)).enumerated()), id: \.element.key) { i, task in
               if i > 0 { Divider().overlay(APColor.line) }
               HStack(spacing: 4) {
                 TaskCheck(key: task.key, done: task.status == .done, size: 15)
@@ -364,7 +370,7 @@ struct TasksView: View {
                     TaskTitle(title: task.title, done: task.status == .done, hide: hide, size: 12)
                     Spacer(minLength: 2)
                     TaskTrailing(key: task.key, due: task.dueDate, today: today, done: task.status == .done)
-                      .font(.system(size: 10))
+                      .wfont(10)
                   }
                 }
                 .accessibilityElement(children: .combine)
@@ -374,15 +380,15 @@ struct TasksView: View {
           }
           Spacer(minLength: 0)
         } else {
-          ForEach(t.tasks) { task in
+          ForEach(t.tasks.prefix(rowLimit(TasksContent.maxTasks, typeSize))) { task in
             ListTaskRow(task: task, today: today, hide: hide).padding(.vertical, 3)
           }
           Spacer(minLength: 0)
           Link(destination: WidgetLink.url(path: Route.tasks.webPath)) {
             HStack {
-              Text("Otwórz w Zadaniach").font(.system(size: 11, weight: .semibold))
+              Text("Otwórz w Zadaniach").wfont(11, .semibold)
               Spacer()
-              Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
+              Image(systemName: "chevron.right").wfont(11, .semibold).accessibilityHidden(true)
             }
             .foregroundStyle(APColor.blue)
             .padding(.top, 6)
@@ -434,20 +440,20 @@ struct ChangeRow: View {
   var body: some View {
     Link(destination: WidgetLink.url(path: change.path)) {
       HStack(alignment: .top, spacing: 6) {
-        Avatar(name: change.who, colorHex: change.whoColor ?? "#5b6880", size: 20)
+        WidgetAvatar(name: change.who, colorHex: change.whoColor ?? "#5b6880", size: 20)
         VStack(alignment: .leading, spacing: 1) {
           HStack(spacing: 4) {
-            Text(change.who).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(APColor.ink).lineLimit(1)
-            if change.isAgent { Lozenge("Agent", tone: .agent).scaleEffect(0.8, anchor: .leading) }
+            Text(change.who).wfont(11.5, .semibold).foregroundStyle(APColor.ink).lineLimit(1)
+            if change.isAgent { WidgetLozenge("Agent", tone: .agent).scaleEffect(0.8, anchor: .leading) }
           }
-          Text(change.text).font(.system(size: 11.5)).foregroundStyle(APColor.ink).lineLimit(1).privacySensitive(hide)
+          Text(change.text).wfont(11.5).foregroundStyle(APColor.ink).lineLimit(1).privacySensitive(hide)
           if let behalf = change.onBehalf {
-            Text(behalf).font(.system(size: 10)).foregroundStyle(APColor.sub).lineLimit(1)
+            Text(behalf).wfont(10).foregroundStyle(APColor.sub).lineLimit(1)
           }
         }
         Spacer(minLength: 2)
         if showsTime {
-          Text(change.at, format: .dateTime.hour().minute()).font(.system(size: 10)).foregroundStyle(APColor.sub)
+          Text(change.at, format: .dateTime.hour().minute()).wfont(10).foregroundStyle(APColor.sub)
         }
       }
     }
@@ -456,6 +462,7 @@ struct ChangeRow: View {
 }
 
 struct ActivityView: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let a: ActivityContent
   let header: WidgetHeader
   let size: WidgetFamily
@@ -470,8 +477,8 @@ struct ActivityView: View {
         header
         MiniHeatmap(days: a.days, max: a.max, weeks: 7, cell: 10).padding(.top, 4)
         Spacer(minLength: 2)
-        Text(count(todays.all, ("zmiana", "zmiany", "zmian")) + " dziś").font(.system(size: 12, weight: .semibold)).lineLimit(1)
-        Text("\(todays.agents) przez agentów").font(.system(size: 11)).foregroundStyle(APColor.agent).lineLimit(1)
+        Text(count(todays.all, ("zmiana", "zmiany", "zmian")) + " dziś").wfont(12, .semibold).lineLimit(1)
+        Text("\(todays.agents) przez agentów").wfont(11).foregroundStyle(APColor.agent).lineLimit(1)
       }
     case .systemMedium:
       VStack(alignment: .leading, spacing: 6) {
@@ -479,10 +486,10 @@ struct ActivityView: View {
         HStack(alignment: .top, spacing: 12) {
           VStack(alignment: .leading, spacing: 5) {
             MiniHeatmap(days: a.days, max: a.max, weeks: 5, cell: 9)
-            Text(count(todays.all, ("zmiana", "zmiany", "zmian")) + " dziś").font(.system(size: 10.5)).foregroundStyle(APColor.sub)
+            Text(count(todays.all, ("zmiana", "zmiany", "zmian")) + " dziś").wfont(10.5).foregroundStyle(APColor.sub)
           }
           VStack(alignment: .leading, spacing: 6) {
-            if a.changes.isEmpty { Text("Brak zmian.").font(.system(size: 11)).foregroundStyle(APColor.sub) }
+            if a.changes.isEmpty { Text("Brak zmian.").wfont(11).foregroundStyle(APColor.sub) }
             ForEach(a.changes.prefix(2)) { ChangeRow(change: $0, hide: hide) }
           }
         }
@@ -494,14 +501,14 @@ struct ActivityView: View {
           MiniHeatmap(days: a.days, max: a.max, weeks: 14, cell: 10)
           Spacer()
           VStack(alignment: .trailing, spacing: 1) {
-            Text(todays.all, format: .number).font(.system(size: 24, weight: .bold)).monospacedDigit().widgetAccentable()
-            Text("zmian dziś · \(todays.agents) agentów").font(.system(size: 10.5)).foregroundStyle(APColor.sub)
+            Text(todays.all, format: .number).wfont(24, .bold).monospacedDigit().widgetAccentable()
+            Text("zmian dziś · \(todays.agents) agentów").wfont(10.5).foregroundStyle(APColor.sub)
           }
         }
         if a.changes.isEmpty {
           WidgetMessage(title: "Cisza", detail: "Nowe zmiany ludzi i agentów pojawią się tutaj.")
         }
-        ForEach(a.changes.prefix(ActivityContent.maxChanges)) { ChangeRow(change: $0, hide: hide).padding(.vertical, 2) }
+        ForEach(a.changes.prefix(rowLimit(ActivityContent.maxChanges, typeSize))) { ChangeRow(change: $0, hide: hide).padding(.vertical, 2) }
         Spacer(minLength: 0)
       }
     }

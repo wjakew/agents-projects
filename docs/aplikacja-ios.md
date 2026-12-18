@@ -87,6 +87,12 @@ Operacje wrażliwe (zmiana hasła, wylogowanie innego urządzenia, każda zmiana
 - Wzmianki `@Agent AI` w komentarzach (zadania, notatki, diagramy, dyskusja projektu `/projects/{key}/comments`) i na czacie: agent jest w podpowiedziach `@` (`/principals/search`), odpowiada komentarzem w tym samym miejscu. Zmiany agenta w Aktywności mają dopisek „na prośbę …” z `data.onBehalfOf` (nazwa z `GET /principals`).
 - Administracja → Agent AI: ustawienia (`GET/PUT /admin/assistant/settings`, klucz wysyłany raz i nigdy nie zapisywany w telefonie), test połączenia i lista modeli (`POST …/test`, `…/models`), zużycie (`GET …/usage`) i dziennik zapytań (`GET …/runs`). Zapisy i testy wymagają step-upu jak inne panele administracji.
 
+### Widgety (ADR-030)
+
+- Widgety nie łączą się z serwerem. Aplikacja zapisuje migawkę (Mój dzień, skrzynka, liczniki) i treść skonfigurowanych widgetów w grupie aplikacji po synchronizacji, po zmianie danych z SSE i w `BGAppRefreshTask` (najwcześniej co 30 min). Przy `policy.requireBiometric` treść jest oznaczona jako prywatna i znika na zablokowanym telefonie.
+- Działania z widgetu (odhaczenie zadania, przeczytane, decyzja o propozycji) czekają w grupie aplikacji; aplikacja wysyła je zwykłymi zapisami (`PATCH /tasks/{key}`, akcje powiadomień, akceptacja i odrzucenie propozycji) z `Idempotency-Key` równym identyfikatorowi działania, więc ponowienie nie tworzy duplikatu.
+- Rozszerzenie powiadomień przepisuje `aps.badge` do licznika nieprzeczytanych w widgetach.
+
 ## 8. Powiadomienia push
 
 Gdy `handshake.push.available`, poproś o zgodę (`UNUserNotificationCenter`), zarejestruj się w APNs i wyślij token: `PUT /mobile/devices/current/push` z `token` (hex) i `environment` (`sandbox` dla Xcode/TestFlight z certyfikatem deweloperskim, `production` dla App Store i TestFlight). Po zmianie tokenu wyślij go ponownie. Wyłączenie: `DELETE /mobile/devices/current/push`.

@@ -1,7 +1,6 @@
-Pierwsza wersja aplikacji Agents Project na iPhone i iPad:
-• Mój dzień, zadania z filtrami i tablica projektu z przeciąganiem kart.
-• Propozycje agentów AI z akceptacją także z ekranu blokady.
-• Notatki w markdown, diagramy i artefakty.
-• Praca bez sieci z kolejką zmian.
-• Panele administracji: użytkownicy, agenci, aplikacja mobilna, poczta.
-• Na iPadzie: wiele okien, inspektor zadania i skróty klawiszowe.
+Widgety na ekran startowy, ekran blokady i StandBy:
+• Mój dzień, Czeka na Ciebie, Projekt, Projekty, Zadania i Aktywność, od małego do bardzo dużego na iPadzie.
+• Własne warianty w Ustawieniach → Widgety: projekt, filtr zadań, zakres dni.
+• Odhaczanie zadań, akceptacja propozycji agentów i „Przeczytane” prosto z widgetu.
+• Ukrywanie tytułów na zablokowanym telefonie.
+• Duży tekst, tryb ciemny, przyciemniony i przezroczysty.

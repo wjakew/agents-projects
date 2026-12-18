@@ -107,7 +107,7 @@ footer{border-top:1px solid var(--line);color:var(--sub);font-size:14px}
 </div></header>
 
 <nav class="toc" aria-label="Sekcje"><div class="scroll">
- <a href="#decyzje">Przyjęte decyzje</a><a href="#struktura">Struktura</a><a href="#zasady">Zasady i DoD</a><a href="#i0">I0</a><a href="#i1">I1</a><a href="#i2">I2</a><a href="#i3">I3</a><a href="#i4">I4</a><a href="#i5">I5</a><a href="#i6">I6</a><a href="#i7">I7</a><a href="#i8">I8</a><a href="#i9">I9</a><a href="#w1">W1</a><a href="#w2">W2</a><a href="#w3">W3</a><a href="#ryzyka">Ryzyka</a>
+ <a href="#decyzje">Przyjęte decyzje</a><a href="#struktura">Struktura</a><a href="#zasady">Zasady i DoD</a><a href="#i0">I0</a><a href="#i1">I1</a><a href="#i2">I2</a><a href="#i3">I3</a><a href="#i4">I4</a><a href="#i5">I5</a><a href="#i6">I6</a><a href="#i7">I7</a><a href="#i8">I8</a><a href="#i9">I9</a><a href="#w1">W1</a><a href="#w2">W2</a><a href="#w3">W3</a><a href="#w4">W4</a><a href="#ryzyka">Ryzyka</a>
 </div></nav>
 
 <section class="band" id="decyzje"><div class="wrap">
@@ -495,6 +495,26 @@ footer{border-top:1px solid var(--line);color:var(--sub);font-size:14px}
   <div class="side">
    <h3>Testy</h3><ul><li>APWidgetDataTests: skutki działań, plik działań, ustawienia</li><li>APSyncTests: klucz idempotencji z widgetu bez duplikatu</li><li>APWidgetUITests: 4 zrzuty działań, 14 zrzutów ekranu blokady</li></ul>
    <div class="done" style="margin-top:16px"><h3>Odbiór</h3><ul><li>odhaczenie z widgetu widać na serwerze po otwarciu aplikacji albo po odświeżeniu w tle</li><li>przy requireBiometric na zablokowanym telefonie brak tytułów</li></ul></div>
+  </div>
+ </div>
+</div></section>
+
+<section class="band phase" id="w4"><div class="wrap">
+ <div class="phead"><span class="pno">W4</span><h2>Widgety: dopracowanie i wydanie 1.1</h2></div>
+ <div class="meta"><span class="pill b">monorepo: ADR-030</span><span class="pill g">po W3</span></div>
+ <p>Rozmiar dla iPada, duży tekst, tryb przyciemniony i przezroczysty, VoiceOver oraz materiały do wydania 1.1.</p>
+ <div class="pg">
+  <ol class="tasks">
+   <li data-p="9"><b>iPad: rozmiar bardzo duży</b><span>Mój dzień: agenda i obok to, co czeka na decyzję, z przyciskami. Czeka na Ciebie: propozycje agentów i powiadomienia w dwóch kolumnach.</span></li>
+   <li data-p="9"><b>Duży tekst</b><span>Czcionki widgetów rosną z rozmiarem tekstu najwyżej o 30%; od xxLarge listy mają wiersz mniej, więc nic się nie ucina. Znaczniki rysowane w widgecie, bo komponent aplikacji rośnie bez limitu.</span></li>
+   <li data-p="9"><b>Tryb przyciemniony i przezroczysty</b><span>Znaczniki, awatary, przyciski i dzisiejszy dzień w pasku tygodnia dostają obrys zamiast wypełnienia; pasek postępu odróżnia odcienie przezroczystością; pole wyboru to symbol z wyciętym znakiem.</span></li>
+   <li data-p="9"><b>VoiceOver</b><span>Pole wyboru: „Oznacz KLUCZ jako gotowe”, po odhaczeniu „Przywróć zadanie” i stan zaznaczenia; nagłówki kolumn na iPadzie jako nagłówki; separatory ukryte.</span></li>
+   <li data-p="9"><b>Wydanie 1.1</b><span>Wersja 1.1.0 (kompilacja 2), „Co nowego” i akapit WIDGETY w opisie App Store, opis w podręczniku użytkownika i w docs/aplikacja-ios.md.</span></li>
+   <li data-p="9"><b>Stan wdrożenia</b><span>Gotowe w kodzie. Na iPadzie Pro 13" (iOS 27) widget bardzo duży jest w galerii i mieści dane demo. Przed wysyłką zostaje lista kontrolna wydania (TestFlight, zrzuty App Store, recenzja); ControlWidget przeniesiony na później.</span></li>
+  </ol>
+  <div class="side">
+   <h3>Testy</h3><ul><li>APWidgetUITests: iPad w obu motywach (4), duży tekst xxxLarge i AX2 (10), tryb przyciemniony (4)</li><li>przegląd zrzutów na iPhonie i iPadzie w obu motywach</li></ul>
+   <div class="done" style="margin-top:16px"><h3>Odbiór</h3><ul><li>przegląd projektowy na iPhonie i iPadzie w obu motywach</li><li>audyt VoiceOver</li><li>wydanie 1.1</li></ul></div>
   </div>
  </div>
 </div></section>

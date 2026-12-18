@@ -10,7 +10,7 @@ import WidgetKit
 @testable import APWidgetUI
 
 /// Zrzuty widgetów w każdym rozmiarze i motywie oraz stany z docs/widgety-ios.html.
-/// Nowe wzorce: `SNAPSHOT_RECORD=1 scripts/test.sh`.
+/// Nowe wzorce: `SNAPSHOT_RECORD=1 scripts/test.sh` (w xcodebuild: `TEST_RUNNER_SNAPSHOT_RECORD=1`).
 @MainActor
 @Suite("Zrzuty widgetów", .snapshots(record: ProcessInfo.processInfo.environment["SNAPSHOT_RECORD"] == "1" ? .all : .missing))
 struct WidgetSnapshotViewTests {
@@ -174,6 +174,64 @@ struct WidgetSnapshotViewTests {
           .environment(\.colorScheme, .dark),
         as: .image(layout: .fixed(width: size.width + 16, height: size.height + 16), traits: .init(userInterfaceStyle: .dark)),
         named: name + suffix, testName: "ekranBlokady")
+    }
+  }
+
+  /// W4: rozmiar bardzo duży na iPadzie Pro 13".
+  @Test(arguments: [ColorScheme.light, .dark])
+  func ipad(scheme: ColorScheme) {
+    let size = CGSize(width: 724, height: 343)
+    let suffix = scheme == .dark ? "ciemny" : "jasny"
+    check(MyDayWidgetView(entry: entry, family: .systemExtraLarge), size, scheme, named: "dzien-\(suffix)")
+    check(InboxWidgetView(entry: entry, family: .systemExtraLarge), size, scheme, named: "skrzynka-\(suffix)")
+  }
+
+  /// W4: największy zwykły rozmiar tekstu i pierwszy z rozmiarów dostępności: mniej wierszy, bez ucinania.
+  @Test(arguments: [DynamicTypeSize.xxxLarge, .accessibility2])
+  func duzyTekst(size typeSize: DynamicTypeSize) {
+    let name = typeSize == .xxxLarge ? "xxxl" : "ax2"
+    let tasks = SnapshotEntry(
+      date: Self.now, snapshot: .sample(now: Self.now), preset: .standard(.tasks), content: .sample(.tasks, now: Self.now))
+    let views: [(AnyView, CGSize, String)] = [
+      (AnyView(MyDayWidgetView(entry: entry, family: .systemSmall)), Self.sizes[0].1, "dzien-maly"),
+      (AnyView(MyDayWidgetView(entry: entry, family: .systemMedium)), Self.sizes[1].1, "dzien-sredni"),
+      (AnyView(MyDayWidgetView(entry: entry, family: .systemLarge)), Self.sizes[2].1, "dzien-duzy"),
+      (AnyView(InboxWidgetView(entry: entry, family: .systemLarge)), Self.sizes[2].1, "skrzynka-duzy"),
+      (AnyView(ContentWidgetView(entry: tasks, kind: .tasks, family: .systemMedium)), Self.sizes[1].1, "zadania-sredni"),
+    ]
+    for (view, size, label) in views {
+      check(view.environment(\.dynamicTypeSize, typeSize), size, .light, named: "\(label)-\(name)")
+    }
+  }
+
+  /// W4: tryb przyciemniony i przezroczysty. System zostawia tylko kształt treści (kanał alfa) w jednym kolorze,
+  /// więc zrzut pokazuje maskę widoku: wypełnione znaczniki i przyciski nie mogą zlać się w plamę.
+  @Test func przyciemniony() {
+    let project = SnapshotEntry(
+      date: Self.now, snapshot: .sample(now: Self.now), preset: .standard(.project), content: .sample(.project, now: Self.now))
+    let views: [(AnyView, CGSize, String)] = [
+      (AnyView(MyDayWidgetView(entry: entry, family: .systemMedium)), Self.sizes[1].1, "dzien-sredni"),
+      (AnyView(MyDayWidgetView(entry: entry, family: .systemLarge)), Self.sizes[2].1, "dzien-duzy"),
+      (AnyView(InboxWidgetView(entry: entry, family: .systemLarge)), Self.sizes[2].1, "skrzynka-duzy"),
+      (AnyView(ContentWidgetView(entry: project, kind: .project, family: .systemLarge)), Self.sizes[2].1, "projekt-duzy"),
+    ]
+    for (view, size, name) in views {
+      let shape = Color(red: 0.75, green: 0.85, blue: 1)
+        .mask {
+          view.environment(\.widgetForceTinted, true)
+            .padding(16)
+            .frame(width: size.width, height: size.height)
+        }
+      assertSnapshot(
+        of: shape
+          .frame(width: size.width, height: size.height)
+          .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 22))
+          .padding(8)
+          .background(Color(red: 0.1, green: 0.1, blue: 0.12))
+          .environment(\.colorScheme, .dark)
+          .environment(\.timeZone, TimeZone(identifier: "Europe/Warsaw")!),
+        as: .image(layout: .fixed(width: size.width + 16, height: size.height + 16), traits: .init(userInterfaceStyle: .dark)),
+        named: name, testName: "przyciemniony")
     }
   }
 

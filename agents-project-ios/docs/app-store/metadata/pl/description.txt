@@ -22,6 +22,9 @@ NOTATKI, DIAGRAMY, ARTEFAKTY
 POWIADOMIENIA
 Wzmianki, przypisania i propozycje agentów przychodzą jako powiadomienia. Propozycję zaakceptujesz, a na wzmiankę odpowiesz prosto z ekranu blokady. Domyślnie Apple widzi tylko tekst „Nowe powiadomienie”, a treść aplikacja pobiera z Twojego serwera.
 
+WIDGETY
+Mój dzień, Czeka na Ciebie, Projekt, Projekty, Zadania i Aktywność na ekranie startowym, ekranie blokady i w StandBy. Odhaczysz zadanie i rozpatrzysz propozycję agenta bez otwierania aplikacji. Na zablokowanym telefonie widgety mogą pokazywać same liczby.
+
 BEZ SIECI
 Zadania i projekty są dostępne bez połączenia. Zmiana statusu, priorytetu, osoby, komentarz czy podzadanie czekają w kolejce i wysyłają się same po powrocie sieci, bez duplikatów.
 
