@@ -49,6 +49,8 @@ final class AppData {
   /// Rośnie przy nowej albo zmienionej rozmowie z agentem (lista rozmów dokłada ją na górę).
   private(set) var assistantRevision = 0
   @ObservationIgnored private(set) var lastAssistantConversation: AssistantConversation?
+  /// Migawka dla widgetów na ekranie startowym (ADR-030).
+  @ObservationIgnored private let widgets = WidgetPublisher()
 
   let engine: SyncEngine
   let api: (any SyncSource)?
@@ -136,10 +138,16 @@ final class AppData {
       await engine.start()
     }
   }
-  func stop() { Task { await engine.stop() } }
+  func stop() {
+    widgets.flush(data: self)
+    Task { await engine.stop() }
+  }
 
   /// Wylogowanie: synchronizacja stoi, pamięć podręczna i kolejka są puste.
   func reset() async { await engine.reset() }
+
+  /// Wylogowanie, zmiana serwera: widgety tracą treść od razu, zanim wyczyści się pamięć podręczna.
+  func dropWidgets() { widgets.clear() }
 
   private func apply(_ update: SyncUpdate) {
     switch update {
@@ -150,13 +158,18 @@ final class AppData {
       Task { await loadProjects() }
       scheduleChatUnread(after: .zero)
       Task { await refreshAssistant() }
+      widgets.schedule(after: .zero, data: self)
     case .counts(let unread, let proposals):
       setUnread(unread)
       if proposals != pendingProposals { proposalRevision += 1 }
       pendingProposals = proposals
+      widgets.counts(unread: unread, proposals: proposals)
     case .changed(let kinds):
       for kind in kinds { revision[kind, default: 0] += 1 }
       if kinds.contains(.project) { Task { await loadProjects() } }
+      if kinds.contains(.task) || kinds.contains(.project) {
+        widgets.schedule(after: WidgetPublisher.batchDelay, data: self)
+      }
     case .rejected(let message): banner = message
     case .chat(let event):
       chatEvents.append(event)
@@ -309,6 +322,7 @@ final class AppData {
   func proposalDecided() {
     pendingProposals = max(0, pendingProposals - 1)
     proposalRevision += 1
+    widgets.schedule(after: .zero, data: self)
     Task { await engine.refreshCounts() }
   }
 

@@ -3,6 +3,7 @@ import PackageDescription
 
 /// Logika aplikacji Agents Project w modułach. Zależności tylko w dół listy:
 /// APCore ← APDesign, APSecurity ← APNetworking ← APSession ← APSync, APPush ← APFeatures.
+/// Widgety (ADR-030): APCore ← APWidgetData ← APWidgetUI (rozszerzenie) i APFeatures (zapis migawki).
 let package = Package(
   name: "APKit",
   defaultLocalization: "pl",
@@ -11,6 +12,8 @@ let package = Package(
     .library(name: "APFeatures", targets: ["APFeatures"]),
     // Rozszerzenie powiadomień linkuje tylko to (bez SwiftUI i ekranów).
     .library(name: "APPush", targets: ["APPush"]),
+    // Rozszerzenie widgetów: widoki i migawka, bez sieci i sesji.
+    .library(name: "APWidgetUI", targets: ["APWidgetUI"]),
   ],
   dependencies: [
     .package(url: "https://github.com/apple/swift-openapi-generator", from: "1.10.0"),
@@ -35,9 +38,13 @@ let package = Package(
     .target(name: "APSession", dependencies: ["APCore", "APSecurity", "APNetworking"]),
     .target(name: "APSync", dependencies: ["APCore", "APNetworking", "APSession"]),
     .target(name: "APPush", dependencies: ["APCore", "APSecurity", "APNetworking", "APSession"]),
+    .target(name: "APWidgetData", dependencies: ["APCore"]),
+    .target(name: "APWidgetUI", dependencies: ["APCore", "APDesign", "APWidgetData"]),
     .target(
       name: "APFeatures",
-      dependencies: ["APCore", "APDesign", "APSecurity", "APNetworking", "APSession", "APSync", "APPush"]),
+      dependencies: [
+        "APCore", "APDesign", "APSecurity", "APNetworking", "APSession", "APSync", "APPush", "APWidgetData",
+      ]),
     .testTarget(name: "APCoreTests", dependencies: ["APCore"]),
     .testTarget(
       name: "APDesignTests",
@@ -59,6 +66,15 @@ let package = Package(
     .testTarget(name: "APSecurityTests", dependencies: ["APSecurity"]),
     .testTarget(name: "APSyncTests", dependencies: ["APSync", "APNetworking", "APCore"]),
     .testTarget(name: "APPushTests", dependencies: ["APPush", "APSession", "APNetworking", "APSecurity", "APCore"]),
+    .testTarget(name: "APWidgetDataTests", dependencies: ["APWidgetData", "APCore"]),
+    .testTarget(
+      name: "APWidgetUITests",
+      dependencies: [
+        "APWidgetUI", "APWidgetData", "APCore", "APDesign",
+        .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
+      ],
+      exclude: ["__Snapshots__"]
+    ),
     .testTarget(name: "APSessionTests", dependencies: ["APSession", "APNetworking", "APSecurity", "APCore"]),
   ]
 )

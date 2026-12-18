@@ -215,8 +215,13 @@ final class AppModel {
   /// Koniec sesji albo zmiana serwera: pamięć podręczna i kolejka zapisów znikają z telefonu.
   private func dropData() {
     PushCenter.shared.detach()
-    guard let data else { return }
+    guard let data else {
+      // Migawka z poprzedniego uruchomienia (np. sesja wygasła przed startem synchronizacji).
+      WidgetPublisher.clear()
+      return
+    }
     self.data = nil
+    data.dropWidgets()
     Task { await data.reset() }
   }
 

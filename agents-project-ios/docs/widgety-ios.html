@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Widgety iOS: plan i mockupy</title>
+<meta name="claude:search" content="Plan funkcji widgetów na ekran startowy i ekran blokady iPhone i iPad dla menedżera projektów w stylu Jira, z mockupami do akceptacji. Pokazuje katalog widgetów (Mój dzień, Czeka na Ciebie, Projekt, Projekty, Zadania z filtra, Aktywność), ekran ustawień do definiowania widgetów, stany, architekturę WidgetKit i fazy wdrożenia.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#1d2125);--side:light-dark(#f7f8f9,#161a1d);--ink:light-dark(#172b4d,#c7d1db);--sub:light-dark(#5b6880,#96a3b2);
+--line:light-dark(#dfe1e6,#38414a);--soft:light-dark(#f1f2f4,#22272b);--blue:light-dark(#0c66e4,#579dff);--bluebg:light-dark(#e9f2ff,#1c2b41);
+--agent:light-dark(#6e5dc6,#9f8fef);--agentbg:light-dark(#f3f0ff,#2b273f);--green:light-dark(#216e4e,#4bce97);--greenbg:light-dark(#dcfff1,#1c3329);
+--amber:light-dark(#7f5f01,#e2b203);--amberbg:light-dark(#fff7d6,#332e1b);--red:light-dark(#ae2e24,#f87168);--redbg:light-dark(#ffeceb,#42221f);
+--on:light-dark(#fff,#1d2125);--hero:light-dark(#0c66e4,#0b3f8c);
+--f:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--f);overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 0 16px;font-weight:800;letter-spacing:-.02em}
+h2{font-size:clamp(26px,3.2vw,36px);line-height:1.1;margin:0 0 12px;font-weight:800;letter-spacing:-.015em}
+h3{font-size:19px;margin:28px 0 8px}
+p{max-width:70ch}
+a{color:var(--blue)}
+code{font:13.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+pre,.scroll{overflow-x:auto}
+.lead{font-size:18px;color:var(--sub)}
+/* hero */
+.hero{background:var(--hero);color:#fff;overflow:hidden}
+.hero .lead{color:#dbe8ff}
+.hg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:40px;align-items:center}
+.hero .facts{display:flex;flex-wrap:wrap;gap:10px 28px;margin:24px 0 0;padding:0;list-style:none}
+.hero .facts b{display:block;font-size:30px;line-height:1.1}
+.hero .facts span{font-size:14px;color:#dbe8ff}
+.trio{display:flex;justify-content:center;align-items:flex-start;padding:10px 0 0}
+.trio .ph{margin:0 -34px}
+.trio .ph:nth-child(1){transform:translateY(40px) rotate(-3deg)}
+.trio .ph:nth-child(2){z-index:2}
+.trio .ph:nth-child(3){transform:translateY(40px) rotate(3deg)}
+@media(max-width:980px){.hg{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.trio .ph:nth-child(1),.trio .ph:nth-child(3){display:none}.trio .ph{margin:0}}
+nav.toc{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+nav.toc .scroll{display:flex;gap:4px;padding:8px max(5vw,16px);white-space:nowrap}
+nav.toc a{flex:none;text-decoration:none;color:var(--ink);font-weight:600;font-size:14px;padding:10px 12px;border-radius:3px;min-height:44px;display:inline-flex;align-items:center}
+nav.toc a:hover,nav.toc a:focus-visible{background:var(--soft)}
+@media(max-width:900px){nav.toc{position:static}}
+/* sections */
+.alt{background:var(--side)}
+.cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px 40px}
+.dec{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:14px}
+.dec li{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:16px 18px}
+.dec b{display:block;font-size:16px;margin-bottom:4px}
+.dec span{color:var(--sub);font-size:15px}
+.tag{display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;padding:1px 6px;border-radius:3px;background:var(--bluebg);color:var(--blue);vertical-align:2px;margin-left:6px}
+.tag.q{background:var(--amberbg);color:var(--amber)}
+/* mockup grid */
+.flow{margin:36px 0 0}
+.flow>h3{margin:0 0 4px}
+.flow>p{margin:0 0 18px;color:var(--sub)}
+.shots{display:flex;flex-wrap:wrap;gap:34px 30px}
+figure{margin:0;width:300px;max-width:100%}
+figcaption{margin-top:14px;font-size:14px;color:var(--sub);line-height:1.45}
+figcaption b{color:var(--ink);display:block;font-size:15px}
+.ipw{width:100%;max-width:1180px;margin:10px 0 0;position:relative}
+.ipw .ipad{position:absolute;left:0;top:0;transform-origin:0 0}
+.ipcap{margin:10px 0 34px;font-size:14px;color:var(--sub);max-width:80ch}
+.ipcap b{color:var(--ink)}
+/* table */
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--sub);font-weight:600}
+td:first-child{font-weight:600;white-space:nowrap}
+td code{font-size:12.5px}
+/* phases */
+.ph-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.ph-list li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:16px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:16px 18px}
+.ph-list .no{font-size:28px;font-weight:800;color:var(--blue);line-height:1}
+.ph-list b{font-size:17px}
+.ph-list p{margin:4px 0 0;font-size:15px;color:var(--sub);max-width:none}
+.ph-list .done{margin-top:8px;font-size:14px;color:var(--ink)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:0;counter-reset:s;margin-top:18px}
+.steps div{border-top:4px solid var(--blue);padding:12px 16px 0 0}
+.steps div:nth-child(2){border-color:color-mix(in srgb,var(--blue) 70%,var(--bg))}
+.steps div:nth-child(3){border-color:color-mix(in srgb,var(--blue) 45%,var(--bg))}
+.steps div:nth-child(4){border-color:var(--green)}
+.steps b{display:block}
+.steps span{font-size:14.5px;color:var(--sub)}
+ul.tight{padding-left:20px;margin:6px 0}
+ul.tight li{margin:4px 0}
+.note{font-size:14px;color:var(--sub)}
+footer{border-top:1px solid var(--line);color:var(--sub);font-size:14px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--sub);font-weight:600}.stack td:empty{display:none}.ph-list li{grid-template-columns:minmax(0,1fr)}}
+
+/* ---------- PHONE ---------- */
+.ph{--bg:#fff;--side:#f7f8f9;--ink:#172b4d;--sub:#5b6880;--line:#dfe1e6;--soft:#f1f2f4;--blue:#0c66e4;--bluebg:#e9f2ff;--agent:#6e5dc6;--agentbg:#f3f0ff;--green:#216e4e;--greenbg:#dcfff1;--amber:#7f5f01;--amberbg:#fff7d6;--red:#ae2e24;--redbg:#ffeceb;--on:#fff;
+--lg:#216e4e;--lgb:#dcfff1;--lr:#ae2e24;--lrb:#ffeceb;--lb:#0055cc;--lbb:#e9f2ff;--gl:rgba(255,255,255,.6);--glb:rgba(255,255,255,.75);--gls:0 8px 24px rgba(9,30,66,.16),inset 0 1px 0 rgba(255,255,255,.9);
+color-scheme:light;position:relative;width:300px;height:650px;border-radius:46px;overflow:hidden;background:var(--bg);color:var(--ink);font:13px/1.35 var(--f);flex:none;text-align:left;
+box-shadow:0 0 0 9px #0b0d10,0 0 0 10px #4a5058,0 26px 50px rgba(9,30,66,.28)}
+.ph.dk,.ipad.dk{--bg:#1d2125;--side:#161a1d;--ink:#c7d1db;--sub:#96a3b2;--line:#38414a;--soft:#22272b;--blue:#579dff;--bluebg:#1c2b41;--agent:#9f8fef;--agentbg:#2b273f;--green:#4bce97;--greenbg:#1c3329;--amber:#e2b203;--amberbg:#332e1b;--red:#f87168;--redbg:#42221f;--on:#1d2125;
+--lg:#7ee2b8;--lgb:#1c3329;--lr:#fd9891;--lrb:#42221f;--lb:#85b8ff;--lbb:#1c2b41;--gl:rgba(44,51,58,.55);--glb:rgba(255,255,255,.14);--gls:0 8px 24px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.12);color-scheme:dark}
+.ph *{box-sizing:border-box}
+.di{position:absolute;top:11px;left:50%;width:92px;height:27px;margin-left:-46px;border-radius:20px;background:#000;z-index:30}
+.sb{height:50px;display:flex;justify-content:space-between;align-items:center;padding:8px 28px 0 32px;font-weight:600;font-size:14px;position:relative;z-index:12}
+.sbr{display:flex;gap:5px;align-items:center}
+.sig{width:16px;height:10px;background:linear-gradient(90deg,currentColor 0 3px,transparent 3px 4px,currentColor 4px 7px,transparent 7px 8px,currentColor 8px 11px,transparent 11px 12px,currentColor 12px 15px);clip-path:polygon(0 100%,100% 0,100% 100%)}
+.bat{width:22px;height:11px;border:1.5px solid currentColor;border-radius:3px;position:relative;opacity:.9}
+.bat::after{content:"";position:absolute;inset:1.5px 4px 1.5px 1.5px;background:currentColor;border-radius:1px}
+.hi{position:absolute;bottom:7px;left:50%;width:112px;margin-left:-56px;height:4px;border-radius:3px;background:var(--ink);z-index:40}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;flex:none;vertical-align:-3px}
+.ic .f{fill:currentColor;stroke:none}
+.g{background:var(--gl);-webkit-backdrop-filter:blur(18px) saturate(1.8);backdrop-filter:blur(18px) saturate(1.8);border:.5px solid var(--glb);box-shadow:var(--gls)}
+.tr{display:flex;justify-content:space-between;align-items:center;padding:0 14px;height:46px;position:relative;z-index:12}
+.tg{display:flex;gap:8px;align-items:center}
+.gb{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;position:relative;color:var(--ink)}
+.gb .ic{width:18px;height:18px}
+.gb.p{background:var(--blue);color:var(--on);border-color:transparent}
+.gb .bd2{position:absolute;top:-3px;right:-3px;min-width:16px;height:16px;border-radius:8px;background:var(--red);color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center;padding:0 4px}
+.gback{height:38px;border-radius:19px;display:flex;align-items:center;gap:2px;padding:0 12px 0 8px;font-weight:600;color:var(--ink)}
+.gback .ic{width:18px;height:18px}
+.gav{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;padding:3px}
+.bd{padding:0 16px;position:relative}
+.lt{font-size:28px;line-height:1.1;font-weight:700;letter-spacing:-.015em;margin:4px 0 6px}
+.t2{font-size:21px;line-height:1.2;font-weight:700;margin:2px 0 8px}
+.eb{color:var(--sub);font-size:12px;font-weight:500}
+.s{font-size:12.5px;color:var(--sub);margin:0 0 10px}
+.c{text-align:center}
+.wk{display:flex;gap:6px;margin:10px -16px 12px;padding:0 16px;overflow:hidden}
+.wk div{flex:0 0 58px;border:1px solid var(--line);border-radius:6px;padding:6px 7px;min-height:72px}
+.wk small{display:block;font-size:10.5px;color:var(--sub);font-weight:600}
+.wk b{font-size:17px;display:inline-grid;place-items:center;height:26px}
+.wk .t b{background:var(--blue);color:var(--on);border-radius:50%;width:26px;font-size:14px}
+.wk .r small,.wk .r b{color:var(--red)}
+.wk span{display:block;font-size:10px;color:var(--sub)}
+.tabs{display:flex;gap:16px;border-bottom:1px solid var(--line);margin:0 -16px;padding:0 16px;white-space:nowrap}
+.tabs span{padding:8px 0 9px;color:var(--sub);font-weight:600;font-size:12.5px}
+.tabs .on{color:var(--blue);box-shadow:inset 0 -2px var(--blue)}
+.gh{font-size:11.5px;font-weight:700;color:var(--sub);margin:12px 0 2px}
+.gh.r{color:var(--red)}
+.row{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);position:relative;background:var(--bg)}
+.cb{width:17px;height:17px;border-radius:50%;border:1.5px solid var(--sub);flex:none;margin-top:1px}
+.rc{flex:1}
+.tt{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:11px;color:var(--sub)}
+.key{color:var(--sub);font-size:11px;font-weight:600}
+.red{color:var(--red);font-weight:600}
+.lz{display:inline-block;font-size:9.5px;font-weight:700;text-transform:uppercase;padding:1px 5px;border-radius:3px;background:var(--soft);color:var(--sub);white-space:nowrap;line-height:15px}
+.lz.b{background:var(--bluebg);color:var(--blue)}.lz.gr{background:var(--greenbg);color:var(--green)}.lz.p{background:var(--agentbg);color:var(--agent)}
+.lb{display:inline-block;font-size:11px;padding:0 6px;border-radius:3px;line-height:17px;font-weight:500}
+.lb.g{background:var(--lgb);color:var(--lg)}.lb.r{background:var(--lrb);color:var(--lr)}.lb.b{background:var(--lbb);color:var(--lb)}
+.av{width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;font-size:9px;font-weight:700;color:#fff;flex:none}
+.av.q{border:1.5px dashed var(--sub);color:var(--sub);background:none}
+.pr{width:14px;height:14px;stroke-width:1.8}.pr.h{color:#e2483d}.pr.m{color:#d97008}.pr.l{color:#1d7afc}
+.sh{font-size:15px;font-weight:700;margin:16px 0 8px}
+.card{border:1px solid var(--line);border-radius:6px;padding:10px 11px;background:var(--bg)}
+.card+.card{margin-top:8px}
+.ct{font-weight:600;margin:4px 0 8px}
+.cm2{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;color:var(--sub)}
+.btn{height:32px;border-radius:4px;padding:0 12px;font:600 12.5px var(--f);display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--soft);color:var(--ink);border:0}
+.btn.p{background:var(--blue);color:var(--on)}
+.btn.w{width:100%;height:42px;font-size:14px;border-radius:6px;margin-top:8px}
+.btn.lk{background:none;color:var(--blue);padding:0}
+.fl{font-size:12px;font-weight:600;color:var(--sub);margin:14px 0 5px}
+.inp{height:40px;border:2px solid var(--line);border-radius:5px;padding:0 11px;display:flex;align-items:center;gap:8px;font-size:14px;background:var(--bg)}
+.inp.f{border-color:var(--blue)}
+.inp.sm{height:32px;font-size:12.5px;color:var(--sub);border-width:1.5px}
+.ok{display:flex;gap:10px;align-items:flex-start;margin-top:10px;padding:10px 11px;border-radius:6px;background:var(--greenbg);color:var(--green);font-size:12px}
+.ok b{color:var(--ink);font-size:13px}.ok span{color:var(--sub)}
+.hint{font-size:11.5px;color:var(--sub);text-align:center;margin:12px 8px 0}
+.logo{display:flex;justify-content:center;margin:18px 0 10px}
+/* tab bar */
+.tbw{position:absolute;left:12px;right:12px;bottom:18px;z-index:20}
+.tbc{height:60px;border-radius:30px;display:flex;align-items:center;padding:4px}
+.tbc a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:9.5px;font-weight:600;color:var(--ink);padding:7px 0 6px;border-radius:26px;position:relative;text-decoration:none;white-space:nowrap}
+.tbc a.on{color:var(--blue);background:color-mix(in srgb,var(--blue) 13%,transparent)}
+.tbc .ic{width:21px;height:21px}
+.tbc i{position:absolute;top:1px;left:50%;margin-left:5px;min-width:16px;height:16px;border-radius:8px;background:var(--agent);color:var(--on);font:700 10px/16px var(--f);text-align:center;padding:0 4px}
+.fade{position:absolute;left:0;right:0;bottom:0;height:110px;background:linear-gradient(transparent,var(--bg) 70%);z-index:15;pointer-events:none}
+/* board */
+.flt{display:flex;gap:8px;align-items:center;margin:10px 0 0}
+.avs{display:flex}.avs .av{margin-left:-5px;box-shadow:0 0 0 2px var(--bg)}
+.cols{display:flex;gap:10px;padding:10px 16px 0;overflow:hidden}
+.col{flex:0 0 234px;background:var(--side);border-radius:6px;padding:8px}
+.chd{font-size:11px;font-weight:700;color:var(--sub);padding:2px 4px 8px}
+.chd b{font-weight:500;margin-left:4px}
+.bc{background:var(--bg);border-radius:4px;padding:9px 10px;box-shadow:0 1px 1px rgba(9,30,66,.25),0 0 1px rgba(9,30,66,.31);margin-bottom:7px}
+.dk .bc{box-shadow:none;border:1px solid var(--line)}
+.bc .tt{white-space:normal;margin-bottom:6px}
+.bf{display:flex;align-items:center;gap:6px;margin-top:7px;font-size:11px;color:var(--sub)}
+.bf .av{margin-left:auto}
+.pk{font-size:14px;color:var(--sub);font-weight:500;margin-left:4px}
+.dots{display:flex;justify-content:center;gap:6px;margin-top:6px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--line)}.dots i:first-child{background:var(--ink)}
+/* sheet */
+.dimbg{position:absolute;inset:0;background:var(--side)}
+.sheet{position:absolute;left:0;right:0;top:44px;bottom:0;background:var(--bg);border-radius:30px 30px 0 0;box-shadow:0 -1px 0 var(--line),0 -10px 30px rgba(0,0,0,.12);z-index:5}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--line);margin:7px auto 0}
+.st{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:4px;background:var(--bluebg);color:var(--blue);font:700 11.5px var(--f);text-transform:uppercase;border:0}
+.fields{margin:12px 0 4px;display:grid;grid-template-columns:76px minmax(0,1fr);gap:9px 8px;align-items:center;font-size:12.5px}
+.fields>span:nth-child(odd){color:var(--sub);font-weight:600;font-size:12px}
+.fields>span:nth-child(even){display:flex;align-items:center;gap:6px}
+.sh2{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--sub);margin:12px 0 5px}
+.sh2 span{font-weight:500}
+.pb{height:6px;border-radius:3px;background:var(--soft);overflow:hidden}.pb i{display:block;height:100%;background:var(--green)}
+.sub{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-top:0;padding:7px 9px;font-size:12px}
+.sub:first-of-type{border-top:1px solid var(--line);border-radius:4px 4px 0 0;margin-top:8px}
+.sub:last-of-type{border-radius:0 0 4px 4px}
+.sub .x{text-decoration:line-through;color:var(--sub)}
+.sub .lz{margin-left:auto}
+.cm{display:flex;gap:9px;margin-top:6px;font-size:12.5px}
+.cm p{margin:2px 0 0}
+.comp{position:absolute;left:12px;right:12px;bottom:22px;height:48px;border-radius:24px;display:flex;align-items:center;gap:8px;padding:0 6px 0 14px;color:var(--sub);font-size:12px;z-index:20}
+.comp span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.send{width:36px;height:36px;border-radius:50%;background:var(--blue);color:var(--on);display:grid;place-items:center}
+/* chips */
+.chips{display:flex;gap:6px;margin:8px -16px 4px;padding:0 16px;overflow:hidden;white-space:nowrap}
+.chip{height:30px;border-radius:15px;border:1px solid var(--line);padding:0 11px;display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;flex:none}
+.chip.on{background:var(--bluebg);color:var(--blue);border-color:transparent}
+.swipe{display:flex;margin:0 -16px;position:relative;overflow:hidden}
+.swipe .row{flex:0 0 100%;padding-left:16px;padding-right:16px;transform:translateX(-128px)}
+.swipe .acts{position:absolute;right:0;top:0;bottom:0;display:flex}
+.swipe .acts span{width:64px;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:600;text-align:center;line-height:1.3}
+/* diff */
+.diff{font-size:12px;margin:6px 0 8px;display:grid;gap:4px}
+.diff div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.diff s{background:var(--redbg);color:var(--red);padding:0 4px;border-radius:3px}
+.diff ins{text-decoration:none;background:var(--greenbg);color:var(--green);padding:0 4px;border-radius:3px}
+.diff em{font-style:normal;color:var(--sub);width:58px}
+.ntf{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:12.5px}
+.ntf p{margin:2px 0 0;color:var(--sub);font-size:12px}
+.ntf .u{width:8px;height:8px;border-radius:50%;background:var(--blue);flex:none;margin-top:6px}
+.ntf.rd{opacity:.62}
+/* grouped */
+.gp{background:var(--side)}
+.grp{background:var(--bg);border-radius:10px;border:1px solid var(--line);overflow:hidden;margin-bottom:12px}
+.grp div{display:flex;align-items:center;gap:11px;padding:0 12px;height:40px;border-bottom:1px solid var(--line);font-size:13.5px}
+.grp div:last-child{border-bottom:0}
+.grp div>span:nth-child(2){flex:1}
+.grp small{color:var(--sub);font-size:12px}
+.gl{font-size:11.5px;font-weight:600;color:var(--sub);margin:0 4px 6px}
+.tog{width:40px;height:24px;border-radius:12px;background:var(--green);position:relative}
+.tog::after{content:"";position:absolute;right:2px;top:2px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.chev{color:var(--sub)}
+/* editor */
+.md{font-size:13px}
+.md h5{font-size:15px;margin:12px 0 4px}
+.md ul{margin:0;padding-left:18px}.md li{margin:3px 0}
+.md .ck{list-style:none;padding-left:0}
+.md .ck li{display:flex;gap:7px;align-items:center}
+.md .ck li::before{content:"";width:14px;height:14px;border:1.5px solid var(--sub);border-radius:3px}
+.md .ck li.d::before{background:var(--blue);border-color:var(--blue)}
+.md .ck li.d{color:var(--sub);text-decoration:line-through}
+.mention{background:var(--bluebg);color:var(--blue);padding:0 4px;border-radius:3px;font-weight:600}
+.caret{display:inline-block;width:2px;height:15px;background:var(--blue);vertical-align:-3px;margin-left:1px}
+.fmt{position:absolute;left:10px;right:10px;bottom:214px;height:44px;border-radius:22px;display:flex;justify-content:space-around;align-items:center;z-index:20;font-weight:700;font-size:15px}
+.kb{position:absolute;left:0;right:0;bottom:0;height:206px;background:#d3d6dc;padding:8px 3px 30px;display:grid;gap:9px;z-index:19}
+.dk .kb{background:#2b2f33}
+.kb div{display:flex;gap:5px;justify-content:center}
+.kb span{flex:0 0 24px;height:36px;border-radius:5px;background:#fff;display:grid;place-items:center;font-size:15px;color:#111;box-shadow:0 1px 0 rgba(0,0,0,.3)}
+.dk .kb span{background:#6b6e72;color:#fff}
+.kb span.w{flex:0 0 46px;background:#adb3bc;font-size:12px}.kb span.sp{flex:1;font-size:12px}
+/* diagram */
+.canvas{position:absolute;inset:96px 0 0 0;background-color:var(--bg);background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:14px 14px}
+.dtool{position:absolute;left:50%;transform:translateX(-50%);bottom:22px;height:50px;border-radius:25px;display:flex;gap:4px;align-items:center;padding:0 8px;z-index:20}
+.dtool span{width:38px;height:38px;border-radius:50%;display:grid;place-items:center}
+.dtool .ic{width:19px;height:19px}
+.insp{position:absolute;left:12px;right:12px;bottom:84px;border-radius:20px;padding:10px 14px;z-index:20;font-size:12px}
+.insp b{font-size:13px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-3px;margin-left:4px}
+/* lock */
+.lock{background:linear-gradient(165deg,#0a4fc0,#0c66e4 35%,#1f8ad6 70%,#5bb6d9);color:#fff}
+.lock .time{font-size:76px;font-weight:700;text-align:center;line-height:1;margin-top:20px;letter-spacing:-.02em}
+.lock .date{text-align:center;font-weight:600;font-size:15px;margin-top:4px}
+.nt{margin:0 10px;border-radius:22px;padding:11px 13px;color:#111;background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.8)}
+.nt .h{display:flex;align-items:center;gap:7px;font-size:11.5px;color:#333}
+.nt .h span{flex:1;text-transform:none}
+.nt b{display:block;margin-top:5px;font-size:13px}
+.nt p{margin:2px 0 0;font-size:12.5px}
+.na{margin:8px 10px 0;border-radius:18px;overflow:hidden;background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);color:#111}
+.na div{padding:11px 14px;border-bottom:.5px solid rgba(0,0,0,.12);display:flex;justify-content:space-between;font-size:13.5px}
+.na div:last-child{border:0}
+.na .rj{color:#c9372c}
+/* scanner */
+.cam{position:absolute;inset:0;background:radial-gradient(circle at 30% 70%,#3c4650,#15191d 70%)}
+.vf{position:absolute;top:190px;left:50%;width:200px;height:200px;margin-left:-100px}
+.vf i{position:absolute;width:38px;height:38px;border:4px solid #fff}
+.vf i:nth-child(1){top:0;left:0;border-right:0;border-bottom:0;border-radius:14px 0 0 0}
+.vf i:nth-child(2){top:0;right:0;border-left:0;border-bottom:0;border-radius:0 14px 0 0}
+.vf i:nth-child(3){bottom:0;left:0;border-right:0;border-top:0;border-radius:0 0 0 14px}
+.vf i:nth-child(4){bottom:0;right:0;border-left:0;border-top:0;border-radius:0 0 14px 0}
+.qr{position:absolute;inset:30px;background:#fff;padding:8px;border-radius:4px;transform:rotate(-4deg)}
+.found{position:absolute;left:12px;right:12px;bottom:28px;border-radius:26px;padding:14px;color:#fff;z-index:20}
+.found .btn{margin-top:10px}
+/* create menu */
+.blur{position:absolute;inset:0;filter:blur(2px);opacity:.6}
+.menu{position:absolute;right:14px;top:96px;width:210px;border-radius:22px;padding:6px;z-index:30}
+.menu div{display:flex;align-items:center;gap:11px;padding:10px 12px;font-size:14px;font-weight:500;border-radius:14px}
+.menu div:first-child{background:color-mix(in srgb,var(--blue) 12%,transparent)}
+.menu small{margin-left:auto;color:var(--sub);font-size:11px}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 8px}
+/* artifact */
+.web{margin:6px 12px 0;border:1px solid var(--line);border-radius:8px;height:440px;overflow:hidden;background:#fff;color:#172b4d;padding:14px}
+.web h6{margin:0;font-size:16px}
+.web .bars{margin-top:12px;display:grid;gap:7px}
+.web .bars div{display:grid;grid-template-columns:62px minmax(0,1fr) 34px;align-items:center;gap:6px;font-size:11px}
+.web .bars i{display:block;height:12px;background:#257de0;border-radius:2px}
+/* ---------- IPAD ---------- */
+.ipad{--bg:#fff;--side:#f7f8f9;--ink:#172b4d;--sub:#5b6880;--line:#dfe1e6;--soft:#f1f2f4;--blue:#0c66e4;--bluebg:#e9f2ff;--agent:#6e5dc6;--agentbg:#f3f0ff;--green:#216e4e;--greenbg:#dcfff1;--amber:#7f5f01;--amberbg:#fff7d6;--red:#ae2e24;--redbg:#ffeceb;--on:#fff;
+--lg:#216e4e;--lgb:#dcfff1;--lr:#ae2e24;--lrb:#ffeceb;--lb:#0055cc;--lbb:#e9f2ff;--gl:rgba(255,255,255,.62);--glb:rgba(255,255,255,.8);--gls:0 10px 30px rgba(9,30,66,.14),inset 0 1px 0 rgba(255,255,255,.9);
+color-scheme:light;width:1180px;height:820px;border-radius:38px;overflow:hidden;background:var(--bg);color:var(--ink);font:14px/1.4 var(--f);box-shadow:0 0 0 12px #0b0d10,0 0 0 13px #4a5058,0 30px 60px rgba(9,30,66,.25);display:flex;text-align:left}
+.ipad .sb{position:absolute;left:0;right:0;top:0;height:28px;padding:4px 26px 0;font-size:13px;z-index:30}
+.isd{width:270px;margin:10px;border-radius:24px;padding:40px 12px 12px;display:flex;flex-direction:column;flex:none;z-index:5}
+.isd .brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:16px;padding:0 8px 14px}
+.nv{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:8px;font-weight:500}
+.nv.on{background:var(--bluebg);color:var(--blue)}
+.nv .ic{width:17px;height:17px}
+.nv .pj{width:20px;height:20px;border-radius:4px;background:var(--blue);color:var(--on);font-size:11px;font-weight:700;display:grid;place-items:center}
+.nv i{margin-left:auto;background:var(--agent);color:var(--on);font:700 11px/18px var(--f);border-radius:9px;padding:0 6px;font-style:normal}
+.nh{font-size:12px;font-weight:600;color:var(--sub);margin:14px 10px 4px}
+.me{margin-top:auto;display:flex;align-items:center;gap:9px;padding:8px 10px;font-size:13px}
+.me small{display:block;color:var(--sub);font-size:11.5px}
+.imain{flex:1;display:flex;flex-direction:column;padding-top:28px;position:relative}
+.itb{display:flex;align-items:center;gap:10px;padding:8px 18px 8px 8px}
+.itb .grow{flex:1}
+.isrch{width:250px;height:38px;border-radius:19px;display:flex;align-items:center;gap:8px;padding:0 14px;color:var(--sub);font-size:13px}
+.isrch kbd{margin-left:auto;font:11px var(--f);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.icr{height:38px;border-radius:19px;padding:0 16px;display:flex;align-items:center;gap:6px;background:var(--blue);color:var(--on);font-weight:600}
+.live{width:9px;height:9px;border-radius:50%;background:#22a06b}
+.ihead{padding:4px 8px 0}
+.ihead .eb{font-size:13px}
+.ihead h4{font-size:28px;margin:2px 0 10px;font-weight:700}
+.ibody{display:flex;flex:1;gap:0;min-height:0}
+.iboard{flex:1;display:flex;gap:12px;padding:12px 8px;overflow:hidden}
+.iboard .col{flex:0 0 250px}
+.iinsp{width:390px;border-left:1px solid var(--line);padding:14px 22px;flex:none;overflow:hidden}
+.iinsp .t2{font-size:22px}
+.ftb{position:absolute;top:36px;left:50%;transform:translateX(-50%);height:46px;border-radius:23px;display:flex;align-items:center;padding:4px;gap:2px;z-index:20}
+.ftb span{white-space:nowrap;padding:0 16px;height:38px;border-radius:19px;display:flex;align-items:center;gap:7px;font-weight:600;font-size:13.5px}
+.ftb .on{background:color-mix(in srgb,var(--blue) 13%,transparent);color:var(--blue)}
+.ftb i{background:var(--agent);color:var(--on);font:700 10px/16px var(--f);border-radius:8px;padding:0 5px;font-style:normal}
+.dash{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;padding:0 36px;flex:1}
+.dash .card{padding:14px 16px}
+.wk8{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));border:1px solid var(--line);border-radius:6px;margin:4px 36px 18px}
+.wk8 div{padding:10px 12px;border-left:1px solid var(--line);min-height:84px}
+.wk8 div:first-child{border:0}
+.wk8 small{display:block;color:var(--sub);font-weight:600;font-size:12px}
+.wk8 b{font-size:20px;display:inline-grid;place-items:center;height:32px}
+.wk8 .t b{background:var(--blue);color:var(--on);border-radius:50%;width:32px;font-size:16px}
+.wk8 .r small,.wk8 .r b{color:var(--red)}
+.wk8 span{display:block;font-size:12px;color:var(--sub)}
+.hm{display:grid;grid-template-columns:repeat(26,1fr);gap:3px;margin-top:8px}
+.hm i{aspect-ratio:1;border-radius:2px;background:var(--soft)}
+.hm i.a{background:color-mix(in srgb,var(--blue) 30%,var(--bg))}.hm i.b{background:color-mix(in srgb,var(--blue) 60%,var(--bg))}.hm i.c{background:var(--blue)}
+.prog{height:6px;border-radius:3px;background:var(--soft);margin:5px 0 12px}.prog i{display:block;height:100%;border-radius:3px;background:var(--green)}
+@media (prefers-reduced-motion:no-preference){.ph,.ipad{transition:transform .3s}}
+/* ---------- WIDGETS ---------- */
+.wp{background:linear-gradient(160deg,#a9c8ff 0%,#d6e6ff 38%,#c9efe2 100%)}
+.ph.dk .wp,.wp.dk{background:linear-gradient(160deg,#0b2a5c 0%,#13233b 45%,#0f2d27 100%)}
+.hs{position:absolute;inset:0;padding:58px 18px 0}
+.hg2{display:grid;grid-template-columns:124px 124px;gap:16px}
+.w{background:var(--bg);color:var(--ink);border-radius:22px;padding:11px 12px;overflow:hidden;font-size:11px;line-height:1.3;box-shadow:0 2px 8px rgba(9,30,66,.14);display:flex;flex-direction:column;position:relative;text-align:left}
+.dk .w{box-shadow:0 2px 10px rgba(0,0,0,.4)}
+.w.s{width:124px;height:124px}.w.m{width:264px;height:124px;grid-column:span 2}.w.l{width:264px;height:276px;grid-column:span 2}
+.w .ic{width:13px;height:13px}
+.wh{display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;color:var(--sub);flex:none;white-space:nowrap}
+.wh>span:first-of-type{overflow:hidden;text-overflow:ellipsis}
+.wh .ic{flex:none}
+.wh .n{margin-left:auto;font-weight:600}
+.wh .lgo{display:inline-flex}
+.big{font-size:30px;font-weight:700;line-height:1;letter-spacing:-.02em;margin-top:7px}
+.wl{color:var(--sub);font-size:11px;margin-top:2px}
+.wx{font-size:11px;font-weight:600;margin-top:3px;display:flex;align-items:center;gap:5px}
+.wx i{width:7px;height:7px;border-radius:50%;flex:none}
+.wx.r{color:var(--red)}.wx.r i{background:var(--red)}.wx.a{color:var(--agent)}.wx.a i{background:var(--agent)}.wx.b{color:var(--blue)}.wx.b i{background:var(--blue)}
+.wsp{flex:1}
+.wt{display:flex;gap:7px;align-items:flex-start;padding:5px 0;border-top:1px solid var(--line)}
+.wt:first-child{border-top:0}
+.w .cb{width:14px;height:14px;margin-top:1px;border-width:1.4px}
+.w .cb.d{background:var(--green);border-color:var(--green);position:relative}
+.w .cb.d::after{content:"";position:absolute;left:4px;top:1.5px;width:3px;height:6px;border:solid var(--on);border-width:0 1.6px 1.6px 0;transform:rotate(45deg)}
+.w .tt{font-size:11.5px;font-weight:500}
+.w .meta{font-size:10px;margin-top:1px;gap:5px}
+.w .key{font-size:10px}
+.w .pr{width:11px;height:11px}
+.w .lz{font-size:8.5px;line-height:13px;padding:0 4px}
+.w .av{width:17px;height:17px;font-size:7.5px}
+.wcols{display:grid;grid-template-columns:70px minmax(0,1fr);gap:10px;flex:1;margin-top:2px;min-height:0}
+.wc{display:flex;align-items:center;gap:6px;padding:4px 0;border-top:1px solid var(--line);white-space:nowrap}
+.wc:first-child{border-top:0}
+.wc .cb{margin:0}
+.wc .tt{flex:1;overflow:hidden;text-overflow:ellipsis}
+.wc em{font-style:normal;font-size:9.5px;color:var(--sub);flex:none}
+.wc em.red{color:var(--red)}
+.w.m .wch p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.w.m .wch{padding:3px 0}
+.w.m .wch p{margin:0}
+.w.s .wx{margin-top:2px}
+.w.s .wh{font-size:10px;gap:4px}
+.w.m .big{margin-top:5px}.w.m .wx{margin-top:1px}
+.tn .ring b{background:#1d3a72}
+.w.l .wt{padding:4px 0}
+.w.l .wg{margin-top:4px}
+.w.l .wch p{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.wcols>div:first-child{display:flex;flex-direction:column}
+.wg{font-size:9.5px;font-weight:700;color:var(--sub);margin:6px 0 0}
+.wg.r{color:var(--red)}
+.wweek{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:7px 0 2px}
+.wweek div{border:1px solid var(--line);border-radius:5px;text-align:center;padding:3px 0 2px;font-size:9px;color:var(--sub)}
+.wweek b{display:block;font-size:12px;color:var(--ink)}
+.wweek .t{background:var(--blue);border-color:var(--blue);color:var(--on)}.wweek .t b{color:var(--on)}
+.wweek .r{border-color:var(--red);color:var(--red)}.wweek .r b{color:var(--red)}
+.wweek s{display:block;width:4px;height:4px;border-radius:50%;background:var(--blue);margin:1px auto 0;text-decoration:none}
+.wweek .t s{background:var(--on)}
+.wfoot{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);padding-top:6px;margin-top:auto;font-size:10.5px;font-weight:600;color:var(--agent)}
+.wfoot .ic{margin-left:auto}
+.wbtns{display:flex;gap:5px;margin-top:5px}
+.wbtn{height:22px;border-radius:11px;padding:0 9px;font-size:10px;font-weight:600;display:inline-flex;align-items:center;background:var(--soft);color:var(--ink)}
+.wbtn.p{background:var(--blue);color:var(--on)}
+.ring{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--green) calc(var(--p)*1%),var(--soft) 0);margin:8px 0 4px}
+.ring b{width:48px;height:48px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-size:14px}
+.wbar{height:6px;border-radius:3px;background:var(--soft);overflow:hidden;display:flex;margin:6px 0}
+.wbar i{display:block;height:100%}
+.wstat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.wstat b{display:block;font-size:17px;line-height:1.1}
+.wstat span{font-size:9.5px;color:var(--sub)}
+.wpj{padding:5px 0;border-top:1px solid var(--line)}
+.wpj:first-of-type{border-top:0}
+.wpj div{display:flex;justify-content:space-between;font-size:11px}
+.wpj .wbar{margin:4px 0 0;height:5px}
+.whm{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:2.5px}
+.whm i{aspect-ratio:1;border-radius:2px;background:var(--soft)}
+.whm i.a{background:color-mix(in srgb,var(--blue) 30%,var(--bg))}.whm i.b{background:color-mix(in srgb,var(--blue) 60%,var(--bg))}.whm i.c{background:var(--blue)}
+.wch{display:flex;gap:6px;padding:5px 0;border-top:1px solid var(--line);font-size:10.5px}
+.wch:first-child{border-top:0}
+.wch p{margin:1px 0 0;color:var(--sub);font-size:10px}
+.wch .t{margin-left:auto;color:var(--sub);font-size:9.5px;flex:none}
+.red2{color:var(--red)}
+.skel{display:block;height:9px;border-radius:4px;background:var(--soft);margin:6px 0}
+.wmsg{flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px;font-size:11px;color:var(--sub)}
+.wmsg b{color:var(--ink);font-size:12.5px}
+.stale{color:var(--amber)}
+/* tinted (ekran w trybie przyciemnionym/kolorowym systemu) */
+.tn .w{--bg:transparent;--ink:#eaf1ff;--sub:#b6c6e3;--blue:#9cc7ff;--red:#9cc7ff;--agent:#9cc7ff;--green:#9cc7ff;--amber:#9cc7ff;--on:#0b2a5c;--line:rgba(255,255,255,.16);--soft:rgba(255,255,255,.16);--bluebg:rgba(255,255,255,.14);--agentbg:rgba(255,255,255,.14);--greenbg:rgba(255,255,255,.14);
+background:rgba(16,30,56,.38);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);border:.5px solid rgba(255,255,255,.25);box-shadow:none}
+.tn .w .pr{color:#9cc7ff}.tn .w .av{background:rgba(255,255,255,.3)!important}
+.tn .apps i{background:rgba(16,30,56,.5)!important;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.3)}
+/* home screen extras */
+.apps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 0;margin-top:16px;text-align:center;font-size:9.5px;color:#172b4d;font-weight:500}
+.dk .apps,.tn .apps{color:#fff}
+.apps i{display:block;width:50px;height:50px;border-radius:13px;margin:0 auto 4px;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.dock{position:absolute;left:12px;right:12px;bottom:14px;height:74px;border-radius:30px;display:flex;justify-content:space-around;align-items:center;padding:0 8px;z-index:5}
+.dock i{width:50px;height:50px;border-radius:13px}
+.pgd{display:flex;justify-content:center;gap:6px;position:absolute;left:0;right:0;bottom:96px}
+.pgd i{width:6px;height:6px;border-radius:50%;background:rgba(23,43,77,.3)}.pgd i:first-child{background:rgba(23,43,77,.75)}
+.dk .pgd i,.tn .pgd i{background:rgba(255,255,255,.35)}.dk .pgd i:first-child,.tn .pgd i:first-child{background:#fff}
+/* lock screen accessories */
+.lk{position:absolute;inset:0}
+.lk .time{margin-top:6px;font-size:76px;font-weight:700;text-align:center;line-height:1;letter-spacing:-.02em}
+.lk .date{text-align:center;font-weight:600;font-size:15px}
+.acc .ic{width:15px;height:15px}
+.inl{text-align:center;font-weight:600;font-size:14px;margin-top:18px;display:flex;justify-content:center;gap:6px;align-items:center}
+.inl .ic{width:14px;height:14px}
+.accs{display:flex;justify-content:center;gap:10px;margin-top:14px}
+.acc{width:62px;height:62px;border-radius:50%;background:rgba(255,255,255,.2);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:grid;place-items:center;text-align:center;font-weight:700;font-size:20px;line-height:1;position:relative}
+.acc small{display:block;font-size:8.5px;font-weight:600;margin-top:2px;opacity:.9}
+.acc.g{background:conic-gradient(#fff 0 calc(var(--p)*1%),rgba(255,255,255,.25) 0);border:0;box-shadow:none}
+.acc.g::before{content:"";position:absolute;inset:5px;border-radius:50%;background:#2a73db}
+.acc.g>*{position:relative}
+.acr{width:142px;height:62px;border-radius:14px;background:rgba(255,255,255,.2);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);padding:7px 10px;font-size:11px;line-height:1.3;text-align:left}
+.acr b{display:flex;align-items:center;gap:4px;font-size:10.5px}
+.acr .ic{width:12px;height:12px}
+.acr span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* settings / editor */
+.seg{display:flex;background:var(--soft);border-radius:9px;padding:2px;margin:4px 0 10px}
+.seg span{flex:1;text-align:center;padding:5px 0;border-radius:7px;font-size:12px;font-weight:600;color:var(--sub)}
+.seg .on{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(9,30,66,.18)}
+.prev{border-radius:14px;padding:16px 0;display:flex;justify-content:center;margin-bottom:12px}
+.wi{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;flex:none;color:var(--on)}
+.wi .ic{width:16px;height:16px}
+.grp div.tall{height:auto;min-height:52px;padding-block:8px}
+.grp div.tall>span:nth-child(2) small{display:block}
+.types{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.types div{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);font-size:12px}
+.types div.on{border:2px solid var(--blue);padding:9px}
+.types b{display:block;font-size:13px;margin:6px 0 2px}
+.types span{color:var(--sub);font-size:11px;line-height:1.3;display:block}
+.gal{position:absolute;left:0;right:0;bottom:0;top:120px;border-radius:30px 30px 0 0;background:var(--side);z-index:25;padding:0 16px;box-shadow:0 -10px 30px rgba(0,0,0,.18)}
+.pop{position:absolute;left:14px;right:14px;top:205px;border-radius:24px;padding:12px;z-index:25;background:var(--bg);box-shadow:0 18px 50px rgba(9,30,66,.35)}
+.pop .grp{margin:8px 0 0}
+.chk{color:var(--blue)}
+.dim{position:absolute;inset:0;background:rgba(9,20,40,.35);z-index:22;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+/* catalog */
+.cat{display:grid;gap:22px;margin-top:22px}
+.ct2{border-radius:14px;padding:22px;display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:22px;align-items:start}
+.ct2 h3{margin:0 0 6px}
+.ct2 p{margin:0 0 8px;font-size:15px}
+.ct2 ul{margin:6px 0 0;padding-left:18px;font-size:14.5px;color:var(--sub)}
+.ct2 ul b{color:var(--ink)}
+.wset{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.wset figure{width:auto}
+.wset figcaption{margin-top:6px;font-size:12.5px}
+.wbg{border-radius:20px;padding:16px;display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.jtbd{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px;list-style:none;padding:0;margin:18px 0 0}
+.jtbd li{border:1px solid var(--line);border-radius:8px;padding:14px 16px;background:var(--bg)}
+.jtbd q{display:block;font-weight:700;font-size:16px;quotes:"„" "”"}
+.jtbd span{display:block;color:var(--sub);font-size:14.5px;margin-top:4px}
+.jtbd em{font-style:normal;font-size:12px;font-weight:700;color:var(--blue);background:var(--bluebg);border-radius:3px;padding:1px 6px;display:inline-block;margin-top:8px}
+.jtbd em.l{color:var(--sub);background:var(--soft)}
+.flowr{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:0;margin:22px 0 0}
+.flowr div{border-top:4px solid var(--blue);padding:10px 14px 0 0}
+.flowr b{display:block}.flowr span{font-size:14px;color:var(--sub)}
+@media(max-width:760px){.ct2{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+
+<header class="hero band">
+<div class="wrap hg">
+<div>
+<p style="margin:0 0 10px;font-weight:600;color:#dbe8ff">Agents Project na iPhone i iPad · propozycja funkcji do akceptacji</p>
+<h1>Widgety na ekranie startowym</h1>
+<p class="lead">Użytkownik składa swoje widgety w <b>Więcej → Ustawienia → Widgety</b> (rodzaj, źródło danych, co pokazać, podgląd w każdym rozmiarze), a potem dodaje je na ekran startowy, ekran blokady i do StandBy. Widgety wyglądają jak aplikacja: płaska treść w tokenach webu, te same znaczniki statusu, strzałki priorytetu i kolor agentów.</p>
+<ul class="facts">
+<li><b>6</b><span>rodzajów widgetów</span></li>
+<li><b>3 + 3</b><span>rozmiary na ekranie startowym i blokady</span></li>
+<li><b>0</b><span>nowych endpointów w fazach W1–W3</span></li>
+<li><b>4</b><span>fazy, W1 do pierwszego TestFlight</span></li>
+</ul>
+</div>
+<div class="trio" id="hero"></div>
+</div>
+</header>
+
+<nav class="toc" aria-label="Sekcje"><div class="scroll">
+<a href="#potrzeby">Czego chce użytkownik</a><a href="#katalog">Katalog widgetów</a><a href="#ustawienia">Ustawienia → Widgety</a><a href="#blokada">Ekran blokady</a><a href="#stany">Stany</a><a href="#architektura">Architektura</a><a href="#decyzje">Do decyzji</a><a href="#fazy">Fazy</a>
+</div></nav>
+
+<section class="band" id="potrzeby"><div class="wrap">
+<h2>Czego użytkownik naprawdę chce od widgetu</h2>
+<p class="lead">Widget nie jest miniaturą aplikacji. Odpowiada na jedno pytanie w sekundę i jednym dotknięciem prowadzi do miejsca, gdzie można działać. Pytania wynikają z tego, co już robi ekran Mój dzień i powiadomienia push.</p>
+<ul class="jtbd" id="jtbd"></ul>
+<p class="note" style="margin-top:16px">„Wersja 1” oznacza fazy W1–W3; „później” to kandydaci na W4 albo osobną zmianę. Czat i Tablica nie dostają własnego widgetu: wzmianki z czatu wpadają do „Czeka na Ciebie” jak każde powiadomienie.</p>
+</div></section>
+
+<section class="band alt" id="katalog"><div class="wrap">
+<h2>Katalog widgetów</h2>
+<p class="lead">Każdy rodzaj ma rozsądne ustawienia domyślne, więc działa od razu z galerii widgetów systemu. Własne konfiguracje z Ustawień zmieniają źródło i zawartość. Dotknięcie wiersza otwiera ten obiekt w aplikacji (link <code>agentsproject://open?path=…</code>, ta sama ścieżka co w webie), dotknięcie tła otwiera ekran źródłowy.</p>
+<div class="cat" id="cat"></div>
+<h3 style="margin-top:40px">Na ekranie startowym, w obu motywach i w trybie przyciemnionym</h3>
+<p class="note" style="margin:0 0 18px">W trybie przyciemnionym i przezroczystym iOS barwi widget jednym kolorem. Status nie może więc zależeć tylko od koloru: zostają tekst znacznika, kształt strzałki priorytetu i liczby. Akcent (<code>widgetAccentable</code>) dostają liczby i paski postępu.</p>
+<div class="shots" id="homes"></div>
+</div></section>
+
+<section class="band" id="ustawienia"><div class="wrap">
+<h2>Ustawienia → Widgety: użytkownik definiuje, co widzi</h2>
+<p class="lead">Ekran wzorowany na Ustawieniach → Pasek kart: lista własnych widgetów, kreator z podglądem na żywo w każdym rozmiarze, zapis tylko na tym urządzeniu (jak pasek kart). Konfiguracje są widoczne w edycji widgetu systemu jako lista do wyboru.</p>
+<div class="flowr">
+<div><b>1. Nowy widget</b><span>Ustawienia → Widgety → Nowy widget, wybór rodzaju</span></div>
+<div><b>2. Konfiguracja</b><span>źródło (projekt, zapisany filtr), co pokazać, nazwa; podgląd S, M, L</span></div>
+<div><b>3. Na ekran startowy</b><span>przytrzymaj ekran → Edytuj → Dodaj widget → Agents Project</span></div>
+<div style="border-color:var(--green)"><b>4. Wybór konfiguracji</b><span>dotknij widget → Edytuj widget → wybierz „Strona www: postęp”</span></div>
+</div>
+<div class="shots" id="settings" style="margin-top:30px"></div>
+<p class="note" style="margin-top:22px">iOS nie pozwala aplikacji samej położyć widgetu na ekranie startowym. Dlatego po zapisie aplikacja pokazuje krótką instrukcję z animacją, a w galerii systemu każda zapisana konfiguracja jest od razu dostępna w edycji widgetu.</p>
+</div></section>
+
+<section class="band alt" id="blokada"><div class="wrap">
+<h2>Ekran blokady, StandBy i iPad</h2>
+<p class="lead">Na ekranie blokady tylko liczby i jedno następne zadanie: to jest widok dla każdego, kto spojrzy na telefon. Tytuły są ukryte, dopóki telefon jest zablokowany, jeśli użytkownik tak ustawi albo serwer wymaga Face ID.</p>
+<div class="shots" id="lock"></div>
+<div class="cols2" style="margin-top:28px">
+<div><h3>StandBy</h3><p>Małe widgety Mój dzień i Czeka na Ciebie w trybie nocnym (czerwony monochrom systemu). Bez tytułów zadań w nocy: tylko liczby.</p></div>
+<div><h3>iPad</h3><p>Te same rodzaje plus rozmiar bardzo duży dla Mojego dnia: pas tygodnia, Do zrobienia i Czeka na Ciebie obok siebie, jak pulpit na iPadzie. Na ekranie blokady iPada te same akcesoria co na iPhonie.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="stany"><div class="wrap">
+<h2>Stany, o których widget musi powiedzieć</h2>
+<p class="lead">Widget pokazuje dane z ostatniej migawki, więc zawsze mówi, kiedy nie są świeże albo dlaczego ich nie ma. Komunikaty po polsku, krótkie, z jednym działaniem.</p>
+<div class="wbg wp" id="states" style="margin-top:20px"></div>
+</div></section>
+
+<section class="band alt" id="architektura"><div class="wrap">
+<h2>Architektura: migawka w App Group, aplikacja odświeża</h2>
+<p class="lead">Rozszerzenie widgetów działa jak istniejące rozszerzenie powiadomień: nie odświeża tokenów i nie trzyma sesji. Dane przygotowuje aplikacja i zapisuje je we wspólnym kontenerze <code>group.pl.pakumi.agents-project</code>, który już istnieje.</p>
+<ul class="dec" id="arch" style="margin-top:20px"></ul>
+<h3>Skąd dane, bez zmian na serwerze</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Widget</th><th>Endpointy</th><th>Uwagi</th></tr></thead><tbody id="src"></tbody></table></div>
+<h3>Kiedy migawka się odświeża</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Wyzwalacz</th><th>Co się dzieje</th><th>Koszt</th></tr></thead><tbody id="refresh"></tbody></table></div>
+</div></section>
+
+<section class="band" id="decyzje"><div class="wrap">
+<h2>Do decyzji przed wdrożeniem</h2>
+<p class="lead">Rekomendacje są wpisane w mockupy. Każdą można zmienić bez przerabiania reszty planu.</p>
+<ul class="dec" id="dec" style="margin-top:20px"></ul>
+</div></section>
+
+<section class="band alt" id="fazy"><div class="wrap">
+<h2>Fazy wdrożenia</h2>
+<p class="lead">Kod w <code>agents-project-ios</code>: nowy cel <code>APWidgets</code> (WidgetKit), logika danych w APKit (moduł <code>APWidgetData</code> między <code>APSync</code> a <code>APFeatures</code>), widoki widgetów z komponentów <code>APDesign</code>. Po akceptacji: ADR-030 w <code>docs/architektura.html</code> i wpis w planie implementacji iOS.</p>
+<ul class="ph-list" id="phases" style="margin-top:20px"></ul>
+<h3>Szkic ADR-030</h3>
+<p><b>Widgety iOS z migawki w App Group.</b> Rozszerzenie WidgetKit czyta tylko migawkę JSON zapisaną przez aplikację (ochrona danych <code>completeUntilFirstUserAuthentication</code>), nie wykonuje logowania ani odświeżania tokenów. Konfiguracje widgetów są zapisane lokalnie i udostępnione systemowi jako <code>AppEntity</code> w <code>WidgetConfigurationIntent</code>. Akcje z widgetu trafiają do istniejącej kolejki zapisów z <code>Idempotency-Key</code>, przeniesionej do kontenera App Group. Bez nowych endpointów; rewizja: lekki <code>GET /mobile/widgets</code> i cichy push odświeżający, jeśli migawka okaże się za rzadka.</p>
+</div></section>
+
+<footer class="band"><div class="wrap">Agents Project · widgety iOS · propozycja z 18 grudnia 2026 · dane na mockupach są przykładowe (projekty Strona www 2.0, Aplikacja mobilna, Infrastruktura; agenci Hermes i Scout).</div></footer>
+
+<script>
+{
+const I={
+home:'<path d="M2 7.5 8 2.5l6 5V14H10v-4H6v4H2z"/>',
+list:'<path d="M5 4h9M5 8h9M5 12h9"/><circle class="f" cx="2" cy="4" r="1"/><circle class="f" cx="2" cy="8" r="1"/><circle class="f" cx="2" cy="12" r="1"/>',
+note:'<path d="M3 1.5h7l3 3v10H3z"/><path d="M5.5 8h5M5.5 11h5"/>',
+diagram:'<rect x="1.5" y="2" width="5" height="4" rx="1"/><rect x="9.5" y="10" width="5" height="4" rx="1"/><path d="M4 6v3.5a1 1 0 001 1h4.5"/><circle cx="12" cy="4" r="2"/>',
+artifact:'<rect x="1.5" y="2" width="13" height="12" rx="1.5"/><path d="M1.5 5h13"/><path d="M6 8 4.5 9.5 6 11M10 8l1.5 1.5L10 11"/>',
+download:'<path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11"/>',
+external:'<path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v4h-9v-9h4"/>',
+folder:'<path d="M1.5 3.5h5l1.5 2h6.5v8h-13z"/>',
+pulse:'<path d="M1 8h3l2-5 4 10 2-5h3"/>',
+users:'<circle cx="6" cy="5" r="2.5"/><path d="M1.5 14c0-3 2-4.5 4.5-4.5s4.5 1.5 4.5 4.5M11 3a2.5 2.5 0 010 5M12 9.5c1.7.4 2.5 2 2.5 4.5"/>',
+bot:'<rect x="2" y="5" width="12" height="9" rx="2"/><path d="M8 2v3"/><circle class="f" cx="6" cy="9.5" r="1"/><circle class="f" cx="10" cy="9.5" r="1"/>',
+trash:'<path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4"/>',
+menu:'<path d="M2 4h12M2 8h12M2 12h12" stroke-width="1.7"/>',
+bell:'<path d="M4 11V7a4 4 0 018 0v4l1.5 1.5h-11zM6.5 14h3"/>',
+search:'<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/>',
+inbox:'<path d="M1.5 9l2-6.5h9l2 6.5v4.5h-13zM1.5 9h4l1 2h3l1-2h4"/>',
+close:'<path d="M4 4l8 8M12 4l-8 8"/>',
+phone:'<rect x="4.5" y="1.5" width="7" height="13" rx="1.5"/><path d="M7 12.5h2"/>',
+key:'<circle cx="5" cy="10.5" r="3"/><path d="M7.2 8.3L13.5 2M11 4.5l1.8 1.8M9.5 6l1.3 1.3"/>',
+lock:'<rect x="3" y="7" width="10" height="7.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2M8 10v1.5"/>',
+mail:'<rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M2 4.5l6 4.5 6-4.5"/>',
+check:'<path d="M3 8.5l3 3 7-7" stroke-width="2"/>',
+checkCircle:'<circle cx="8" cy="8" r="6.5"/><path d="M5 8.2l2 2 4-4.2"/>',
+warn:'<path d="M8 1.8l6.5 11.7h-13z"/><path d="M8 6.2v3.3"/><circle class="f" cx="8" cy="11.6" r=".8"/>',
+refresh:'<path d="M13.5 6.5A5.5 5.5 0 003.3 4.6M2.5 9.5a5.5 5.5 0 0010.2 1.9"/><path d="M3 1.8v3h3M13 14.2v-3h-3"/>',
+globe:'<circle cx="8" cy="8" r="6.5"/><path d="M1.5 8h13M8 1.5c2 2 2.8 4 2.8 6.5S10 12.5 8 14.5M8 1.5C6 3.5 5.2 5.5 5.2 8s.8 4.5 2.8 6.5"/>',
+webhook:'<circle cx="4" cy="11.5" r="2"/><circle cx="12" cy="11.5" r="2"/><circle cx="8" cy="4" r="2"/><path d="M7 5.8L4.8 9.7M9 5.8l2.2 3.9M6 11.5h4"/>',
+clock:'<circle cx="8" cy="8" r="6.5"/><path d="M8 4.5V8l2.5 1.5"/>',
+copy:'<rect x="5" y="5" width="9" height="9" rx="1.5"/><path d="M11 5V3.5A1.5 1.5 0 009.5 2h-6A1.5 1.5 0 002 3.5v6A1.5 1.5 0 003.5 11H5"/>',
+eye:'<path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z"/><circle cx="8" cy="8" r="2"/>',
+plusCircle:'<circle cx="8" cy="8" r="6.5"/><path d="M8 5v6M5 8h6"/>',
+logout:'<path d="M6 2.5H3.5a1 1 0 00-1 1v9a1 1 0 001 1H6M10.5 11L13.5 8l-3-3M13.5 8H6"/>',
+plus:'<path d="M8 2.5v11M2.5 8h11" stroke-width="1.8"/>',
+back:'<path d="M10 2.5 4.5 8l5.5 5.5" stroke-width="1.8"/>',
+chevR:'<path d="M6 3l5 5-5 5"/>',
+chevD:'<path d="M3.5 6 8 10.5 12.5 6" stroke-width="1.8"/>',
+more:'<circle class="f" cx="3" cy="8" r="1.3"/><circle class="f" cx="8" cy="8" r="1.3"/><circle class="f" cx="13" cy="8" r="1.3"/>',
+filter:'<path d="M2 3.5h12M4.5 8h7M7 12.5h2"/>',
+qr:'<rect x="2" y="2" width="4.5" height="4.5"/><rect x="9.5" y="2" width="4.5" height="4.5"/><rect x="2" y="9.5" width="4.5" height="4.5"/><path d="M9.5 9.5h2v2M14 9.5v4.5h-4.5M12 12v2"/>',
+send:'<path d="M2.5 8 13.5 2.5 10 13.5 7.5 8.5z"/>',
+clip:'<path d="M13 7.5 8 12.5a3 3 0 01-4.3-4.3L9 3a2 2 0 012.8 2.8L6.6 11a1 1 0 01-1.4-1.4L10 4.8"/>',
+face:'<path d="M2 5V3.5A1.5 1.5 0 013.5 2H5M11 2h1.5A1.5 1.5 0 0114 3.5V5M14 11v1.5a1.5 1.5 0 01-1.5 1.5H11M5 14H3.5A1.5 1.5 0 012 12.5V11M5.5 6v1M10.5 6v1M8 6v3H7M5.8 10.8c1.2 1 3.2 1 4.4 0"/>',
+link:'<path d="M6.5 9.5l3-3M7 4.5l1-1a2.8 2.8 0 014 4l-1 1M9 11.5l-1 1a2.8 2.8 0 01-4-4l1-1"/>',
+undo:'<path d="M3 6h7a3.5 3.5 0 010 7H6M5.5 3.5 3 6l2.5 2.5"/>',
+share:'<path d="M8 1.5v9M5 4.5l3-3 3 3M4.5 7H3v7.5h10V7h-1.5"/>'
+};
+const ic=(n,c='')=>`<svg viewBox="0 0 16 16" class="ic ${c}" aria-hidden="true">${I[n]||''}</svg>`;
+const P={h:'<svg viewBox="0 0 16 16" class="ic pr h"><path d="M3.5 10.5 8 6l4.5 4.5"/></svg>',m:'<svg viewBox="0 0 16 16" class="ic pr m"><path d="M3 6.5h10M3 9.5h10"/></svg>',l:'<svg viewBox="0 0 16 16" class="ic pr l"><path d="M3.5 5.5 8 10l4.5-4.5"/></svg>'};
+const lz=(t,k='')=>`<span class="lz ${k}">${t}</span>`;
+const C={AN:'#5b7f24',KW:'#c9372c',H:'var(--agent)',S:'var(--agent)',KM:'#1d7afc',JW:'#a54800'};
+const av=(t,s='')=>t==='?'?`<span class="av q" style="${s}">?</span>`:`<span class="av" style="background:${C[t]||'#5b6880'};${s}">${t}</span>`;
+const logo=(n)=>`<svg viewBox="0 0 24 24" width="${n}" height="${n}"><rect width="24" height="24" rx="6" fill="var(--blue)"/><g fill="var(--on)"><rect x="6" y="6" width="4.5" height="12" rx="2.25"/><rect x="13.5" y="6" width="4.5" height="6.5" rx="2.25"/><circle cx="15.75" cy="16" r="2.25"/></g></svg>`;
+const sb=()=>`<div class="di"></div><div class="sb"><span>9:41</span><span class="sbr"><i class="sig"></i><i class="bat"></i></span></div>`;
+const gb=(n,b='',x='')=>`<span class="gb g ${x}">${ic(n)}${b?`<span class="bd2">${b}</span>`:''}</span>`;
+const gback=(t)=>`<span class="gback g">${ic('back')}${t}</span>`;
+const TABS=[['home','Mój dzień'],['list','Zadania'],['folder','Projekty'],['inbox','Propozycje'],['menu','Więcej']];
+const tb=(a)=>`<div class="fade"></div><div class="tbw"><div class="tbc g">${TABS.map(([n,l])=>`<a class="${n===a?'on':''}">${ic(n)}${l}${n==='inbox'?'<i>2</i>':''}</a>`).join('')}</div></div><div class="hi"></div>`;
+const trow=(p,k,t,st,right,a='')=>`<div class="row"><span class="cb"></span><div class="rc"><div class="tt">${t}</div><div class="meta">${P[p]}<span class="key">${k}</span>${st}${right}</div></div>${a}</div>`;
+const bc=(t,lb,lc,p,k,d,a,ag='')=>`<div class="bc"><div class="tt">${t}</div>${lb?`<span class="lb ${lc}">${lb}</span>`:''}<div class="bf">${P[p]}<span class="key">${k}</span>${ag}${d?`<span>${d}</span>`:''}${av(a)}</div></div>`;
+I.chat='<path d="M2 3.5h12v8H6.5L3.5 14v-2.5H2z"/>';
+I.target='<circle cx="8" cy="8" r="6.5"/><circle cx="8" cy="8" r="3"/><circle class="f" cx="8" cy="8" r="1"/>';
+I.widget='<rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.5"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1.5"/><rect x="1.5" y="9" width="13" height="5.5" rx="1.5"/>';
+I.grip='<path d="M3 5.5h10M3 10.5h10"/>';
+TABS.splice(0,TABS.length,['home','Mój dzień'],['list','Zadania'],['bot','Agent'],['chat','Czat'],['menu','Więcej']);
+
+/* --- elementy widgetów --- */
+const wh=(n,t,r='')=>`<div class="wh">${ic(n)}<span>${t}</span>${r?`<span class="n">${r}</span>`:''}</div>`;
+const wt=(p,k,t,right='',done=false)=>`<div class="wt"><span class="cb${done?' d':''}"></span><div class="rc"><div class="tt"${done?' style="text-decoration:line-through;color:var(--sub)"':''}>${t}</div><div class="meta">${P[p]}<span class="key">${k}</span>${right}</div></div></div>`;
+const TASKS=[['h','T-1','Odnowić domenę firmową','<span class="red">wczoraj</span>'],['h','WEB-3','Formularz kontaktowy z walidacją','<span>dziś 17:00</span>'],['m','MOB-4','Ekran logowania: tryb ciemny','<span>dziś</span>'],['m','WEB-4','Teksty na podstronę „O nas”','<span>czw.</span>'],['l','O-2','Kopie zapasowe bazy: test odtworzenia','<span>pt.</span>']];
+const wc=(p,k,t,d)=>`<div class="wc"><span class="cb"></span>${P[p]}<span class="tt">${t}</span><em class="${/wczoraj/.test(d)?'red':''}">${d.replace(/<[^>]+>/g,'')}</em></div>`;
+const week=()=>`<div class="wweek">${[['Zal.','1','r'],['wt.','15','t',1],['śr.','16'],['czw.','17','',1],['pt.','18','',1],['sob.','19'],['nd.','20']].map(([d,n,c='',s])=>`<div class="${c}">${d}<b>${n}</b>${s?'<s></s>':'<s style="background:none"></s>'}</div>`).join('')}</div>`;
+const hm=(n,seed=3)=>`<div class="whm">${Array.from({length:n},(_,i)=>`<i class="${['','a','','b','a','c','','b','a'][(i*seed+i%4)%9]}"></i>`).join('')}</div>`;
+
+const W={};
+W.day={
+s:()=>`${wh('home','Mój dzień')}<div class="big">3</div><div class="wl">na dziś</div><div class="wsp"></div><div class="wx r"><i></i>1 zaległe</div><div class="wx a"><i></i>2 do decyzji</div>`,
+m:()=>`${wh('home','Mój dzień','wt. 15 gru')}<div class="wcols"><div><div class="big">3</div><div class="wl">na dziś</div><div class="wsp"></div><div class="wx r"><i></i>1 zaległe</div><div class="wx a"><i></i>2 do decyzji</div></div><div style="margin-top:3px">${TASKS.slice(0,3).map(t=>wc(...t)).join('')}</div></div>`,
+l:()=>`${wh('home','Mój dzień','wtorek, 15 grudnia')}${week()}<div class="wg r">Zaległe</div>${wt(...TASKS[0])}<div class="wg">Dziś</div>${wt(...TASKS[1])}${wt(...TASKS[2])}<div class="wfoot">${lz('2','p')} propozycje agentów czekają na decyzję${ic('chevR')}</div>`
+};
+W.inbox={
+s:()=>`${wh('bell','Czeka na Ciebie')}<div class="big">4</div><div class="wl">nieprzeczytane</div><div class="wsp"></div><div class="wx a"><i></i>2 propozycje</div><div class="wx b"><i></i>2 wzmianki</div>`,
+m:()=>`${wh('bell','Czeka na Ciebie','4')}<div style="margin-top:4px">${[['Propozycja','p','Scout · MOB-2','Zmiana MOB-2: priorytet, osoba'],['Wzmianka','b','Hermes · WEB-3','„@Anna sprawdzisz honeypot?”']].map(([l,c,w,t])=>`<div class="wch"><div style="min-width:0"><div>${lz(l,c)} <span style="color:var(--sub)">${w}</span></div><p style="color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t}</p></div></div>`).join('')}</div>`,
+l:()=>`${wh('bell','Czeka na Ciebie','4 nieprzeczytane')}<div style="margin-top:4px">
+<div class="wch"><div style="min-width:0;flex:1"><div>${lz('Propozycja','p')} <span style="color:var(--sub)">Scout · MOB-2</span></div><p style="color:var(--ink)">Zmiana MOB-2: priorytet Wysoki, osoba Anna</p><div class="wbtns"><span class="wbtn p">Zaakceptuj</span><span class="wbtn">Odrzuć</span></div></div><span class="t">15:51</span></div>
+<div class="wch"><div style="min-width:0;flex:1"><div>${lz('Propozycja','p')} <span style="color:var(--sub)">Hermes · WEB</span></div><p style="color:var(--ink)">Nowe zadanie: Testy e2e formularza</p><div class="wbtns"><span class="wbtn p">Zaakceptuj</span><span class="wbtn">Odrzuć</span></div></div><span class="t">15:40</span></div>
+<div class="wch"><div style="min-width:0;flex:1"><div>${lz('Wzmianka','b')} <span style="color:var(--sub)">Hermes · WEB-3</span></div><p style="color:var(--ink)">„@Anna sprawdzisz honeypot zamiast CAPTCHA?”</p></div><span class="t">15:12</span></div>
+</div>`
+};
+const pjbar=(d,r,o)=>`<div class="wbar"><i style="width:${d}%;background:var(--green)"></i><i style="width:${r}%;background:var(--blue)"></i><i style="width:${o}%;background:var(--red)"></i></div>`;
+W.proj={
+s:()=>`${wh('folder','WEB')}<div class="ring" style="--p:62"><b>62%</b></div><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Strona www 2.0</div><div class="wl">2 do przeglądu</div>`,
+m:()=>`${wh('folder','Strona www 2.0','WEB')}<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:8px"><b style="font-size:20px">8 z 13</b><span class="wl">gotowe · 62%</span></div>${pjbar(62,15,8)}<div class="wstat"><div><b>3</b><span>w toku</span></div><div><b style="color:var(--blue)">2</b><span>do przeglądu</span></div><div><b class="red2">1</b><span>zaległe</span></div></div>`,
+l:()=>`${wh('folder','Strona www 2.0','WEB')}<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:8px"><b style="font-size:20px">8 z 13</b><span class="wl">gotowe · 62%</span></div>${pjbar(62,15,8)}<div class="wstat"><div><b>3</b><span>w toku</span></div><div><b style="color:var(--blue)">2</b><span>do przeglądu</span></div><div><b class="red2">1</b><span>zaległe</span></div></div><div class="wg" style="margin-top:10px">W toku</div>${[['h','WEB-3','Formularz kontaktowy z walidacją','AN'],['m','WEB-7','Testy dostępności WCAG 2.1','H'],['l','WEB-5','Migracja starych wpisów bloga','KW']].map(([p,k,t,a])=>`<div class="wt"><div class="rc"><div class="tt">${t}</div><div class="meta">${P[p]}<span class="key">${k}</span>${a==='H'?lz('Agent','p'):''}</div></div>${av(a)}</div>`).join('')}`
+};
+const PJ=[['Strona www 2.0','WEB',62,15,8,'8 z 13'],['Aplikacja mobilna','MOB',35,10,0,'7 z 20'],['Infrastruktura','O',80,0,10,'4 z 5'],['Rebranding','BR',20,20,0,'2 z 10'],['Kampania Q1','Q1',5,5,0,'1 z 12']];
+W.projs={
+s:()=>`${wh('folder','Projekty')}<div class="big">5</div><div class="wl">aktywnych</div><div class="wsp"></div><div class="wx r"><i></i>2 z zaległymi</div>`,
+m:()=>`${wh('folder','Moje projekty')}<div style="margin-top:4px">${PJ.slice(0,2).map(([n,k,d,r,o,t])=>`<div class="wpj"><div><span>${n}</span><span class="wl" style="margin:0">${t}</span></div>${pjbar(d,r,o)}</div>`).join('')}</div>`,
+l:()=>`${wh('folder','Moje projekty','5')}<div style="margin-top:4px">${PJ.map(([n,k,d,r,o,t])=>`<div class="wpj" style="padding:7px 0"><div><span><b class="key" style="margin-right:4px">${k}</b>${n}</span><span class="wl" style="margin:0">${t}</span></div>${pjbar(d,r,o)}</div>`).join('')}</div>`
+};
+const FT=[['h','WEB-7','Testy dostępności WCAG 2.1','Do zrobienia','','<span class="red">wczoraj</span>'],['h','T-1','Odnowić domenę firmową','Do zrobienia','','<span class="red">wczoraj</span>'],['m','MOB-1','Push: kategorie i akcje','W toku','b','<span class="red">pon.</span>'],['l','O-4','Rotacja kluczy TLS','Do zrobienia','','<span class="red">12.12</span>'],['m','BR-2','Nowe logo: wersje monochromatyczne','Do przeglądu','b','<span class="red">11.12</span>']];
+W.tasks={
+s:()=>`${wh('filter','Moje zaległe')}<div class="big red2">5</div><div class="wl">zadań po terminie</div><div class="wsp"></div><div class="wx"><span style="color:var(--sub);font-weight:500">najstarsze: 11.12</span></div>`,
+m:()=>`${wh('filter','Moje zaległe','5')}<div style="margin-top:4px">${FT.slice(0,3).map(([p,k,t,s,c,d])=>wc(p,k,t,d)).join('')}</div>`,
+l:()=>`${wh('filter','Moje zaległe','5 zadań')}<div style="margin-top:2px">${FT.map(([p,k,t,s,c,d],i)=>wt(p,k,t,lz(s,c)+d,i===1)).join('')}</div><div class="wfoot" style="color:var(--blue)">Zapisany filtr · otwórz w Zadaniach${ic('chevR')}</div>`
+};
+const CH=[['S','Scout',1,'zmienił status MOB-2 na W toku','15:51'],['H','Hermes',1,'dodał 3 podzadania w WEB-3','15:40'],['KW','Kamil Wójcik',0,'zamknął WEB-8','14:02'],['S','Scout',1,'skomentował O-2 na prośbę Anny','13:15'],['JW','Julia Wrona',0,'utworzyła BR-4','11:30']];
+const chg=([a,n,ag,t,tm])=>`<div class="wch">${av(a)}<div style="min-width:0"><b>${n}</b>${ag?' '+lz('Agent','p'):''}<p>${t}</p></div><span class="t">${tm}</span></div>`;
+W.act={
+s:()=>`${wh('pulse','Aktywność')}<div style="margin-top:8px">${hm(27)}</div><div class="wsp"></div><div style="font-weight:600;margin-top:6px">24 zmiany dziś</div><div class="wl">9 przez agentów</div>`,
+m:()=>`${wh('pulse','Co się zmieniło','wszystko')}<div class="wcols" style="grid-template-columns:78px minmax(0,1fr)"><div><div style="margin-top:6px">${hm(18,5)}</div><div class="wl" style="margin-top:5px">24 zmiany dziś</div></div><div>${CH.slice(0,2).map(chg).join('')}</div></div>`,
+l:()=>`${wh('pulse','Co się zmieniło','agenci i ludzie')}<div style="margin-top:6px">${hm(18,7)}</div><div style="margin-top:6px">${CH.slice(0,3).map(chg).join('')}</div>`
+};
+const wdg=(k,s,x='')=>`<div class="w ${s}"${x?` style="${x}"`:''}>${W[k][s]()}</div>`;
+
+/* --- ekrany telefonu --- */
+const sbw=(c='')=>sb().replace('class="sb"',`class="sb" style="${c}"`);
+const apps=()=>`<div class="apps">${[['Kalendarz','#fff;box-shadow:inset 0 0 0 .5px #ccc'],['Poczta','#1d7afc'],['Zdjęcia','linear-gradient(135deg,#f5a623,#e2483d,#6e5dc6)'],['Agents','#0c66e4']].map(([n,c])=>`<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>`;
+const dock=()=>`<div class="pgd"><i></i><i></i><i></i></div><div class="dock g">${['#22a06b','#1d7afc','#e2b203','#5b6880'].map(c=>`<i style="background:${c}"></i>`).join('')}</div><div class="hi" style="background:#fff;opacity:.8"></div>`;
+const S2={};
+S2.home=()=>`<div class="wp" style="position:absolute;inset:0"></div>${sbw('color:#172b4d')}<div class="hs"><div class="hg2">${wdg('day','m')}${wdg('inbox','s')}${wdg('proj','s')}${wdg('act','m')}</div></div>${dock()}`;
+S2.homeDk=()=>`<div class="wp" style="position:absolute;inset:0"></div>${sbw('color:#fff')}<div class="hs"><div class="hg2">${wdg('day','l')}${wdg('inbox','s')}${wdg('tasks','s')}</div></div>${dock()}`;
+S2.homeTn=()=>`<div class="wp dk" style="position:absolute;inset:0;background:linear-gradient(170deg,#2b5aa8,#1a3466 50%,#0f1d3a)"></div>${sbw('color:#fff')}<div class="hs"><div class="hg2">${wdg('day','m')}${wdg('inbox','s')}${wdg('proj','s')}</div>${apps()}</div>${dock()}`;
+S2.homeP=()=>`<div class="wp" style="position:absolute;inset:0"></div>${sbw('color:#172b4d')}<div class="hs"><div class="hg2">${wdg('projs','m')}${wdg('proj','l')}</div></div>${dock()}`;
+
+const grpRow=(wiCol,icn,t,sub,right='')=>`<div class="tall"><span class="wi" style="background:${wiCol}">${ic(icn)}</span><span>${t}<small>${sub}</small></span>${right||`<span class="chev">${ic('chevR')}</span>`}</div>`;
+S2.list=()=>`${sb()}<div class="gp" style="position:absolute;inset:0;padding-top:50px">
+<div class="tr">${gback('Ustawienia')}<span></span><span class="gb g">${ic('plus')}</span></div>
+<div class="bd"><div class="lt">Widgety</div><p class="s">Twoje konfiguracje pojawiają się w edycji widgetu Agents Project na ekranie startowym.</p>
+<div class="gl">Twoje widgety</div><div class="grp">
+${grpRow('var(--blue)','home','Na dziś','Mój dzień · mały, średni')}
+${grpRow('#22a06b','folder','Strona www: postęp','Projekt WEB · średni, duży')}
+${grpRow('var(--red)','filter','Moje zaległe','Zapisany filtr · duży')}
+${grpRow('var(--agent)','pulse','Co robią agenci','Aktywność · tylko agenci')}
+<div style="color:var(--blue);font-weight:600">${ic('plusCircle')}<span>Nowy widget</span></div></div>
+<div class="gl">Prywatność</div><div class="grp"><div><span>${ic('lock')}</span><span>Ukryj tytuły, gdy telefon jest zablokowany</span><span class="tog"></span></div></div>
+<div class="grp"><div style="color:var(--blue);font-weight:600">${ic('widget')}<span>Jak dodać widget na ekran startowy</span></div></div>
+<p class="note" style="margin:0 4px;font-size:11px">Ostatnie odświeżenie: 9:38. Dane widgetów są tylko na tym telefonie i znikają po wylogowaniu.</p>
+</div></div>${tb('menu')}`;
+const TYPES=[['home','var(--blue)','Mój dzień','Na dziś, zaległe, tydzień'],['bell','var(--agent)','Czeka na Ciebie','Propozycje, wzmianki, przypisania'],['folder','#22a06b','Projekt','Postęp jednego projektu'],['list','#1d7afc','Projekty','Wszystkie moje projekty'],['filter','var(--red)','Zadania','Z filtra albo zapisanego filtra'],['pulse','#a54800','Aktywność','Zmiany ludzi i agentów']];
+S2.type=()=>`${sb()}<div class="gp" style="position:absolute;inset:0;padding-top:50px">
+<div class="tr">${gback('Widgety')}<b style="font-size:15px">Nowy widget</b><span style="width:60px"></span></div>
+<div class="bd"><p class="s" style="margin-top:6px">Wybierz, na jakie pytanie ma odpowiadać widget.</p>
+<div class="types">${TYPES.map(([n,c,t,d],i)=>`<div class="${i===2?'on':''}"><span class="wi" style="background:${c}">${ic(n)}</span><b>${t}</b><span>${d}</span></div>`).join('')}</div>
+<button class="btn p w" style="margin-top:14px">Dalej</button></div></div>`;
+S2.edit=()=>`${sb()}<div class="gp" style="position:absolute;inset:0;padding-top:50px">
+<div class="tr">${gback('Rodzaj')}<b style="font-size:15px">Projekt</b><span class="btn lk" style="font-size:14px;color:var(--blue)">Zapisz</span></div>
+<div class="bd"><div class="prev wp">${`<div class="w m">${W.proj.m()}</div>`}</div>
+<div class="seg"><span>Mały</span><span class="on">Średni</span><span>Duży</span></div>
+<div class="grp"><div><span>Nazwa</span><span style="text-align:right;color:var(--sub)">Strona www: postęp</span></div>
+<div><span>Projekt</span><span style="text-align:right;color:var(--sub)">WEB · Strona www 2.0</span><span class="chev">${ic('chevR')}</span></div>
+<div><span>Pokaż listę</span><span style="text-align:right;color:var(--sub)">W toku</span><span class="chev">${ic('chevR')}</span></div></div>
+<div class="grp"><div><span>Zadania agentów</span><span></span><span class="tog"></span></div><div><span>Tylko moje zadania</span><span></span><span class="tog" style="background:var(--line)"></span></div></div>
+<p class="note" style="margin:0 4px;font-size:11px">Lista „W toku” pojawia się w dużym rozmiarze.</p>
+</div></div>`;
+S2.gallery=()=>`<div class="wp" style="position:absolute;inset:0;filter:blur(3px)"></div>${sbw('color:#172b4d')}<div class="gal"><div class="grab"></div>
+<div style="display:flex;align-items:center;gap:10px;margin:14px 0 4px">${logo(34)}<div><b style="font-size:15px">Agents Project</b><div class="eb">Projekt</div></div></div>
+<p class="s">Postęp projektu: gotowe, w toku, do przeglądu i zaległe. Po dodaniu dotknij widget, aby wybrać konfigurację.</p>
+<div class="prev wp" style="margin:6px -4px 8px"><div class="w m">${W.proj.m()}</div></div>
+<div class="dots"><i style="background:var(--line)"></i><i style="background:var(--ink)"></i><i style="background:var(--line)"></i></div>
+<button class="btn p w" style="margin-top:14px;border-radius:21px">Dodaj widget</button></div>`;
+S2.sysedit=()=>`<div class="wp" style="position:absolute;inset:0"></div>${sbw('color:#172b4d')}<div class="hs"><div class="hg2">${wdg('proj','m','position:relative;z-index:24')}</div></div><div class="dim"></div>
+<div class="pop" style="top:200px"><b style="font-size:14px;display:block;padding:2px 4px">Projekt</b><div class="eb" style="padding:0 4px">Agents Project</div>
+<div class="grp" style="background:var(--side)"><div><span>Konfiguracja</span><span style="text-align:right;color:var(--blue)">Strona www: postęp</span></div></div>
+<div class="gl" style="margin-top:12px">Twoje konfiguracje</div>
+<div class="grp" style="margin-bottom:6px"><div><span>Strona www: postęp</span><span></span><span class="chk">${ic('check')}</span></div><div><span>Aplikacja mobilna</span><span></span></div><div><span>Domyślny: ostatnio otwarty projekt</span><span></span></div></div>
+<p class="note" style="margin:6px 4px 0;font-size:11px">Nową konfigurację dodasz w aplikacji: Więcej → Ustawienia → Widgety.</p></div>`;
+S2.lock=()=>`<div class="lock" style="position:absolute;inset:0"></div><div class="lk" style="color:#fff">${sbw('color:#fff')}<div class="inl">${ic('home')} 3 na dziś · 2 do decyzji</div><div class="time">9:41</div><div class="date" style="margin-top:2px">wtorek, 15 grudnia</div>
+<div class="accs"><div class="acc g" style="--p:33"><div>3<small>na dziś</small></div></div><div class="acc"><div>${ic('bell')}<div style="font-size:18px;margin-top:2px">4</div></div></div><div class="acr"><b>${ic('clock')} 17:00 · WEB-3</b><span>Formularz kontaktowy</span><span style="opacity:.8">z walidacją</span></div></div>
+<div style="position:absolute;bottom:40px;left:0;right:0;display:flex;justify-content:space-between;padding:0 40px"><span class="gb g" style="--gl:rgba(255,255,255,.2)">${ic('target')}</span><span class="gb g" style="--gl:rgba(255,255,255,.2)">${ic('plus')}</span></div><div class="hi" style="background:#fff"></div></div>`;
+S2.lockR=()=>`<div class="lock" style="position:absolute;inset:0;background:linear-gradient(165deg,#13233b,#1c2b41 50%,#0b3f8c)"></div><div class="lk" style="color:#fff">${sbw('color:#fff')}<div class="inl">${ic('lock')} Agents Project</div><div class="time">9:41</div><div class="date" style="margin-top:2px">wtorek, 15 grudnia</div>
+<div class="accs"><div class="acc g" style="--p:33"><div>3<small>na dziś</small></div></div><div class="acc"><div>${ic('bell')}<div style="font-size:18px;margin-top:2px">4</div></div></div><div class="acr"><b>${ic('clock')} 17:00 · zadanie</b><span class="skel" style="background:rgba(255,255,255,.3);width:110px"></span><span class="skel" style="background:rgba(255,255,255,.3);width:70px;margin:0"></span></div></div>
+<div class="nt" style="position:absolute;left:0;right:0;bottom:110px"><div class="h">${logo(16)}<span>AGENTS PROJECT</span>teraz</div><b>Nowe powiadomienie</b><p>Odblokuj, aby zobaczyć szczegóły.</p></div><div class="hi" style="background:#fff"></div></div>`;
+
+/* --- render --- */
+const fig2=(k,t,d,dk)=>`<figure><div class="ph${dk===1?' dk':dk===2?' dk tn':''}" role="img" aria-label="Mockup: ${t}">${S2[k]()}</div><figcaption><b>${t}</b>${d}</figcaption></figure>`;
+const hero=document.getElementById('hero');
+hero.innerHTML=[['homeTn',2],['home',0],['homeDk',1]].map(([k,d])=>`<div class="ph${d===1?' dk':d===2?' dk tn':''}" role="img" aria-label="Mockup ekranu startowego z widgetami">${S2[k]()}</div>`).join('');
+const hfit=()=>{const w=hero.parentElement.clientWidth;const col=w>980?(w-40)*1.15/2.15:w;hero.style.zoom=w<560?1:Math.min(1,col/850)};
+const hro=new ResizeObserver(hfit);hro.observe(hero.parentElement);hfit();
+
+const J=[['Co mam dziś zrobić?','Liczba na dziś, zaległe i trzy najbliższe zadania z terminem. Odhaczenie zadania wprost z widgetu.','Mój dzień','1'],
+['Czy coś czeka na moją decyzję?','Propozycje agentów, wzmianki i przypisania. Najczęstszy powód, by otworzyć aplikację w ciągu dnia.','Czeka na Ciebie','1'],
+['Jak idzie ten projekt?','Postęp jednego projektu: gotowe z wszystkich, do przeglądu, zaległe. Dla prowadzących projekt.','Projekt','1'],
+['Gdzie się pali we wszystkich projektach?','Paski postępu z zaległymi na czerwono dla wszystkich moich projektów.','Projekty','1'],
+['Co jest w moim widoku zadań?','Dowolny zapisany filtr z webu albo aplikacji, np. „Moje zaległe”, „Do przeglądu w MOB”.','Zadania','1'],
+['Co zrobili agenci od rana?','Mapa aktywności i ostatnie zmiany z filtrem Ludzie / Agenci, z dopiskiem „na prośbę”.','Aktywność','1'],
+['Ile mam nieprzeczytanych, bez odblokowania?','Ekran blokady: licznik, wskaźnik postępu dnia, następne zadanie z godziną.','Ekran blokady','1'],
+['Szybko dodać zadanie','Przycisk w Centrum sterowania, na ekranie blokady i pod przyciskiem czynności: otwiera Utwórz.','Sterowanie','0']];
+document.getElementById('jtbd').innerHTML=J.map(([q,d,w,v])=>`<li><q>${q}</q><span>${d}</span><em class="${v==='1'?'':'l'}">${w} · ${v==='1'?'wersja 1':'później'}</em></li>`).join('');
+
+const CAT=[['day','Mój dzień','Najważniejszy widget i domyślny w galerii. Dane z tego samego pulpitu co ekran Mój dzień.',['<b>Mały:</b> liczba na dziś, zaległe, do decyzji','<b>Średni:</b> plus trzy najbliższe zadania','<b>Duży:</b> pas tygodnia, grupy Zaległe, Dziś, Ten tydzień i stopka z propozycjami','<b>Opcje:</b> zakres (dziś, ten tydzień), czy liczyć zadania do przeglądu, odhaczanie w widgecie'],'#e9f2ff'],
+['inbox','Czeka na Ciebie','Skrzynka decyzji: propozycje agentów (kolor agenta), wzmianki z komentarzy i czatu, przypisania.',['<b>Mały:</b> liczba nieprzeczytanych z podziałem','<b>Średni:</b> trzy ostatnie pozycje','<b>Duży:</b> akcje Zaakceptuj, Odrzuć, Przeczytane, jak w powiadomieniu push','<b>Opcje:</b> rodzaje (propozycje, wzmianki, przypisania, komentarze)'],'#f3f0ff'],
+['proj','Projekt','Postęp jednego projektu. Pasek: gotowe (zielony), do przeglądu (niebieski), zaległe (czerwony).',['<b>Mały:</b> pierścień procentu i liczba do przeglądu','<b>Średni:</b> gotowe z wszystkich i trzy liczby','<b>Duży:</b> plus lista W toku albo Do przeglądu z osobą i znacznikiem agenta','<b>Opcje:</b> projekt (albo ostatnio otwarty), lista, tylko moje, zadania agentów'],'#dcfff1'],
+['projs','Projekty','Wszystkie moje projekty z paskami, posortowane po zaległych.',['<b>Mały:</b> liczba aktywnych i z zaległymi','<b>Średni:</b> trzy projekty','<b>Duży:</b> do pięciu projektów z kluczem','<b>Opcje:</b> wybrane projekty albo wszystkie, sortowanie'],'#e7f9ff'],
+['tasks','Zadania','Dowolny filtr: gotowe ustawienia (Przypisane do mnie, Zaległe, Do przeglądu, Utworzone przez agentów) albo zapisany filtr z <code>/saved-filters</code>.',['<b>Mały:</b> licznik filtra','<b>Średni:</b> trzy zadania ze statusem i terminem','<b>Duży:</b> pięć zadań, odhaczanie, link do filtra w Zadaniach','<b>Opcje:</b> filtr, sortowanie, projekt'],'#ffeceb'],
+['act','Aktywność','Co się zmieniło: mapa aktywności jak w webie i strumień zmian. Zmiany agenta z dopiskiem „na prośbę …”.',['<b>Mały:</b> mapa i liczba zmian dziś','<b>Średni:</b> mapa i dwie ostatnie zmiany','<b>Duży:</b> mapa i pięć zmian','<b>Opcje:</b> Wszystko, Ludzie, Agenci; projekt'],'#fff3eb']];
+document.getElementById('cat').innerHTML=CAT.map(([k,t,d,li,bg])=>`<div class="ct2" style="background:var(--bg);border:1px solid var(--line)"><div><h3>${t}</h3><p>${d}</p><ul>${li.map(x=>`<li>${x}</li>`).join('')}</ul></div>
+<div class="wbg wp">${['s','m','l'].map(s=>`<figure style="width:auto"><div class="w ${s}" role="img" aria-label="Widget ${t}, rozmiar ${s}">${W[k][s]()}</div></figure>`).join('')}</div></div>`).join('');
+
+document.getElementById('homes').innerHTML=[
+['home','Ekran startowy, jasny','Mój dzień średni, Czeka na Ciebie i Projekt małe, Aktywność średnia.',0],
+['homeDk','Ekran startowy, ciemny','Mój dzień duży z pasem tygodnia, obok liczniki skrzynki i zaległych.',1],
+['homeTn','Tryb przyciemniony','iOS barwi widgety; status czytelny dzięki tekstowi i kształtom.',2],
+['homeP','Dla prowadzącego projekty','Projekty średni i Projekt duży z listą W toku.',0]].map(x=>fig2(...x)).join('');
+
+document.getElementById('settings').innerHTML=[
+['list','Ustawienia → Widgety','Lista własnych konfiguracji, prywatność ekranu blokady, instrukcja dodawania.',0],
+['type','Nowy widget: rodzaj','Sześć rodzajów opisanych pytaniem, na które odpowiadają.',0],
+['edit','Konfiguracja z podglądem','Podgląd na tapecie w wybranym rozmiarze zmienia się na żywo. Zapis tylko na tym urządzeniu.',0],
+['gallery','Galeria widgetów systemu','Każdy rodzaj ma opis i podgląd we wszystkich rozmiarach.',0],
+['sysedit','Edycja widgetu: wybór konfiguracji','Konfiguracje z aplikacji jako lista (AppEntity); domyślna działa bez konfigurowania.',0],
+['list','Ustawienia → Widgety, ciemne','Ten sam ekran w ciemnym motywie.',1]].map(x=>fig2(...x)).join('');
+
+document.getElementById('lock').innerHTML=[
+['lock','Ekran blokady','U góry wiersz „3 na dziś · 2 do decyzji”, pod zegarem wskaźnik dnia, licznik skrzynki i następne zadanie z godziną.',0],
+['lockR','Ekran blokady, treść ukryta','Telefon zablokowany i włączone „Ukryj tytuły” albo serwer wymaga Face ID: zostają tylko liczby.',0]].map(x=>fig2(...x)).join('');
+
+const st=(t,body,stl='')=>`<figure style="width:auto"><div class="w s" style="${stl}">${body}</div><figcaption style="color:#172b4d;max-width:124px">${t}</figcaption></figure>`;
+const stm=(t,body)=>`<figure style="width:auto"><div class="w m">${body}</div><figcaption style="color:#172b4d;max-width:264px">${t}</figcaption></figure>`;
+document.getElementById('states').innerHTML=[
+st('<b style="color:#172b4d">Wylogowany</b>Po wylogowaniu i zmianie serwera migawka jest usuwana.',`${wh('home','Mój dzień')}<div class="wmsg"><b>Zaloguj się</b>Otwórz Agents Project, aby zobaczyć swoje zadania.</div>`),
+st('<b style="color:#172b4d">Pierwsze uruchomienie</b>Przed pierwszą synchronizacją: szkielet, bez fałszywych zer.',`${wh('home','Mój dzień')}<span class="skel" style="width:40px;height:26px;margin-top:10px"></span><span class="skel" style="width:60px"></span><div class="wsp"></div><span class="skel" style="width:80px"></span><span class="skel" style="width:70px;margin-bottom:0"></span>`),
+st('<b style="color:#172b4d">Pusto</b>Nic na dziś: pozytywny komunikat i co dalej.',`${wh('home','Mój dzień')}<div class="wmsg"><span style="color:var(--green)">${ic('checkCircle')}</span><b>Nic na dziś</b>3 zadania w tym tygodniu</div>`),
+st('<b style="color:#172b4d">Projekt niedostępny</b>Usunięty, w koszu albo bez dostępu.',`${wh('folder','WEB')}<div class="wmsg"><b>Projekt niedostępny</b>Dotknij i przytrzymaj, aby wybrać inny.</div>`),
+stm('<b style="color:#172b4d">Stare dane</b>Bez sieci albo migawka starsza niż 2 godziny: godzina w nagłówku na bursztynowo, treść bez zmian.',`<div class="wh">${ic('home')}<span>Mój dzień</span><span class="n stale">${ic('clock')} dane z 7:05</span></div><div class="wcols"><div><div class="big">3</div><div class="wl">na dziś</div><div class="wsp"></div><div class="wx r"><i></i>1 zaległe</div></div><div style="margin-top:3px">${TASKS.slice(0,3).map(t=>wc(...t)).join('')}</div></div>`),
+stm('<b style="color:#172b4d">Zablokowany, treść ukryta</b>Ten sam widget, gdy telefon jest zablokowany: liczby zostają, tytuły zastępuje szkielet (<code>privacySensitive</code>).',`${wh('home','Mój dzień','wt. 15 gru')}<div class="wcols"><div><div class="big">3</div><div class="wl">na dziś</div><div class="wsp"></div><div class="wx r"><i></i>1 zaległe</div><div class="wx a"><i></i>2 do decyzji</div></div><div style="margin-top:3px">${[90,70,80].map(w=>`<div class="wc"><span class="cb"></span><span class="skel" style="width:${w}%;margin:3px 0"></span></div>`).join('')}</div></div>`),
+stm('<b style="color:#172b4d">Odhaczone, czeka na wysłanie</b>Zmianę widać od razu; zegar przy zadaniu, dopóki aplikacja nie wyśle jej z kolejki.',`${wh('filter','Moje zaległe','4')}<div style="margin-top:4px">${wc('h','WEB-7','Testy dostępności WCAG 2.1','wczoraj')}<div class="wc"><span class="cb d"></span>${P.h}<span class="tt" style="text-decoration:line-through;color:var(--sub)">Odnowić domenę firmową</span><em style="display:inline-flex;gap:3px;align-items:center">${ic('clock')}wysyłanie</em></div>${wc('m','MOB-1','Push: kategorie i akcje','pon.')}</div>`)
+].join('');
+
+const ARCH=[['Cel WidgetKit APWidgets','Rozszerzenie z pakietem widgetów: 6 rodzajów, akcesoria ekranu blokady, iPad bardzo duży. Widoki w SwiftUI z komponentów APDesign (Lozenge, PriorityIcon, Avatar, TaskKey) i kolorów z tokenów webu.'],
+['Migawka w App Group','Aplikacja zapisuje widgets/summary.json (liczniki) i widgets/<id konfiguracji>.json w kontenerze group.pl.pakumi.agents-project. Ochrona plików completeUntilFirstUserAuthentication. Rozszerzenie tylko czyta.'],
+['Bez tokenów w rozszerzeniu','Tak jak NotificationService: rozszerzenie nie odświeża sesji, bo dwa procesy zużyłyby ten sam refresh token. Logowanie, DPoP i App Attest zostają w aplikacji.'],
+['Konfiguracje jako AppEntity','Ustawienia → Widgety zapisują WidgetPreset (rodzaj, źródło, opcje, nazwa) w App Group. WidgetConfigurationIntent ma parametr preset z EntityQuery; bez wyboru działa wersja domyślna rodzaju.'],
+['Linki do obiektów','widgetURL i Link z agentsproject://open?path=/tasks?task=WEB-3: Router już obsługuje ścieżki z webu. Nowy host open w obsłudze schematu.'],
+['Akcje w widgecie','Button(intent:) dla odhaczenia zadania, Przeczytane, Zaakceptuj i Odrzuć. Intent zapisuje wpis do kolejki zapisów (Idempotency-Key) przeniesionej do App Group i od razu zmienia migawkę. Wysyła aplikacja.'],
+['Prywatność','Polityka requireBiometric albo przełącznik „Ukryj tytuły” oznaczają tytuły jako privacySensitive. Wylogowanie, zmiana serwera i inny instanceId czyszczą migawki i wołają reloadAllTimelines.'],
+['Dostępność','Etykiety VoiceOver z A11yText (status, priorytet, klucz). Większy tekst: mniej wierszy zamiast ucinania. Tryb przyciemniony: widgetAccentable na liczbach i paskach.']];
+document.getElementById('arch').innerHTML=ARCH.map(([b,s])=>`<li><b>${b}</b><span>${s}</span></li>`).join('');
+const code=s=>s.split(', ').map(x=>`<code>${x}</code>`).join(' ');
+document.getElementById('src').innerHTML=[['Mój dzień','/dashboard, /mobile/bootstrap','tasks, days, proposals; ten sam pulpit co ekran Mój dzień'],['Czeka na Ciebie','/notifications, /proposals/count, /mobile/bootstrap','akcje przez /mobile/notifications/{id}/actions jak z push'],['Projekt, Projekty','/projects, /projects/{key}, /dashboard','liczniki total, done, inReview, overdue już są w pulpicie'],['Zadania','/tasks, /saved-filters','filtr zapisany w konfiguracji; do 5 zadań'],['Aktywność','/events, /events/heatmap','filtr Ludzie / Agenci jak w aplikacji']].map(([a,b,c])=>`<tr><td>${a}</td><td>${code(b)}</td><td>${c}</td></tr>`).join('');
+document.getElementById('refresh').innerHTML=[['Aplikacja na pierwszym planie','po bootstrap i zdarzeniach z /stream, które dotyczą widgetów (zbiorczo co 30 s)','bez limitu: przeładowania z aktywnej aplikacji nie liczą się do budżetu'],['Przejście w tło','zapis migawek i reloadAllTimelines','jedno przeładowanie'],['Odświeżanie w tle','BGAppRefreshTask: refresh tokenu, /dashboard i /notifications, migawki','system decyduje, zwykle co 30–60 min przy częstym używaniu'],['Push','NotificationService zwiększa licznik w summary.json z aps.badge i przeładowuje Czeka na Ciebie','bez sieci i bez tokenu'],['Zmiana dnia i terminy','oś czasu ma wpisy na północ i na godziny terminów („jutro” → „dziś”, „dziś” → „wczoraj”)','bez sieci']].map(([a,b,c])=>`<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`).join('');
+
+const DEC=[['Gdzie definiować widgety','Rekomendacja: w aplikacji (Ustawienia → Widgety), z podglądem, a w edycji systemu tylko wybór konfiguracji. Alternatywa: wszystkie opcje w edycji systemu, bez ekranu w aplikacji; prostsze, ale bez podglądu i z długą listą pól.'],
+['Akcje w widgecie w wersji 1','Rekomendacja: odhaczenie zadania i Przeczytane w W3; Zaakceptuj i Odrzuć propozycję też w W3, bo push ma je od 1.0. Do decyzji: czy akceptacja propozycji z ekranu startowego nie jest zbyt łatwa (bez podglądu różnic).'],
+['Świeżość danych','Rekomendacja: sama migawka z aplikacji (bez zmian serwera). Później, jeśli dane będą za stare: cichy push „odśwież” z serwera przy zmianach dotyczących osoby (ADR, zmiana w apps/api).'],
+['Synchronizacja konfiguracji','Rekomendacja: tylko na tym urządzeniu, jak pasek kart. Później: zapis w /auth/me/preferences, żeby iPhone i iPad miały te same widgety.'],
+['Treść na ekranie blokady','Rekomendacja: domyślnie widać tytuły (jak w aplikacji Przypomnienia), z przełącznikiem „Ukryj tytuły”; przy policy.requireBiometric zawsze ukryte, bez przełącznika.'],
+['Sterowanie (Centrum sterowania)','Rekomendacja: „Nowe zadanie” i „Zapytaj agenta” jako ControlWidget w W4, osobno od widgetów. Do decyzji, czy wchodzi do tej funkcji.']];
+document.getElementById('dec').innerHTML=DEC.map(([b,s])=>`<li><b>${b} <span class="tag q">do decyzji</span></b><span>${s}</span></li>`).join('');
+
+const PH=[['W1','Fundament i Mój dzień','Cel APWidgets, App Group dla aplikacji i rozszerzenia, moduł APWidgetData (budowa migawki z pulpitu, zapis, czyszczenie przy wylogowaniu), oś czasu ze zmianą dnia, linki agentsproject://open. Widgety Mój dzień i Czeka na Ciebie w trzech rozmiarach z ustawieniami domyślnymi; stany wylogowany, pusto, stare dane.','Widgety na ekranie startowym fizycznego telefonu pokazują te same liczby co Mój dzień; po wylogowaniu „Zaloguj się”. TestFlight wewnętrzny.'],
+['W2','Ustawienia → Widgety i pozostałe rodzaje','Ekran Ustawienia → Widgety (lista, rodzaj, konfiguracja z podglądem), WidgetPreset jako AppEntity w edycji systemu. Widgety Projekt, Projekty, Zadania (gotowe filtry i zapisane), Aktywność. Instrukcja dodawania z animacją.','Konfiguracja zapisana w aplikacji jest do wybrania w edycji widgetu; zmiana w aplikacji odświeża widget w ciągu sekundy.'],
+['W3','Ekran blokady, akcje i prywatność','Akcesoria (okrągłe, prostokątne, w wierszu), StandBy, odhaczanie i Przeczytane, Zaakceptuj i Odrzuć (jeśli przyjęte), kolejka zapisów w App Group, ukrywanie tytułów, BGAppRefreshTask i aktualizacja licznika z NotificationService.','Odhaczenie z widgetu widać w webie po otwarciu aplikacji albo po odświeżeniu w tle; przy requireBiometric na zablokowanym telefonie brak tytułów.'],
+['W4','Dopracowanie i wydanie','Rozmiar bardzo duży na iPadzie, tryb przyciemniony i przezroczysty, migawki SnapshotTesting każdego widgetu w obu motywach i przy dużym tekście, testy budowy migawki, opis w podręczniku użytkownika i w docs/aplikacja-ios.md, zrzuty i tekst „Co nowego” do App Store. Opcjonalnie ControlWidget.','Przegląd projektowy na iPhonie i iPadzie w obu motywach; audyt VoiceOver; wydanie 1.1.']];
+document.getElementById('phases').innerHTML=PH.map(([n,t,d,o])=>`<li><span class="no">${n}</span><div><b>${t}</b><p>${d}</p><div class="done"><b style="font-size:14px">Odbiór:</b> ${o}</div></div></li>`).join('');
+}
+</script>
+</body>
+</html>

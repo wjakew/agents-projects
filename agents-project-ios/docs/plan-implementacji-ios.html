@@ -107,7 +107,7 @@ footer{border-top:1px solid var(--line);color:var(--sub);font-size:14px}
 </div></header>
 
 <nav class="toc" aria-label="Sekcje"><div class="scroll">
- <a href="#decyzje">Przyjęte decyzje</a><a href="#struktura">Struktura</a><a href="#zasady">Zasady i DoD</a><a href="#i0">I0</a><a href="#i1">I1</a><a href="#i2">I2</a><a href="#i3">I3</a><a href="#i4">I4</a><a href="#i5">I5</a><a href="#i6">I6</a><a href="#i7">I7</a><a href="#i8">I8</a><a href="#i9">I9</a><a href="#ryzyka">Ryzyka</a>
+ <a href="#decyzje">Przyjęte decyzje</a><a href="#struktura">Struktura</a><a href="#zasady">Zasady i DoD</a><a href="#i0">I0</a><a href="#i1">I1</a><a href="#i2">I2</a><a href="#i3">I3</a><a href="#i4">I4</a><a href="#i5">I5</a><a href="#i6">I6</a><a href="#i7">I7</a><a href="#i8">I8</a><a href="#i9">I9</a><a href="#w1">W1</a><a href="#ryzyka">Ryzyka</a>
 </div></nav>
 
 <section class="band" id="decyzje"><div class="wrap">
@@ -436,6 +436,25 @@ footer{border-top:1px solid var(--line);color:var(--sub);font-size:14px}
   <div class="side">
    <h3>Testy</h3><ul><li>pełny plan testów UI na dwóch urządzeniach</li><li>integracja ze wszystkimi fazami na czystej bazie</li><li>ręczny test aktualizacji z kompilacji TestFlight do wydania</li></ul>
    <div class="done" style="margin-top:16px"><h3>Odbiór</h3><ul><li>wersja 1.0 zatwierdzona w App Store</li><li>instancja demo działa i ma właściciela</li></ul></div>
+  </div>
+ </div>
+</div></section>
+
+<section class="band phase" id="w1"><div class="wrap">
+ <div class="phead"><span class="pno">W1</span><h2>Widgety: Mój dzień i Czeka na Ciebie</h2></div>
+ <div class="meta"><span class="pill b">monorepo: ADR-030</span><span class="pill g">po wydaniu 1.0</span></div>
+ <p>Pierwsza faza widgetów z planu w <code>docs/widgety-ios.html</code>: dwa widgety w trzech rozmiarach z domyślnymi ustawieniami, bez konfiguracji w Ustawieniach (faza W2).</p>
+ <div class="pg">
+  <ol class="tasks">
+   <li data-p="9"><b>Cel i grupa aplikacji</b><span>Rozszerzenie <code>Widgets</code> (<code>pl.pakumi.agents-project-ios.Widgets</code>) osadzone w aplikacji, grupa <code>group.pl.pakumi.agents-project</code>, własny <code>PrivacyInfo.xcprivacy</code>.</span></li>
+   <li data-p="9"><b>APWidgetData</b><span>Migawka z pulpitu (moje niezakończone zadania z terminem, skrzynka: propozycje i wzmianki), zapis atomowy w grupie aplikacji, oś czasu z północą i chwilą starych danych, linki <code>agentsproject://open</code>.</span></li>
+   <li data-p="9"><b>APWidgetUI</b><span>Mój dzień i Czeka na Ciebie (mały, średni, duży), stany: wylogowany, pusto, stare dane; testy zrzutów w jasnym i ciemnym motywie.</span></li>
+   <li data-p="9"><b>Zapis z aplikacji</b><span><code>WidgetPublisher</code> w APFeatures: po bootstrapie, po zmianach zadań (najwyżej co 30 s), przy przejściu w tło; liczniki bez pobierania; wylogowanie kasuje migawkę.</span></li>
+   <li data-p="9"><b>Stan wdrożenia</b><span>Gotowe. W symulatorze widgety pokazują te same liczby co Mój dzień (tryb <code>-APDemo</code>), dotknięcie zadania otwiera jego szczegóły, po wylogowaniu oba pokazują „Zaloguj się”.</span></li>
+  </ol>
+  <div class="side">
+   <h3>Testy</h3><ul><li>APWidgetDataTests: filtr, sortowanie, północ, skrzynka, linki, zapis</li><li>APWidgetUITests: 16 zrzutów i punkty osi czasu</li></ul>
+   <div class="done" style="margin-top:16px"><h3>Odbiór</h3><ul><li>liczby jak w Mój dzień</li><li>po wylogowaniu „Zaloguj się”</li></ul></div>
   </div>
  </div>
 </div></section>
