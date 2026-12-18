@@ -71,7 +71,7 @@ public struct WidgetProjectStats: Sendable, Codable, Equatable, Hashable, Identi
 public struct WidgetListTask: Sendable, Codable, Equatable, Hashable, Identifiable {
   public let key: String
   public let title: String
-  public let status: TaskStatus
+  public var status: TaskStatus
   public let priority: TaskPriority
   public let dueDate: String?
   public let assignee: String?

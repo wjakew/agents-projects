@@ -3,7 +3,8 @@ import PackageDescription
 
 /// Logika aplikacji Agents Project w modułach. Zależności tylko w dół listy:
 /// APCore ← APDesign, APSecurity ← APNetworking ← APSession ← APSync, APPush ← APFeatures.
-/// Widgety (ADR-030): APCore ← APWidgetData ← APWidgetUI (rozszerzenie) i APFeatures (zapis migawki).
+/// Widgety (ADR-030): APCore ← APWidgetData ← APWidgetUI (rozszerzenie), APPush (licznik z push)
+/// i APFeatures (zapis migawki).
 let package = Package(
   name: "APKit",
   defaultLocalization: "pl",
@@ -37,7 +38,7 @@ let package = Package(
     ),
     .target(name: "APSession", dependencies: ["APCore", "APSecurity", "APNetworking"]),
     .target(name: "APSync", dependencies: ["APCore", "APNetworking", "APSession"]),
-    .target(name: "APPush", dependencies: ["APCore", "APSecurity", "APNetworking", "APSession"]),
+    .target(name: "APPush", dependencies: ["APCore", "APSecurity", "APNetworking", "APSession", "APWidgetData"]),
     .target(name: "APWidgetData", dependencies: ["APCore"]),
     .target(name: "APWidgetUI", dependencies: ["APCore", "APDesign", "APWidgetData"]),
     .target(

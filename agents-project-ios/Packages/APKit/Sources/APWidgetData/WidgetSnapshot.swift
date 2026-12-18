@@ -90,6 +90,10 @@ public struct WidgetSnapshot: Sendable, Codable, Equatable {
 
     /// Zaległe, potem dzisiejsze, potem najbliższe: kolejność wierszy w widgecie.
     public var ordered: [WidgetTask] { overdue + dueToday + upcoming }
+
+    /// Liczby bez zadań odhaczonych w widgecie (wiersze zostają, przekreślone).
+    public var openToday: Int { dueToday.filter { !$0.isDone }.count }
+    public var openOverdue: Int { overdue.filter { !$0.isDone }.count }
   }
 
   /// Liczba propozycji i wzmianek w skrzynce (wiersze „2 propozycje”, „2 wzmianki”).
@@ -100,7 +104,8 @@ public struct WidgetSnapshot: Sendable, Codable, Equatable {
 public struct WidgetTask: Sendable, Codable, Equatable, Hashable {
   public let key: String
   public let title: String
-  public let status: TaskStatus
+  /// Zmienia się w widgecie po odhaczeniu (do czasu nowej migawki).
+  public var status: TaskStatus
   public let priority: TaskPriority
   /// Termin `YYYY-MM-DD`.
   public let dueDate: String
@@ -119,6 +124,9 @@ public struct WidgetTask: Sendable, Codable, Equatable, Hashable {
 
   /// Ścieżka webu zadania (link z widgetu).
   public var path: String { Route.task(key).webPath }
+
+  /// Odhaczone w widgecie (migawka ma tylko niezakończone zadania).
+  public var isDone: Bool { status == .done }
 }
 
 /// Pozycja „Czeka na Ciebie”: propozycja agenta albo powiadomienie.

@@ -137,12 +137,64 @@ final class AppData {
       // Projekty z pamięci podręcznej od razu; synchronizacja zgłosi tylko późniejsze zmiany.
       await loadProjects()
       await engine.start()
+      await widgets.drainActions(data: self)
     }
+    listenForWidgetActions()
   }
   func stop() {
     widgets.flush(data: self)
+    widgetListener?.cancel()
+    widgetListener = nil
     Task { await engine.stop() }
+    BackgroundRefresh.schedule()
   }
+
+  // MARK: Widgety (W3)
+
+  @ObservationIgnored private var widgetListener: Task<Void, Never>?
+
+  /// Działająca aplikacja dostaje sygnał od widgetu i wysyła działanie od razu (np. iPad z widgetem obok okna).
+  private func listenForWidgetActions() {
+    guard widgetListener == nil else { return }
+    widgetListener = Task { [weak self] in
+      for await _ in NotificationCenter.default.notifications(named: WidgetSignal.actionsChanged).map({ _ in () }) {
+        guard let self else { return }
+        await self.widgets.drainActions(data: self)
+      }
+    }
+  }
+
+  /// Działania z widgetu do kolejki zapisów (ten sam klucz idempotencji), ze zmianą w pamięci podręcznej.
+  func send(_ actions: [WidgetAction]) async {
+    for action in actions {
+      if let key = action.taskKey, var task = try? await engine.cache.task(key) {
+        task.status = .done
+        await store(task)
+      }
+      do {
+        try await engine.enqueue(action.kind.operation, idempotencyKey: action.id)
+      } catch {
+        banner = "Nie udało się zapisać zmiany z widgetu. Spróbuj ponownie."
+      }
+    }
+    if actions.contains(where: \.isProposalDecision) { proposalRevision += 1 }
+    await engine.refreshCounts()
+  }
+
+  /// Odświeżanie w tle (BGAppRefreshTask): działania z widgetów, kolejka zapisów, liczniki i nowe migawki.
+  func backgroundRefresh() async {
+    if bootstrap == nil, let b = try? await api?.bootstrap() {
+      bootstrap = b
+      onBootstrap(b)
+    }
+    await widgets.drainActions(data: self)
+    await engine.flushOutbox()
+    await engine.refreshCounts()
+    await widgets.publishNow(self)
+  }
+
+  /// Przełącznik „Ukryj tytuły” w Ustawieniach → Widgety.
+  func widgetPrivacyChanged() { widgets.privacyChanged(bootstrap?.policy) }
 
   /// Wylogowanie: synchronizacja stoi, pamięć podręczna i kolejka są puste.
   func reset() async { await engine.reset() }
@@ -346,4 +398,16 @@ final class AppData {
 /// Słabe odwołanie dla zamknięcia silnika (silnik żyje w AppData, więc nie może jej trzymać mocno).
 @MainActor private final class WeakBox: Sendable {
   weak var data: AppData?
+}
+
+extension WidgetAction.Kind {
+  /// Zapis w kolejce aplikacji odpowiadający działaniu z widgetu.
+  var operation: WriteOperation {
+    switch self {
+    case .completeTask(let key): .setTaskStatus(task: key, status: .done)
+    case .markRead(let id): .markNotificationsRead(ids: [id])
+    case .acceptProposal(let id): .decideProposal(id: id, accept: true)
+    case .rejectProposal(let id): .decideProposal(id: id, accept: false)
+    }
+  }
 }

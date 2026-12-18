@@ -15,7 +15,7 @@ public struct ProjectWidget: Widget {
     }
     .configurationDisplayName("Projekt")
     .description("Postęp projektu: gotowe, w toku, do przeglądu i zaległe. Konfiguracje dodasz w Ustawieniach → Widgety.")
-    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular])
   }
 }
 
@@ -83,7 +83,9 @@ public struct ContentWidgetView: View {
 
   public var body: some View {
     Group {
-      if entry.snapshot == nil {
+      if size == .accessoryCircular {
+        ProjectCircular(content: entry.snapshot == nil ? nil : entry.content?.content)
+      } else if entry.snapshot == nil {
         SignedOutView(icon: icon, title: kind.title)
       } else if let content = entry.content {
         switch content.content {
@@ -107,6 +109,7 @@ public struct ContentWidgetView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .widgetURL(WidgetLink.url(path: link))
+    .environment(\.widgetPendingTasks, entry.pendingTasks)
     .widgetBackground()
   }
 
@@ -285,36 +288,37 @@ struct ListTaskRow: View {
   let hide: Bool
   var showsStatus = true
 
+  private var done: Bool { task.status == .done }
+
   var body: some View {
-    Link(destination: WidgetLink.url(path: task.path)) {
-      HStack(spacing: 6) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text(task.title)
-            .font(.system(size: 12.5, weight: .medium))
-            .foregroundStyle(APColor.ink)
-            .lineLimit(1)
-            .privacySensitive(hide)
-          HStack(spacing: 5) {
-            PriorityIcon(task.priority, size: 11)
-            Text(task.key).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(APColor.sub)
-            if showsStatus && task.status != .todo { StatusLozenge(task.status).scaleEffect(0.85, anchor: .leading) }
-            if let due = task.dueDate { DueText(due: due, today: today).font(.system(size: 10.5)) }
+    HStack(alignment: .top, spacing: 6) {
+      TaskCheck(key: task.key, done: done)
+      Link(destination: WidgetLink.url(path: task.path)) {
+        HStack(spacing: 6) {
+          VStack(alignment: .leading, spacing: 2) {
+            TaskTitle(title: task.title, done: done, hide: hide)
+            HStack(spacing: 5) {
+              PriorityIcon(task.priority, size: 11)
+              Text(task.key).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(APColor.sub)
+              if showsStatus && task.status != .todo && !done { StatusLozenge(task.status).scaleEffect(0.85, anchor: .leading) }
+              TaskTrailing(key: task.key, due: task.dueDate, today: today, done: done).font(.system(size: 10.5))
+            }
+          }
+          Spacer(minLength: 2)
+          if let name = task.assignee {
+            Avatar(name: name, colorHex: task.assigneeColor ?? "#5b6880", size: 20)
+              .overlay(alignment: .bottomTrailing) {
+                if task.assigneeIsAgent {
+                  Circle().fill(APColor.agent).frame(width: 7, height: 7).overlay(Circle().stroke(APColor.bg, lineWidth: 1))
+                }
+              }
+              .accessibilityLabel(task.assigneeIsAgent ? "\(name), agent" : name)
           }
         }
-        Spacer(minLength: 2)
-        if let name = task.assignee {
-          Avatar(name: name, colorHex: task.assigneeColor ?? "#5b6880", size: 20)
-            .overlay(alignment: .bottomTrailing) {
-              if task.assigneeIsAgent {
-                Circle().fill(APColor.agent).frame(width: 7, height: 7).overlay(Circle().stroke(APColor.bg, lineWidth: 1))
-              }
-            }
-            .accessibilityLabel(task.assigneeIsAgent ? "\(name), agent" : name)
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .accessibilityElement(children: .combine)
     }
-    .accessibilityElement(children: .combine)
   }
 }
 
@@ -352,14 +356,18 @@ struct TasksView: View {
           VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(t.tasks.prefix(3).enumerated()), id: \.element.key) { i, task in
               if i > 0 { Divider().overlay(APColor.line) }
-              Link(destination: WidgetLink.url(path: task.path)) {
-                HStack(spacing: 6) {
-                  PriorityIcon(task.priority, size: 11)
-                  Text(task.title).font(.system(size: 12, weight: .medium)).foregroundStyle(APColor.ink).lineLimit(1)
-                    .privacySensitive(hide)
-                  Spacer(minLength: 2)
-                  if let due = task.dueDate { DueText(due: due, today: today).font(.system(size: 10)) }
+              HStack(spacing: 4) {
+                TaskCheck(key: task.key, done: task.status == .done, size: 15)
+                Link(destination: WidgetLink.url(path: task.path)) {
+                  HStack(spacing: 6) {
+                    PriorityIcon(task.priority, size: 11)
+                    TaskTitle(title: task.title, done: task.status == .done, hide: hide, size: 12)
+                    Spacer(minLength: 2)
+                    TaskTrailing(key: task.key, due: task.dueDate, today: today, done: task.status == .done)
+                      .font(.system(size: 10))
+                  }
                 }
+                .accessibilityElement(children: .combine)
               }
               .padding(.vertical, 5)
             }
@@ -496,6 +504,34 @@ struct ActivityView: View {
         ForEach(a.changes.prefix(ActivityContent.maxChanges)) { ChangeRow(change: $0, hide: hide).padding(.vertical, 2) }
         Spacer(minLength: 0)
       }
+    }
+  }
+}
+
+// MARK: Ekran blokady (W3)
+
+/// Okrągłe: procent gotowych zadań projektu na pierścieniu, klucz w środku.
+struct ProjectCircular: View {
+  let content: WidgetContent?
+
+  var body: some View {
+    if case .project(let p) = content {
+      Gauge(value: Double(p.stats.percent), in: 0...100) {
+        Text(p.stats.key)
+      } currentValueLabel: {
+        Text("\(p.stats.percent)%")
+      }
+      .gaugeStyle(.accessoryCircularCapacity)
+      .widgetAccentable()
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .accessibilityLabel("\(p.stats.name): \(p.stats.percent) procent gotowe")
+    } else {
+      ZStack {
+        AccessoryWidgetBackground()
+        Image(systemName: "folder").font(.system(size: 18, weight: .semibold))
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .accessibilityLabel("Projekt: otwórz aplikację, aby pobrać dane")
     }
   }
 }

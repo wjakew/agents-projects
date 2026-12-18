@@ -1,6 +1,7 @@
 import APCore
 import APNetworking
 import APPush
+import APWidgetData
 import APSecurity
 import APSession
 import Foundation
@@ -222,6 +223,8 @@ public final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
     center.setNotificationCategories(PushCategories.all)
     center.delegate = self
     DiagnosticsCollector.shared.start()
+    // Sygnał od widgetu (odhaczenie, przeczytane) dla działającej aplikacji.
+    WidgetSignal.observe()
     log.info("Delegat powiadomień gotowy")
     return true
   }

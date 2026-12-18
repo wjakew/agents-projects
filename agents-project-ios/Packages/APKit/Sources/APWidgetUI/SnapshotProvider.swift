@@ -9,12 +9,18 @@ public struct SnapshotEntry: TimelineEntry, Sendable {
   public let preset: WidgetPreset?
   /// Treść konfiguracji Projekt, Projekty, Zadania, Aktywność (nil przed pierwszym pobraniem).
   public let content: PresetSnapshot?
+  /// Zadania odhaczone w widgecie, których aplikacja jeszcze nie wysłała (zegar przy wierszu).
+  public let pendingTasks: Set<String>
 
-  public init(date: Date, snapshot: WidgetSnapshot?, preset: WidgetPreset? = nil, content: PresetSnapshot? = nil) {
+  public init(
+    date: Date, snapshot: WidgetSnapshot?, preset: WidgetPreset? = nil, content: PresetSnapshot? = nil,
+    pendingTasks: Set<String> = []
+  ) {
     self.date = date
     self.snapshot = snapshot
     self.preset = preset
     self.content = content
+    self.pendingTasks = pendingTasks
   }
 }
 
@@ -39,7 +45,9 @@ public struct SnapshotProvider<Intent: PresetWidgetIntent>: AppIntentTimelinePro
     guard context.isPreview else { return entry }
     if entry.snapshot == nil { return sample(now) }
     if Intent.kind.hasOwnContent, entry.content == nil {
-      return SnapshotEntry(date: now, snapshot: entry.snapshot, preset: entry.preset, content: .sample(Intent.kind, now: now))
+      return SnapshotEntry(
+        date: now, snapshot: entry.snapshot, preset: entry.preset, content: .sample(Intent.kind, now: now),
+        pendingTasks: entry.pendingTasks)
     }
     return entry
   }
@@ -49,16 +57,20 @@ public struct SnapshotProvider<Intent: PresetWidgetIntent>: AppIntentTimelinePro
     let first = entry(configuration, now: now)
     let generated = first.content?.generatedAt ?? first.snapshot?.generatedAt
     let entries = Self.dates(now: now, generatedAt: generated).map {
-      SnapshotEntry(date: $0, snapshot: first.snapshot, preset: first.preset, content: first.content)
+      SnapshotEntry(
+        date: $0, snapshot: first.snapshot, preset: first.preset, content: first.content, pendingTasks: first.pendingTasks)
     }
     return Timeline(entries: entries, policy: .atEnd)
   }
 
   private func entry(_ configuration: Intent, now: Date) -> SnapshotEntry {
     let preset = store.preset(id: configuration.presetID, kind: Intent.kind)
+    // Działania z widgetu, których aplikacja jeszcze nie wysłała, są widoczne od razu.
+    let actions = store.actions()
     return SnapshotEntry(
-      date: now, snapshot: store.load(), preset: preset,
-      content: Intent.kind.hasOwnContent ? store.content(preset.id) : nil)
+      date: now, snapshot: store.load()?.applying(actions), preset: preset,
+      content: Intent.kind.hasOwnContent ? store.content(preset.id)?.applying(actions) : nil,
+      pendingTasks: Set(actions.compactMap(\.taskKey)))
   }
 
   private func sample(_ now: Date) -> SnapshotEntry {

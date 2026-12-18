@@ -16,7 +16,8 @@ final class WidgetPublisher {
 
   private let store: WidgetStore
   private var pending: Task<Void, Never>?
-  /// Rośnie przy czyszczeniu: pobranie rozpoczęte przed wylogowaniem nie zapisze już migawki.
+  /// Rośnie przy czyszczeniu i przy działaniach z widgetu: pobranie rozpoczęte wcześniej nie zapisze
+  /// już migawki (wylogowanie, pulpit sprzed wysłania odhaczenia).
   private var generation = 0
 
   init(store: WidgetStore = WidgetStore()) {
@@ -52,6 +53,52 @@ final class WidgetPublisher {
     WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.myDay)
   }
 
+  /// Odświeżanie w tle: pobranie od razu i czekanie na koniec (system zaraz wstrzyma aplikację).
+  func publishNow(_ data: AppData) async {
+    pending?.cancel()
+    pending = nil
+    await publish(data)
+  }
+
+  /// Tytuły ukryte na zablokowanym telefonie: zawsze przy Face ID wymaganym przez serwer, poza tym
+  /// według przełącznika w Ustawieniach → Widgety.
+  static func hideContent(_ policy: Policy, store: WidgetStore) -> Bool {
+    policy.requireBiometric || store.settings().hideTitles
+  }
+
+  /// Zmiana przełącznika „Ukryj tytuły”: migawka bez pobierania, widgety od razu.
+  func privacyChanged(_ policy: Policy?) {
+    guard var snapshot = store.load() else { return }
+    snapshot.hideContent = (policy?.requireBiometric ?? false) || store.settings().hideTitles
+    store.save(snapshot)
+    WidgetCenter.shared.reloadAllTimelines()
+  }
+
+  // MARK: Działania z widgetu (W3)
+
+  /// Działania z widgetu do kolejki zapisów aplikacji. Najpierw nanosi je na zapisane migawki (widget nie
+  /// mrugnie starym stanem przed nowym pulpitem), potem usuwa z pliku i wysyła kolejką z tym samym
+  /// kluczem idempotencji. Zwraca przeniesione działania.
+  @discardableResult
+  func drainActions(data: AppData) async -> [WidgetAction] {
+    let actions = store.actions()
+    guard !actions.isEmpty else { return [] }
+    generation += 1
+    if let snapshot = store.load() { store.save(snapshot.applying(actions)) }
+    for id in store.contentIDs() {
+      if let content = store.content(id) { store.saveContent(content.applying(actions)) }
+    }
+    store.removeActions(ids: Set(actions.map(\.id)))
+    WidgetCenter.shared.reloadAllTimelines()
+    log.info("Działania z widgetu: \(actions.count, privacy: .public)")
+    await data.send(actions)
+    // Pulpit po wysłaniu: zadania odhaczone na serwerze znikają z widgetów. Pobrania rozpoczęte w trakcie
+    // wysyłania (np. po bootstrapie) mogły zobaczyć stan sprzed zapisu, więc ich wynik przepada.
+    generation += 1
+    await publishNow(data)
+    return actions
+  }
+
   private func publish(_ data: AppData) async {
     guard let client = data.client, let bootstrap = data.bootstrap else { return }
     let started = generation
@@ -60,7 +107,7 @@ final class WidgetPublisher {
       guard started == generation else { return }
       let snapshot = WidgetSnapshot(
         dashboard: dashboard, me: bootstrap.me.id, unread: data.unreadNotifications,
-        pendingProposals: data.pendingProposals, hideContent: bootstrap.policy.requireBiometric)
+        pendingProposals: data.pendingProposals, hideContent: Self.hideContent(bootstrap.policy, store: store))
       store.save(snapshot)
       lastDashboard = dashboard
       // Treść konfiguracji tylko dla widgetów na ekranie (bez listy od systemu: wszystkie zapisane i domyślne).

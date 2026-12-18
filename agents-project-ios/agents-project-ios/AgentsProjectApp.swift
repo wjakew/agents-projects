@@ -11,6 +11,8 @@ struct AgentsProjectApp: App {
       RootView()
     }
     .commands { AppCommands() }
+    // Odświeżanie w tle: działania z widgetów, kolejka zapisów i nowe migawki widgetów (W3).
+    .backgroundTask(.appRefresh(BackgroundRefresh.identifier)) { await BackgroundRefresh.run() }
     // Zadanie, notatka, diagram albo artefakt w osobnym oknie (iPad, Stage Manager).
     ObjectWindows()
   }

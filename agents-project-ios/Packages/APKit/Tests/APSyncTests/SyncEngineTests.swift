@@ -175,6 +175,18 @@ struct SyncEngineTests {
     #expect(server.state.withLock { $0.appliedKeys.count } == 1)
   }
 
+  /// Działanie z widgetu przeniesione drugi raz (przerwana aplikacja) nie tworzy drugiego wpisu.
+  @Test func kluczZWidgetuBezDuplikatuWKolejce() async throws {
+    let server = FakeServer()
+    server.state.withLock { $0.failures = [NetworkDown(), NetworkDown()] }
+    let engine = try await makeEngine(server)
+    try await engine.enqueue(.setTaskStatus(task: "WEB-1", status: .done), idempotencyKey: "widget-1")
+    try await engine.enqueue(.setTaskStatus(task: "WEB-1", status: .done), idempotencyKey: "widget-1")
+    #expect(try await engine.cache.pending().map(\.idempotencyKey) == ["widget-1"])
+    await engine.flushOutbox()
+    #expect(server.state.withLock { $0.performed.map(\.1) }.allSatisfy { $0 == "widget-1" })
+  }
+
   @Test func odmowaSerweraUsuwaWpisIPokazujeKomunikat() async throws {
     let server = FakeServer()
     server.change("WEB-1", title: "A")

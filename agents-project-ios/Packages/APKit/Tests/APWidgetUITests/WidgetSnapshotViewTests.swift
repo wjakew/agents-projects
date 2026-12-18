@@ -119,6 +119,64 @@ struct WidgetSnapshotViewTests {
       medium, .light, named: "skrzynka-pusta")
   }
 
+  /// W3: odhaczone zadanie czeka na wysłanie (zegar), skrzynka z przyciskami, Zadania z odhaczonym.
+  @Test func dzialania() {
+    let actions = [WidgetAction(.completeTask(key: "MOB-4")), WidgetAction(.markRead(notificationID: "1"))]
+    let snapshot = WidgetSnapshot.sample(now: Self.now).applying(actions)
+    let pending: Set<String> = ["MOB-4"]
+    check(
+      MyDayWidgetView(entry: SnapshotEntry(date: Self.now, snapshot: snapshot, pendingTasks: pending), family: .systemMedium),
+      Self.sizes[1].1, .light, named: "dzien-odhaczone")
+    check(
+      MyDayWidgetView(entry: SnapshotEntry(date: Self.now, snapshot: snapshot, pendingTasks: pending), family: .systemLarge),
+      Self.sizes[2].1, .dark, named: "dzien-odhaczone-duzy")
+    check(
+      InboxWidgetView(entry: SnapshotEntry(date: Self.now, snapshot: snapshot), family: .systemLarge),
+      Self.sizes[2].1, .light, named: "skrzynka-akcje")
+    let tasks = PresetSnapshot.sample(.tasks, now: Self.now)
+    let first: String? = if case .tasks(let t) = tasks?.content { t.tasks.first?.key } else { nil }
+    let done = tasks?.applying(first.map { [WidgetAction(.completeTask(key: $0))] } ?? [])
+    check(
+      ContentWidgetView(
+        entry: SnapshotEntry(
+          date: Self.now, snapshot: snapshot, preset: .standard(.tasks), content: done, pendingTasks: Set([first].compactMap { $0 })),
+        kind: .tasks, family: .systemLarge),
+      Self.sizes[2].1, .light, named: "zadania-odhaczone")
+  }
+
+  /// Akcesoria ekranu blokady na tapecie; wersja z ukrytą treścią jak na zablokowanym telefonie.
+  @Test(arguments: [false, true])
+  func ekranBlokady(redacted: Bool) {
+    // „Ukryj tytuły” włączone: treść prywatna, system ją zakrywa, gdy telefon jest zablokowany.
+    var snapshot = WidgetSnapshot.sample(now: Self.now)
+    snapshot.hideContent = redacted
+    let entry = SnapshotEntry(date: Self.now, snapshot: snapshot)
+    let project = SnapshotEntry(
+      date: Self.now, snapshot: snapshot, preset: .standard(.project), content: .sample(.project, now: Self.now))
+    let suffix = redacted ? "-ukryte" : ""
+    let accessories: [(AnyView, CGSize, String)] = [
+      (AnyView(MyDayWidgetView(entry: entry, family: .accessoryRectangular)), CGSize(width: 172, height: 76), "dzien-prostokat"),
+      (AnyView(MyDayWidgetView(entry: entry, family: .accessoryCircular)), CGSize(width: 76, height: 76), "dzien-kolo"),
+      (AnyView(MyDayWidgetView(entry: entry, family: .accessoryInline)), CGSize(width: 260, height: 26), "dzien-linia"),
+      (AnyView(InboxWidgetView(entry: entry, family: .accessoryRectangular)), CGSize(width: 172, height: 76), "skrzynka-prostokat"),
+      (AnyView(InboxWidgetView(entry: entry, family: .accessoryCircular)), CGSize(width: 76, height: 76), "skrzynka-kolo"),
+      (AnyView(InboxWidgetView(entry: entry, family: .accessoryInline)), CGSize(width: 260, height: 26), "skrzynka-linia"),
+      (AnyView(ContentWidgetView(entry: project, kind: .project, family: .accessoryCircular)), CGSize(width: 76, height: 76), "projekt-kolo"),
+    ]
+    for (view, size, name) in accessories {
+      let hidden = view.redacted(reason: redacted ? .privacy : [])
+      assertSnapshot(
+        of: hidden
+          .frame(width: size.width, height: size.height)
+          .foregroundStyle(.white)
+          .padding(8)
+          .background(Color(red: 0.12, green: 0.16, blue: 0.28))
+          .environment(\.colorScheme, .dark),
+        as: .image(layout: .fixed(width: size.width + 16, height: size.height + 16), traits: .init(userInterfaceStyle: .dark)),
+        named: name + suffix, testName: "ekranBlokady")
+    }
+  }
+
   @Test func osCzasuMaPolnocIChwileStarychDanych() {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "Europe/Warsaw")!

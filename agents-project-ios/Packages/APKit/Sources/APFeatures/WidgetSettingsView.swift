@@ -12,6 +12,10 @@ struct WidgetSettingsView: View {
   @State private var presets = WidgetStore().presets()
   @State private var creating = false
   @State private var showsGuide = false
+  @State private var hideTitles = WidgetStore().settings().hideTitles
+
+  /// Serwer wymaga Face ID: tytuły zawsze ukryte na zablokowanym telefonie, bez przełącznika.
+  private var policyHides: Bool { data.bootstrap?.policy.requireBiometric ?? false }
 
   var body: some View {
     List {
@@ -39,6 +43,24 @@ struct WidgetSettingsView: View {
         Text("Twoje widgety")
       } footer: {
         Text("Twoje konfiguracje pojawiają się w edycji widgetu Agents Project na ekranie startowym. Bez wybranej konfiguracji widget działa w wersji domyślnej.")
+      }
+
+      Section {
+        Toggle(isOn: policyHides ? .constant(true) : $hideTitles) {
+          Label { Text("Ukryj tytuły, gdy telefon jest zablokowany") } icon: { Image(systemName: "lock") }
+        }
+        .disabled(policyHides)
+        .onChange(of: hideTitles) { _, hide in
+          WidgetStore().saveSettings(WidgetSettings(hideTitles: hide))
+          data.widgetPrivacyChanged()
+        }
+      } header: {
+        Text("Prywatność")
+      } footer: {
+        Text(
+          policyHides
+            ? "Serwer wymaga Face ID, więc na zablokowanym telefonie widgety pokazują tylko liczby."
+            : "Na ekranie blokady i w StandBy zostaną same liczby. Po odblokowaniu widać całą treść.")
       }
 
       Section {

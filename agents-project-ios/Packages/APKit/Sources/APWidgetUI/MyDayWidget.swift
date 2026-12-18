@@ -14,7 +14,9 @@ public struct MyDayWidget: Widget {
     }
     .configurationDisplayName("Mój dzień")
     .description("Zadania na dziś, zaległe i propozycje agentów do decyzji.")
-    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    .supportedFamilies([
+      .systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline,
+    ])
   }
 }
 
@@ -39,6 +41,7 @@ public struct MyDayWidgetView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .widgetURL(WidgetLink.url(path: Route.myDay.webPath))
+    .environment(\.widgetPendingTasks, entry.pendingTasks)
     .widgetBackground()
   }
 
@@ -46,6 +49,9 @@ public struct MyDayWidgetView: View {
     switch family ?? environmentFamily {
     case .systemSmall: small(s, a)
     case .systemLarge: large(s, a)
+    case .accessoryCircular: MyDayCircular(today: a.openToday)
+    case .accessoryRectangular: MyDayRectangular(snapshot: s, agenda: a)
+    case .accessoryInline: MyDayInline(snapshot: s, agenda: a)
     default: medium(s, a)
     }
   }
@@ -66,9 +72,9 @@ public struct MyDayWidgetView: View {
 
   /// Liczby: na dziś, zaległe, do decyzji.
   @ViewBuilder private func counts(_ s: WidgetSnapshot, _ a: WidgetSnapshot.Agenda) -> some View {
-    BigCount(value: a.dueToday.count, caption: "na dziś")
+    BigCount(value: a.openToday, caption: "na dziś")
     Spacer(minLength: 4)
-    if !a.overdue.isEmpty { DotLine(text: "\(a.overdue.count) zaległe", color: APColor.red) }
+    if a.openOverdue > 0 { DotLine(text: "\(a.openOverdue) zaległe", color: APColor.red) }
     if s.pendingProposals > 0 { DotLine(text: "\(s.pendingProposals) do decyzji", color: APColor.agent) }
   }
 
@@ -202,5 +208,70 @@ struct WeekStrip: View {
             + count(day.due, ("zadanie", "zadania", "zadań")))
       }
     }
+  }
+}
+
+// MARK: Ekran blokady (W3)
+
+/// Linia „3 na dziś · 2 do decyzji” nad zegarem.
+struct MyDayInline: View {
+  let snapshot: WidgetSnapshot
+  let agenda: WidgetSnapshot.Agenda
+
+  var body: some View {
+    // Linia nad zegarem mieści ok. 25 znaków: krótkie słowa.
+    var parts = ["\(agenda.openToday) dziś"]
+    if agenda.openOverdue > 0 { parts.append("\(agenda.openOverdue) zaległe") }
+    if snapshot.pendingProposals > 0 { parts.append("\(snapshot.pendingProposals) decyzje") }
+    return Label { Text(parts.joined(separator: " · ")) } icon: { Image(systemName: "house") }
+  }
+}
+
+/// Okrągłe: liczba zadań na dziś.
+struct MyDayCircular: View {
+  let today: Int
+
+  var body: some View {
+    ZStack {
+      AccessoryWidgetBackground()
+      VStack(spacing: 0) {
+        Image(systemName: "house.fill").font(.system(size: 11, weight: .semibold))
+        Text(today, format: .number).font(.system(size: 22, weight: .bold)).monospacedDigit().widgetAccentable()
+        Text("dziś").font(.system(size: 9, weight: .semibold))
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Mój dzień: \(count(today, ("zadanie", "zadania", "zadań"))) na dziś")
+  }
+}
+
+/// Prostokątne: liczby i następne zadanie. Tytuł jest prywatny: gdy tak ustawiono, system ukrywa go
+/// na zablokowanym telefonie i zostają same liczby.
+struct MyDayRectangular: View {
+  let snapshot: WidgetSnapshot
+  let agenda: WidgetSnapshot.Agenda
+
+  var body: some View {
+    let next = (agenda.overdue + agenda.dueToday + agenda.upcoming).first { !$0.isDone }
+    VStack(alignment: .leading, spacing: 1) {
+      HStack(spacing: 4) {
+        Image(systemName: "house.fill").font(.system(size: 11, weight: .semibold))
+        Text("\(agenda.openToday) na dziś").font(.system(size: 13, weight: .bold)).widgetAccentable()
+        if agenda.openOverdue > 0 { Text("· \(agenda.openOverdue) zaległe").font(.system(size: 12, weight: .semibold)) }
+      }
+      if let next {
+        Text(next.title).font(.system(size: 13)).lineLimit(1).privacySensitive(snapshot.hideContent)
+        Text("\(next.key) · \(DateText.dueLabel(next.dueDate, today: agenda.today))")
+          .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+      } else {
+        Text("Nic na dziś").font(.system(size: 13))
+        if snapshot.pendingProposals > 0 {
+          Text("\(snapshot.pendingProposals) do decyzji").font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
   }
 }

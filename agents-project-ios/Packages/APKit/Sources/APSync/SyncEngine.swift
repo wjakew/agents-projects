@@ -271,8 +271,8 @@ public actor SyncEngine {
   // MARK: Kolejka zapisów
 
   /// Dodaje zapis do kolejki i od razu próbuje go wysłać (bez sieci czeka na jej powrót).
-  public func enqueue(_ operation: WriteOperation) async throws {
-    _ = try await cache.enqueue(operation)
+  public func enqueue(_ operation: WriteOperation, idempotencyKey: String? = nil) async throws {
+    _ = try await cache.enqueue(operation, idempotencyKey: idempotencyKey)
     pendingCount += 1
     await flushOutbox()
   }

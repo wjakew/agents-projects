@@ -23,6 +23,8 @@ final class NotificationService: UNNotificationServiceExtension {
     let delivery = Delivery(content: content, handler: contentHandler)
     self.delivery = delivery
     let payload = PushPayload(userInfo: content.userInfo)
+    // Licznik nieprzeczytanych w widgetach od razu, niezależnie od pobrania treści.
+    if let badge = content.badge?.intValue { WidgetBadge.apply(unread: badge) }
     task = Task {
       let outcome = await PushContentLoader.standard().load(payload)
       switch outcome {

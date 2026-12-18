@@ -39,11 +39,11 @@ public final class OutboxItem {
   public var idempotencyKey: String
   public var attempts: Int
 
-  init(operation: Data, createdAt: Date = Date()) {
+  init(operation: Data, idempotencyKey: String? = nil, createdAt: Date = Date()) {
     id = UUID()
     self.createdAt = createdAt
     self.operation = operation
-    idempotencyKey = UUID().uuidString.lowercased()
+    self.idempotencyKey = idempotencyKey ?? UUID().uuidString.lowercased()
     attempts = 0
   }
 }
@@ -141,8 +141,17 @@ public actor CacheStore {
 
   // MARK: Kolejka
 
-  public func enqueue(_ operation: WriteOperation) throws -> PendingWrite {
-    let item = OutboxItem(operation: try Self.encoder.encode(operation))
+  /// - Parameter idempotencyKey: klucz z zewnątrz (działanie z widgetu); domyślnie nowy.
+  public func enqueue(_ operation: WriteOperation, idempotencyKey: String? = nil) throws -> PendingWrite {
+    if let idempotencyKey,
+      let existing = try modelContext.fetch(
+        FetchDescriptor<OutboxItem>(predicate: #Predicate { $0.idempotencyKey == idempotencyKey })
+      ).first
+    {
+      // To samo działanie przeniesione drugi raz (np. przerwanie aplikacji w trakcie): bez duplikatu.
+      return PendingWrite(id: existing.id, operation: operation, idempotencyKey: idempotencyKey, attempts: existing.attempts)
+    }
+    let item = OutboxItem(operation: try Self.encoder.encode(operation), idempotencyKey: idempotencyKey)
     modelContext.insert(item)
     try modelContext.save()
     return PendingWrite(id: item.id, operation: operation, idempotencyKey: item.idempotencyKey, attempts: 0)

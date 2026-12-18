@@ -248,6 +248,18 @@ final class AppModel {
   /// Osobne modele odświeżałyby ten sam token nawzajem (rotacja refresh tokenu).
   static var shared: AppModel?
 
+  /// Model procesu z zapisanego połączenia: pierwsze okno albo uruchomienie w tle (odświeżanie widgetów).
+  /// Nil tylko w scenariuszu pokazowym uruchomionym w tle (bez okna nie ma scenariusza).
+  static func makeShared(keychain: any SecureStorage = Keychain()) -> AppModel? {
+    if let shared { return shared }
+    #if DEBUG
+      if DemoScenario.current != nil { return nil }
+    #endif
+    let model = AppModel(keychain: keychain)
+    shared = model
+    return model
+  }
+
   private func handle(_ event: SessionEvent) {
     switch event {
     case .ended(let message):

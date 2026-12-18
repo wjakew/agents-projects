@@ -21,14 +21,14 @@ public struct RootView: View {
     #if DEBUG
       if let demo = DemoScenario.current {
         model = demo.model()
+        AppModel.shared = model
       } else {
         LaunchLink.resetIfNeeded(keychain: keychain)
-        model = AppModel(keychain: keychain)
+        model = AppModel.makeShared(keychain: keychain)!
       }
     #else
-      model = AppModel(keychain: keychain)
+      model = AppModel.makeShared(keychain: keychain)!
     #endif
-    AppModel.shared = model
     _model = State(initialValue: model)
   }
 

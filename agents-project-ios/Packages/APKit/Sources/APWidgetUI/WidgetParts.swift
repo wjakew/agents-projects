@@ -80,53 +80,120 @@ struct DotLine: View {
   }
 }
 
-/// Zadanie w jednym wierszu: priorytet, tytuł, termin (widget średni).
+/// Zadania odhaczone w widgecie, których aplikacja jeszcze nie wysłała (z wpisu osi czasu).
+extension EnvironmentValues {
+  @Entry var widgetPendingTasks: Set<String> = []
+}
+
+/// Pole wyboru przy zadaniu (W3): odhacza przez intent, bez otwierania aplikacji.
+struct TaskCheck: View {
+  let key: String
+  let done: Bool
+  var size: CGFloat = 16
+
+  var body: some View {
+    Button(intent: ToggleTaskIntent(taskKey: key)) {
+      ZStack {
+        if done {
+          Circle().fill(APColor.green)
+          Image(systemName: "checkmark")
+            .font(.system(size: size * 0.55, weight: .bold))
+            .foregroundStyle(APColor.onAccent)
+        } else {
+          Circle().strokeBorder(APColor.sub.opacity(0.7), lineWidth: 1.5)
+        }
+      }
+      .frame(width: size, height: size)
+      .widgetAccentable()
+      .padding(2)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(done ? "Cofnij odhaczenie \(key)" : "Odhacz \(key)")
+  }
+}
+
+/// Tytuł zadania; odhaczone przekreślone i wyszarzone.
+struct TaskTitle: View {
+  let title: String
+  let done: Bool
+  let hide: Bool
+  var size: CGFloat = 12.5
+
+  var body: some View {
+    Text(title)
+      .font(.system(size: size, weight: .medium))
+      .strikethrough(done, color: APColor.sub)
+      .foregroundStyle(done ? APColor.sub : APColor.ink)
+      .lineLimit(1)
+      .privacySensitive(hide)
+  }
+}
+
+/// Po prawej: zegar, dopóki odhaczenie czeka na wysłanie, potem termin.
+struct TaskTrailing: View {
+  let key: String
+  let due: String?
+  let today: String
+  var done = false
+  @Environment(\.widgetPendingTasks) private var pending
+
+  var body: some View {
+    if pending.contains(key) {
+      Icon(.clock, size: 11)
+        .foregroundStyle(APColor.sub)
+        .accessibilityLabel("czeka na wysłanie")
+    } else if !done, let due {
+      DueText(due: due, today: today)
+    }
+  }
+}
+
+/// Zadanie w jednym wierszu: pole wyboru, priorytet, tytuł, termin (widget średni).
 struct CompactTaskRow: View {
   let task: WidgetTask
   let today: String
   let hide: Bool
 
   var body: some View {
-    Link(destination: WidgetLink.url(path: task.path)) {
-      HStack(spacing: 6) {
-        PriorityIcon(task.priority, size: 11)
-        Text(task.title)
-          .font(.system(size: 12, weight: .medium))
-          .foregroundStyle(APColor.ink)
-          .lineLimit(1)
-          .privacySensitive(hide)
-        Spacer(minLength: 2)
-        DueText(due: task.dueDate, today: today).font(.system(size: 10))
+    HStack(spacing: 4) {
+      TaskCheck(key: task.key, done: task.isDone, size: 15)
+      Link(destination: WidgetLink.url(path: task.path)) {
+        HStack(spacing: 6) {
+          PriorityIcon(task.priority, size: 11)
+          TaskTitle(title: task.title, done: task.isDone, hide: hide, size: 12)
+          Spacer(minLength: 2)
+          TaskTrailing(key: task.key, due: task.dueDate, today: today, done: task.isDone).font(.system(size: 10))
+        }
       }
+      .accessibilityElement(children: .combine)
     }
-    .accessibilityElement(children: .combine)
   }
 }
 
-/// Zadanie w dwóch wierszach: tytuł, a pod nim priorytet, klucz i termin (widget duży).
+/// Zadanie w dwóch wierszach: pole wyboru, tytuł, a pod nim priorytet, klucz i termin (widget duży).
 struct TaskRow: View {
   let task: WidgetTask
   let today: String
   let hide: Bool
 
   var body: some View {
-    Link(destination: WidgetLink.url(path: task.path)) {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(task.title)
-          .font(.system(size: 12.5, weight: .medium))
-          .foregroundStyle(APColor.ink)
-          .lineLimit(1)
-          .privacySensitive(hide)
-        HStack(spacing: 5) {
-          PriorityIcon(task.priority, size: 11)
-          Text(task.key).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(APColor.sub)
-          if task.status != .todo { StatusLozenge(task.status).scaleEffect(0.85, anchor: .leading) }
-          DueText(due: task.dueDate, today: today).font(.system(size: 10.5))
+    HStack(alignment: .top, spacing: 6) {
+      TaskCheck(key: task.key, done: task.isDone)
+      Link(destination: WidgetLink.url(path: task.path)) {
+        VStack(alignment: .leading, spacing: 2) {
+          TaskTitle(title: task.title, done: task.isDone, hide: hide)
+          HStack(spacing: 5) {
+            PriorityIcon(task.priority, size: 11)
+            Text(task.key).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(APColor.sub)
+            if task.status != .todo && !task.isDone { StatusLozenge(task.status).scaleEffect(0.85, anchor: .leading) }
+            TaskTrailing(key: task.key, due: task.dueDate, today: today, done: task.isDone).font(.system(size: 10.5))
+          }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .accessibilityElement(children: .combine)
     }
-    .accessibilityElement(children: .combine)
   }
 }
 
