@@ -41,6 +41,25 @@ struct AppKeyQRSnapshotTests {
     #expect(AppKeyQR.image("") == nil)
   }
 
+  /// Obraz z aplikacji Pliki: kod odczytany z pliku na dysku, plik bez kodu daje nil.
+  @Test func odczytPliku() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let code = dir.appending(path: "kod.png")
+    try #require(AppKeyQR.image(Self.created.connectUri, scale: 8)?.pngData()).write(to: code)
+    #expect(try await QRImageReader.read(fileAt: code) == Self.created.connectUri)
+
+    let blank = dir.appending(path: "pusty.png")
+    let empty = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).pngData { ctx in
+      UIColor.white.setFill()
+      ctx.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+    }
+    try empty.write(to: blank)
+    #expect(try await QRImageReader.read(fileAt: blank) == nil)
+  }
+
   @Test(arguments: [ColorScheme.light, .dark])
   func karta(scheme: ColorScheme) {
     let view = AppKeyQRCard(payload: Self.created.connectUri, server: Self.created.server)

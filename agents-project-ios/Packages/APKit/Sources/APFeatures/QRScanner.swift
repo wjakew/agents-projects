@@ -65,6 +65,13 @@ enum QRImageReader {
     return coreImage(data)
   }
 
+  /// Obraz z aplikacji Pliki (adres z `fileImporter`, zwykle poza piaskownicą aplikacji).
+  static func read(fileAt url: URL) async throws -> String? {
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    return try await read(Data(contentsOf: url))
+  }
+
   static func coreImage(_ data: Data) -> String? {
     guard let image = CIImage(data: data, options: [.applyOrientationProperty: true]),
       let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])

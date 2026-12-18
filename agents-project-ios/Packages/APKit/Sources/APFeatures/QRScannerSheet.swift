@@ -4,6 +4,7 @@ import APNetworking
 import AVFoundation
 import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Serwer sprawdzony w kroku 1 (porównanie z serwerem z kodu QR).
 struct VerifiedServer: Equatable {
@@ -25,6 +26,7 @@ struct QRScannerSheet: View {
   @State private var message: String?
   @State private var torch = false
   @State private var photo: PhotosPickerItem?
+  @State private var importing = false
   @Environment(\.dismiss) private var dismiss
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -112,6 +114,9 @@ struct QRScannerSheet: View {
       photo = nil
       Task { await read(photo: item) }
     }
+    .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { result in
+      if case .success(let url) = result { Task { await read(file: url) } }
+    }
     .onAppear {
       if let initialCode { handle(initialCode) }
     }
@@ -163,6 +168,8 @@ struct QRScannerSheet: View {
         Label("Wybierz zdjęcie z kodem", systemImage: "photo")
       }
       .buttonStyle(.secondary)
+      Button { importing = true } label: { Label("Wybierz plik z kodem", systemImage: "folder") }
+        .buttonStyle(.secondary)
     }
     .padding(20)
     .apGlass(in: .rect(cornerRadius: 28))
@@ -191,9 +198,17 @@ struct QRScannerSheet: View {
   }
 
   private func read(photo item: PhotosPickerItem) async {
-    guard let data = try? await item.loadTransferable(type: Data.self),
-      let payload = try? await QRImageReader.read(data)
-    else {
+    var payload: String?
+    if let data = try? await item.loadTransferable(type: Data.self) { payload = try? await QRImageReader.read(data) }
+    use(payload)
+  }
+
+  private func read(file url: URL) async {
+    use((try? await QRImageReader.read(fileAt: url)) ?? nil)
+  }
+
+  private func use(_ payload: String?) {
+    guard let payload else {
       message = "Na zdjęciu nie ma kodu QR. Wybierz wyraźne zdjęcie albo zrzut ekranu z kodem."
       return
     }

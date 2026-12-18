@@ -4,6 +4,7 @@ import APNetworking
 import OSLog
 import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 private let log = Logger(subsystem: "pl.pakumi.agents-project", category: "connect")
 
@@ -22,6 +23,8 @@ struct ConnectView: View {
   @State private var status: Status = .idle
   @State private var scanning = false
   @State private var photo: PhotosPickerItem?
+  /// Obraz z kodem z aplikacji Pliki (np. zrzut zapisany na iCloud Drive albo z AirDropa).
+  @State private var importing = false
   @State private var revealed = 0
   @State private var demoCode: String?
   @FocusState private var addressFocused: Bool
@@ -63,6 +66,12 @@ struct ConnectView: View {
       guard let item else { return }
       photo = nil
       Task { await read(photo: item) }
+    }
+    .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { result in
+      switch result {
+      case .success(let url): Task { await read(file: url) }
+      case .failure(let error): log.error("Wybór pliku z kodem: \(String(describing: error), privacy: .public)")
+      }
     }
     .onOpenURL { url in
       Task { await use(code: url.absoluteString) }
@@ -239,12 +248,14 @@ struct ConnectView: View {
       .buttonStyle(.glassProminent)
       .tint(APColor.blue)
       .disabled(status.busy)
+      fileButton
     } else if primary || !camera {
       PhotosPicker(selection: $photo, matching: .images) {
         Label("Wybierz zdjęcie z kodem", systemImage: "photo")
       }
       .buttonStyle(.secondary)
       .disabled(status.busy)
+      fileButton
     }
   }
 
@@ -319,12 +330,28 @@ struct ConnectView: View {
     }
   }
 
+  /// Kod z pliku (Pliki, iCloud Drive, AirDrop), gdy zdjęcia nie ma w Zdjęciach.
+  private var fileButton: some View {
+    Button { importing = true } label: { Label("Wybierz plik z kodem", systemImage: "folder") }
+      .buttonStyle(.secondary)
+      .disabled(status.busy)
+  }
+
   private func read(photo item: PhotosPickerItem) async {
+    await readCode {
+      guard let data = try await item.loadTransferable(type: Data.self) else { return nil }
+      return try await QRImageReader.read(data)
+    }
+  }
+
+  private func read(file url: URL) async {
+    await readCode { try await QRImageReader.read(fileAt: url) }
+  }
+
+  private func readCode(_ decode: () async throws -> String?) async {
     status = .connecting
     do {
-      guard let data = try await item.loadTransferable(type: Data.self),
-        let code = try await QRImageReader.read(data)
-      else {
+      guard let code = try await decode() else {
         status = .codeError("Na zdjęciu nie ma kodu QR. Wybierz wyraźne zdjęcie albo zrzut ekranu z kodem.")
         return
       }
