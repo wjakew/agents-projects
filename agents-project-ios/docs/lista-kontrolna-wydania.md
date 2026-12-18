@@ -38,7 +38,7 @@ Dla każdej wersji wysyłanej do App Store (pierwsza: 1.0). Przejdź po kolei; p
 
 ## 6. Materiały do App Store
 
-- [ ] Zrzuty: `scripts/store-screenshots.sh` (iPhone 6,9" i iPad 13"), każdy PNG obejrzany; nic nie zasłania treści, pasek stanu 9:41.
+- [ ] Zrzuty: `scripts/store-screenshots.sh` (iPhone 6,3" i iPad 13"), każdy PNG obejrzany; nic nie zasłania treści, pasek stanu 9:41.
 - [ ] Teksty: `scripts/store-texts.sh` bez przekroczeń; „Co nowego” opisuje tę wersję.
 - [ ] Polityka prywatności opisuje przekazanie treści dostawcy AI wybranemu przez organizację (Agent AI, [prywatność](app-store/prywatnosc-i-zgodnosc.md)).
 - [ ] Adres pomocy i polityki prywatności działają (`<ADRES_POMOCY>`, `<ADRES_POLITYKI_PRYWATNOSCI>`).
