@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Tablica projektu: kolumny według statusu. iPhone: jedna kolumna na ekran z widocznym początkiem
 /// następnej; iPad: wszystkie obok siebie. Kartę przeciąga się między kolumnami i w kolumnie;
-/// nowa pozycja to `positionBetween` sąsiadów, jak w webie.
+/// nowa pozycja to `positionBetween` sąsiadów, jak w webie. Jak w webie są tu też podzadania.
 struct BoardView: View {
   let project: String
   @Environment(AppData.self) private var data
@@ -79,7 +79,7 @@ struct BoardView: View {
 
   private func cards(_ status: TaskStatus) -> [TaskItem] {
     tasks
-      .filter { $0.status == status && $0.parent == nil }
+      .filter { $0.status == status }
       .filter { person == nil || $0.assignee?.id == person }
       .filter {
         query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)
