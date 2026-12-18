@@ -123,7 +123,7 @@ public struct WidgetTask: Sendable, Codable, Equatable, Hashable {
 
 /// Pozycja „Czeka na Ciebie”: propozycja agenta albo powiadomienie.
 public struct WidgetInboxItem: Sendable, Codable, Equatable, Hashable, Identifiable {
-  public enum Kind: String, Sendable, Codable, Hashable {
+  public enum Kind: String, Sendable, Codable, Hashable, CaseIterable {
     case proposal, mention, assigned, comment
 
     /// Etykieta znacznika jak w webie.
@@ -192,6 +192,10 @@ public struct WidgetInboxItem: Sendable, Codable, Equatable, Hashable, Identifia
 public enum WidgetKind {
   public static let myDay = "pl.pakumi.agents-project.widget.myday"
   public static let inbox = "pl.pakumi.agents-project.widget.inbox"
+  public static let project = "pl.pakumi.agents-project.widget.project"
+  public static let projects = "pl.pakumi.agents-project.widget.projects"
+  public static let tasks = "pl.pakumi.agents-project.widget.tasks"
+  public static let activity = "pl.pakumi.agents-project.widget.activity"
 }
 
 /// Link z widgetu do aplikacji: ta sama ścieżka co w webie (`Router.open(url:)`).

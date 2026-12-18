@@ -62,10 +62,53 @@ final class WidgetPublisher {
         dashboard: dashboard, me: bootstrap.me.id, unread: data.unreadNotifications,
         pendingProposals: data.pendingProposals, hideContent: bootstrap.policy.requireBiometric)
       store.save(snapshot)
+      lastDashboard = dashboard
+      // Treść konfiguracji tylko dla widgetów na ekranie (bez listy od systemu: wszystkie zapisane i domyślne).
+      let presets = await WidgetContentLoader.placed()
+        ?? store.presets().filter(\.kind.hasOwnContent)
+          + WidgetPreset.Kind.allCases.filter(\.hasOwnContent).map(WidgetPreset.standard)
+      for preset in presets {
+        guard started == generation else { return }
+        await publishContent(preset, dashboard: dashboard, data: data)
+      }
       WidgetCenter.shared.reloadAllTimelines()
     } catch {
       // Bez sieci zostaje poprzednia migawka; widget pokaże godzinę danych, gdy będą stare.
       log.info("Pulpit dla widgetów: \(String(describing: error), privacy: .public)")
+    }
+  }
+
+  /// Pulpit z ostatniego zapisu (projekty dla widgetu Projekty, dzień `today`).
+  private(set) var lastDashboard: Dashboard?
+
+  /// Zmiana konfiguracji w Ustawieniach → Widgety: nowa treść i przeładowanie w ciągu sekundy.
+  func presetChanged(_ preset: WidgetPreset, data: AppData) {
+    Task {
+      if preset.kind.hasOwnContent {
+        let dashboard: Dashboard
+        if let lastDashboard {
+          dashboard = lastDashboard
+        } else if let fresh = try? await data.client?.dashboard() {
+          dashboard = fresh
+          lastDashboard = fresh
+        } else {
+          return
+        }
+        await publishContent(preset, dashboard: dashboard, data: data)
+      }
+      WidgetCenter.shared.reloadTimelines(ofKind: preset.kind.widgetKind)
+    }
+  }
+
+  private func publishContent(_ preset: WidgetPreset, dashboard: Dashboard, data: AppData) async {
+    let started = generation
+    do {
+      guard let content = try await WidgetContentLoader.content(for: preset, dashboard: dashboard, data: data),
+        started == generation
+      else { return }
+      store.saveContent(PresetSnapshot(presetID: preset.id, generatedAt: Date(), content: content))
+    } catch {
+      log.info("Treść widgetu \(preset.kind.rawValue, privacy: .public): \(String(describing: error), privacy: .public)")
     }
   }
 
@@ -74,6 +117,7 @@ final class WidgetPublisher {
     pending?.cancel()
     pending = nil
     generation += 1
+    lastDashboard = nil
     Self.clear(store: store)
   }
 

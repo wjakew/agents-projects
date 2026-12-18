@@ -67,6 +67,43 @@ struct WidgetSnapshotViewTests {
     }
   }
 
+  /// Projekt, Projekty, Zadania, Aktywność z przykładowej treści.
+  @Test(arguments: [WidgetPreset.Kind.project, .projects, .tasks, .activity], [ColorScheme.light, .dark])
+  func tresc(kind: WidgetPreset.Kind, scheme: ColorScheme) {
+    let entry = SnapshotEntry(
+      date: Self.now, snapshot: .sample(now: Self.now), preset: .standard(kind), content: .sample(kind, now: Self.now))
+    for (family, size, name) in Self.sizes {
+      check(
+        ContentWidgetView(entry: entry, kind: kind, family: family), size, scheme,
+        named: "\(kind.rawValue)-\(name)-\(scheme == .dark ? "ciemny" : "jasny")")
+    }
+  }
+
+  /// Opcje konfiguracji: Mój dzień tylko na dziś, skrzynka tylko z propozycjami, projekt niedostępny.
+  @Test func konfiguracje() {
+    let medium = Self.sizes[1].1
+    let small = Self.sizes[0].1
+    let today = WidgetPreset(kind: .myDay, name: "Na dziś", range: .today)
+    check(
+      MyDayWidgetView(entry: SnapshotEntry(date: Self.now, snapshot: .sample(now: Self.now), preset: today), family: .systemLarge),
+      Self.sizes[2].1, .light, named: "dzien-tylko-dzis")
+    let proposals = WidgetPreset(kind: .inbox, inboxKinds: [.proposal])
+    check(
+      InboxWidgetView(entry: SnapshotEntry(date: Self.now, snapshot: .sample(now: Self.now), preset: proposals), family: .systemSmall),
+      small, .light, named: "skrzynka-propozycje")
+    let gone = PresetSnapshot(presetID: "x", generatedAt: Self.now, content: .unavailable("Projekt niedostępny"))
+    check(
+      ContentWidgetView(
+        entry: SnapshotEntry(date: Self.now, snapshot: .sample(now: Self.now), preset: WidgetPreset(kind: .project, name: "WEB"), content: gone),
+        kind: .project, family: .systemMedium),
+      medium, .light, named: "projekt-niedostepny")
+    check(
+      ContentWidgetView(
+        entry: SnapshotEntry(date: Self.now, snapshot: .sample(now: Self.now), preset: .standard(.tasks)), kind: .tasks,
+        family: .systemSmall),
+      small, .light, named: "wczytywanie")
+  }
+
   @Test func stany() {
     let medium = Self.sizes[1].1
     let small = Self.sizes[0].1
@@ -86,11 +123,11 @@ struct WidgetSnapshotViewTests {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "Europe/Warsaw")!
     let snapshot = WidgetSnapshot(generatedAt: Self.now)
-    let dates = SnapshotProvider.dates(now: Self.now, snapshot: snapshot, calendar: calendar)
+    let dates = SnapshotProvider<MyDayWidgetIntent>.dates(now: Self.now, generatedAt: snapshot.generatedAt, calendar: calendar)
     #expect(dates.count == 4)
     #expect(dates.first == Self.now)
     #expect(dates.contains(calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Self.now))!))
     #expect(dates.contains(Self.now.addingTimeInterval(WidgetSnapshot.staleAfter + 1)))
-    #expect(SnapshotProvider.dates(now: Self.now, snapshot: nil, calendar: calendar).count == 3)
+    #expect(SnapshotProvider<MyDayWidgetIntent>.dates(now: Self.now, generatedAt: nil, calendar: calendar).count == 3)
   }
 }

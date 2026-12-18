@@ -1,5 +1,6 @@
 import APCore
 import APNetworking
+import APWidgetData
 import APSession
 import APSync
 import Foundation
@@ -148,6 +149,9 @@ final class AppData {
 
   /// Wylogowanie, zmiana serwera: widgety tracą treść od razu, zanim wyczyści się pamięć podręczna.
   func dropWidgets() { widgets.clear() }
+
+  /// Ustawienia → Widgety: zapisana albo zmieniona konfiguracja odświeża swoje widgety.
+  func widgetPresetChanged(_ preset: WidgetPreset) { widgets.presetChanged(preset, data: self) }
 
   private func apply(_ update: SyncUpdate) {
     switch update {

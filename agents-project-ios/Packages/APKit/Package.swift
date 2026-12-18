@@ -43,7 +43,7 @@ let package = Package(
     .target(
       name: "APFeatures",
       dependencies: [
-        "APCore", "APDesign", "APSecurity", "APNetworking", "APSession", "APSync", "APPush", "APWidgetData",
+        "APCore", "APDesign", "APSecurity", "APNetworking", "APSession", "APSync", "APPush", "APWidgetData", "APWidgetUI",
       ]),
     .testTarget(name: "APCoreTests", dependencies: ["APCore"]),
     .testTarget(

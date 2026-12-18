@@ -1,4 +1,5 @@
 import APWidgetUI
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -9,5 +10,14 @@ struct AgentsProjectWidgets: WidgetBundle {
   var body: some Widget {
     MyDayWidget()
     InboxWidget()
+    ProjectWidget()
+    ProjectsWidget()
+    TasksWidget()
+    ActivityWidget()
   }
+}
+
+/// Intenty konfiguracji są w pakiecie APKit: system znajduje ich metadane przez ten pakiet.
+struct AgentsProjectWidgetIntents: AppIntentsPackage {
+  static var includedPackages: [any AppIntentsPackage.Type] { [APWidgetUIIntents.self] }
 }

@@ -114,6 +114,11 @@ struct MoreView: View {
           }
         }
         NavigationLink {
+          WidgetSettingsView()
+        } label: {
+          Label { Text("Widgety") } icon: { Image(systemName: "square.grid.2x2").foregroundStyle(APColor.sub) }
+        }
+        NavigationLink {
           NotificationSettingsView()
         } label: {
           Label { Text("Powiadomienia") } icon: { Icon(.bell, size: 18).foregroundStyle(APColor.sub) }

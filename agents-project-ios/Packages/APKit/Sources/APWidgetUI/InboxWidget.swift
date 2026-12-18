@@ -9,7 +9,7 @@ public struct InboxWidget: Widget {
   public init() {}
 
   public var body: some WidgetConfiguration {
-    StaticConfiguration(kind: WidgetKind.inbox, provider: SnapshotProvider()) { entry in
+    AppIntentConfiguration(kind: WidgetKind.inbox, intent: InboxWidgetIntent.self, provider: SnapshotProvider<InboxWidgetIntent>()) { entry in
       InboxWidgetView(entry: entry)
     }
     .configurationDisplayName("Czeka na Ciebie")
@@ -30,7 +30,7 @@ public struct InboxWidgetView: View {
 
   public var body: some View {
     Group {
-      if let snapshot = entry.snapshot {
+      if let snapshot = entry.snapshot.map(filtered) {
         switch family ?? environmentFamily {
         case .systemSmall: small(snapshot)
         case .systemLarge: list(snapshot, rows: 5, header: count(snapshot.unread, ("nieprzeczytane", "nieprzeczytane", "nieprzeczytanych")))
@@ -47,13 +47,30 @@ public struct InboxWidgetView: View {
 
   private func stale(_ s: WidgetSnapshot) -> Date? { s.isStale(at: entry.date) ? s.generatedAt : nil }
 
+  private var title: String { entry.preset.map { $0.isStandard ? "Czeka na Ciebie" : $0.title } ?? "Czeka na Ciebie" }
+  private var kinds: [WidgetInboxItem.Kind] { entry.preset?.inboxKinds ?? WidgetInboxItem.Kind.allCases }
+  /// Tylko propozycje: liczba do decyzji zamiast nieprzeczytanych powiadomień.
+  private var proposalsOnly: Bool { kinds == [.proposal] }
+
+  /// Skrzynka z rodzajami wybranymi w konfiguracji.
+  private func filtered(_ s: WidgetSnapshot) -> WidgetSnapshot {
+    var out = s
+    out.inbox = s.inbox.filter { kinds.contains($0.kind) }
+    if !kinds.contains(.proposal) { out.pendingProposals = 0 }
+    return out
+  }
+
   private func small(_ s: WidgetSnapshot) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      WidgetHeader(icon: .bell, title: "Czeka na Ciebie", staleSince: stale(s))
+      WidgetHeader(icon: .bell, title: title, staleSince: stale(s))
         .padding(.bottom, 4)
-      BigCount(value: s.unread, caption: word(s.unread, ("nieprzeczytane", "nieprzeczytane", "nieprzeczytanych")))
+      if proposalsOnly {
+        BigCount(value: s.pendingProposals, caption: "do decyzji", color: APColor.agent)
+      } else {
+        BigCount(value: s.unread, caption: word(s.unread, ("nieprzeczytane", "nieprzeczytane", "nieprzeczytanych")))
+      }
       Spacer(minLength: 4)
-      if s.pendingProposals > 0 {
+      if s.pendingProposals > 0 && !proposalsOnly {
         DotLine(text: count(s.pendingProposals, ("propozycja", "propozycje", "propozycji")), color: APColor.agent)
       }
       if s.mentionCount > 0 {
@@ -64,7 +81,7 @@ public struct InboxWidgetView: View {
 
   private func list(_ s: WidgetSnapshot, rows: Int, header: String?) -> some View {
     VStack(alignment: .leading, spacing: 4) {
-      WidgetHeader(icon: .bell, title: "Czeka na Ciebie", trailing: header, staleSince: stale(s))
+      WidgetHeader(icon: .bell, title: title, trailing: header, staleSince: stale(s))
       if s.inbox.isEmpty {
         WidgetMessage(
           title: "Wszystko przeczytane", detail: "Nowe propozycje agentów i wzmianki pojawią się tutaj.",

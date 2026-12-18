@@ -2,21 +2,26 @@ public import APWidgetData
 public import Foundation
 public import WidgetKit
 
-/// Wpis osi czasu: migawka (nil po wylogowaniu) oglądana w chwili `date`.
+/// Wpis osi czasu: migawka (nil po wylogowaniu) oglądana w chwili `date`, z wybraną konfiguracją i jej treścią.
 public struct SnapshotEntry: TimelineEntry, Sendable {
   public let date: Date
   public let snapshot: WidgetSnapshot?
+  public let preset: WidgetPreset?
+  /// Treść konfiguracji Projekt, Projekty, Zadania, Aktywność (nil przed pierwszym pobraniem).
+  public let content: PresetSnapshot?
 
-  public init(date: Date, snapshot: WidgetSnapshot?) {
+  public init(date: Date, snapshot: WidgetSnapshot?, preset: WidgetPreset? = nil, content: PresetSnapshot? = nil) {
     self.date = date
     self.snapshot = snapshot
+    self.preset = preset
+    self.content = content
   }
 }
 
 /// Oś czasu z migawki w grupie aplikacji. Rozszerzenie nie łączy się z serwerem: nowe dane zapisuje
 /// aplikacja i przeładowuje widgety (`WidgetCenter`). Oś ma wpisy na teraz, na chwilę, w której dane
 /// staną się stare, i na północ (zadania „dziś” przechodzą do zaległych bez nowej migawki).
-public struct SnapshotProvider: TimelineProvider {
+public struct SnapshotProvider<Intent: PresetWidgetIntent>: AppIntentTimelineProvider {
   let store: WidgetStore
 
   public init(store: WidgetStore = WidgetStore()) {
@@ -24,29 +29,51 @@ public struct SnapshotProvider: TimelineProvider {
   }
 
   public func placeholder(in context: Context) -> SnapshotEntry {
-    SnapshotEntry(date: Date(), snapshot: .sample())
+    sample(Date())
   }
 
-  public func getSnapshot(in context: Context, completion: @escaping @Sendable (SnapshotEntry) -> Void) {
+  public func snapshot(for configuration: Intent, in context: Context) async -> SnapshotEntry {
     let now = Date()
-    // Galeria widgetów pokazuje przykład, dopóki nie ma danych użytkownika.
-    completion(SnapshotEntry(date: now, snapshot: store.load() ?? (context.isPreview ? .sample(now: now) : nil)))
+    let entry = entry(configuration, now: now)
+    // Galeria widgetów pokazuje przykład, dopóki nie ma danych użytkownika (albo treści tego rodzaju).
+    guard context.isPreview else { return entry }
+    if entry.snapshot == nil { return sample(now) }
+    if Intent.kind.hasOwnContent, entry.content == nil {
+      return SnapshotEntry(date: now, snapshot: entry.snapshot, preset: entry.preset, content: .sample(Intent.kind, now: now))
+    }
+    return entry
   }
 
-  public func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<SnapshotEntry>) -> Void) {
+  public func timeline(for configuration: Intent, in context: Context) async -> Timeline<SnapshotEntry> {
     let now = Date()
-    let snapshot = store.load()
-    let entries = Self.dates(now: now, snapshot: snapshot).map { SnapshotEntry(date: $0, snapshot: snapshot) }
-    completion(Timeline(entries: entries, policy: .atEnd))
+    let first = entry(configuration, now: now)
+    let generated = first.content?.generatedAt ?? first.snapshot?.generatedAt
+    let entries = Self.dates(now: now, generatedAt: generated).map {
+      SnapshotEntry(date: $0, snapshot: first.snapshot, preset: first.preset, content: first.content)
+    }
+    return Timeline(entries: entries, policy: .atEnd)
+  }
+
+  private func entry(_ configuration: Intent, now: Date) -> SnapshotEntry {
+    let preset = store.preset(id: configuration.presetID, kind: Intent.kind)
+    return SnapshotEntry(
+      date: now, snapshot: store.load(), preset: preset,
+      content: Intent.kind.hasOwnContent ? store.content(preset.id) : nil)
+  }
+
+  private func sample(_ now: Date) -> SnapshotEntry {
+    SnapshotEntry(
+      date: now, snapshot: .sample(now: now), preset: .standard(Intent.kind),
+      content: .sample(Intent.kind, now: now))
   }
 
   /// Chwile wpisów: teraz, moment, w którym dane staną się stare, i dwie kolejne północe.
-  static func dates(now: Date, snapshot: WidgetSnapshot?, calendar: Calendar = .current) -> [Date] {
+  static func dates(now: Date, generatedAt: Date?, calendar: Calendar = .current) -> [Date] {
     let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))!
     let next = calendar.date(byAdding: .day, value: 1, to: midnight)!
     var dates = [now, midnight, next]
-    if let snapshot {
-      let stale = snapshot.generatedAt.addingTimeInterval(WidgetSnapshot.staleAfter + 1)
+    if let generatedAt {
+      let stale = generatedAt.addingTimeInterval(WidgetSnapshot.staleAfter + 1)
       if stale > now { dates.append(stale) }
     }
     return dates.sorted()

@@ -107,7 +107,7 @@ footer{border-top:1px solid var(--line);color:var(--sub);font-size:14px}
 </div></header>
 
 <nav class="toc" aria-label="Sekcje"><div class="scroll">
- <a href="#decyzje">Przyjęte decyzje</a><a href="#struktura">Struktura</a><a href="#zasady">Zasady i DoD</a><a href="#i0">I0</a><a href="#i1">I1</a><a href="#i2">I2</a><a href="#i3">I3</a><a href="#i4">I4</a><a href="#i5">I5</a><a href="#i6">I6</a><a href="#i7">I7</a><a href="#i8">I8</a><a href="#i9">I9</a><a href="#w1">W1</a><a href="#ryzyka">Ryzyka</a>
+ <a href="#decyzje">Przyjęte decyzje</a><a href="#struktura">Struktura</a><a href="#zasady">Zasady i DoD</a><a href="#i0">I0</a><a href="#i1">I1</a><a href="#i2">I2</a><a href="#i3">I3</a><a href="#i4">I4</a><a href="#i5">I5</a><a href="#i6">I6</a><a href="#i7">I7</a><a href="#i8">I8</a><a href="#i9">I9</a><a href="#w1">W1</a><a href="#w2">W2</a><a href="#ryzyka">Ryzyka</a>
 </div></nav>
 
 <section class="band" id="decyzje"><div class="wrap">
@@ -455,6 +455,26 @@ footer{border-top:1px solid var(--line);color:var(--sub);font-size:14px}
   <div class="side">
    <h3>Testy</h3><ul><li>APWidgetDataTests: filtr, sortowanie, północ, skrzynka, linki, zapis</li><li>APWidgetUITests: 16 zrzutów i punkty osi czasu</li></ul>
    <div class="done" style="margin-top:16px"><h3>Odbiór</h3><ul><li>liczby jak w Mój dzień</li><li>po wylogowaniu „Zaloguj się”</li></ul></div>
+  </div>
+ </div>
+</div></section>
+
+<section class="band phase" id="w2"><div class="wrap">
+ <div class="phead"><span class="pno">W2</span><h2>Widgety: konfiguracje i nowe rodzaje</h2></div>
+ <div class="meta"><span class="pill b">monorepo: ADR-030</span><span class="pill g">po W1</span></div>
+ <p>Użytkownik zapisuje konfiguracje widgetów w Ustawieniach i wybiera je w systemowej edycji widgetu. Dochodzą widgety Projekt, Projekty, Zadania i Aktywność.</p>
+ <div class="pg">
+  <ol class="tasks">
+   <li data-p="9"><b>WidgetPreset</b><span>Konfiguracja (rodzaj, nazwa, opcje rodzaju) w <code>widgets/presets.json</code>; domyślna konfiguracja każdego rodzaju jest zawsze dostępna. Treść konfiguracji w <code>widgets/presets/&lt;id&gt;.json</code> (<code>PresetSnapshot</code>).</span></li>
+   <li data-p="9"><b>AppIntentConfiguration</b><span>Sześć intencji z parametrem „Konfiguracja” (encja AppEntity z zapytaniem po plikach grupy). Identyfikatory rodzajów bez zmian, więc widgety z W1 zostają na ekranie. <code>AppIntentsPackage</code> łączy metadane z pakietu z rozszerzeniem.</span></li>
+   <li data-p="9"><b>Nowe widgety</b><span>Projekt (postęp, w toku, do przeglądu, zaległe, lista), Projekty (moje projekty z zaległymi na górze), Zadania (gotowe filtry albo zapisany filtr), Aktywność (mapa aktywności i ostatnie zmiany ludzi i agentów).</span></li>
+   <li data-p="9"><b>Ustawienia → Widgety</b><span>Lista konfiguracji (kolejność, usuwanie), wybór rodzaju, edytor z podglądem na żywo w trzech rozmiarach, instrukcja dodania widgetu z animacją ekranu startowego.</span></li>
+   <li data-p="9"><b>Publikacja</b><span>Aplikacja pobiera treść tylko dla konfiguracji ustawionych na ekranie (<code>WidgetCenter.currentConfigurations</code>); zapis konfiguracji pobiera jej treść i przeładowuje tylko jej rodzaj.</span></li>
+   <li data-p="9"><b>Stan wdrożenia</b><span>Gotowe. W symulatorze zapisana konfiguracja „MOB: postęp” jest na liście w edycji widgetu, a po wyborze widget pokazuje MOB. Zmiana projektu na OPS w aplikacji zmienia widget od razu po zapisie.</span></li>
+  </ol>
+  <div class="side">
+   <h3>Testy</h3><ul><li>APWidgetDataTests: treści Projekt, Projekty, Zadania, Aktywność, zapis konfiguracji</li><li>APWidgetUITests: 24 zrzuty treści i 4 zrzuty konfiguracji</li></ul>
+   <div class="done" style="margin-top:16px"><h3>Odbiór</h3><ul><li>konfiguracja z aplikacji do wyboru w edycji widgetu</li><li>zmiana w aplikacji odświeża widget w ciągu sekundy</li></ul></div>
   </div>
  </div>
 </div></section>

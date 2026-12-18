@@ -9,7 +9,7 @@ public struct MyDayWidget: Widget {
   public init() {}
 
   public var body: some WidgetConfiguration {
-    StaticConfiguration(kind: WidgetKind.myDay, provider: SnapshotProvider()) { entry in
+    AppIntentConfiguration(kind: WidgetKind.myDay, intent: MyDayWidgetIntent.self, provider: SnapshotProvider<MyDayWidgetIntent>()) { entry in
       MyDayWidgetView(entry: entry)
     }
     .configurationDisplayName("Mój dzień")
@@ -52,6 +52,10 @@ public struct MyDayWidgetView: View {
 
   private func stale(_ s: WidgetSnapshot) -> Date? { s.isStale(at: entry.date) ? s.generatedAt : nil }
 
+  /// „Dziś i zaległe”: bez zadań z kolejnych dni na listach.
+  private var week: Bool { (entry.preset?.range ?? .week) == .week }
+  private var title: String { entry.preset.map { $0.isStandard ? "Mój dzień" : $0.title } ?? "Mój dzień" }
+
   private var dateText: String {
     entry.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(Locale(identifier: "pl_PL")))
   }
@@ -70,7 +74,7 @@ public struct MyDayWidgetView: View {
 
   private func small(_ s: WidgetSnapshot, _ a: WidgetSnapshot.Agenda) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      WidgetHeader(icon: .home, title: "Mój dzień", staleSince: stale(s))
+      WidgetHeader(icon: .home, title: title, staleSince: stale(s))
         .padding(.bottom, 4)
       counts(s, a)
     }
@@ -78,11 +82,11 @@ public struct MyDayWidgetView: View {
 
   private func medium(_ s: WidgetSnapshot, _ a: WidgetSnapshot.Agenda) -> some View {
     VStack(alignment: .leading, spacing: 6) {
-      WidgetHeader(icon: .home, title: "Mój dzień", trailing: dateText, staleSince: stale(s))
+      WidgetHeader(icon: .home, title: title, trailing: dateText, staleSince: stale(s))
       HStack(alignment: .top, spacing: 12) {
         VStack(alignment: .leading, spacing: 2) { counts(s, a) }
           .frame(width: 86, alignment: .leading)
-        let rows = Array(a.ordered.prefix(3))
+        let rows = Array((week ? a.ordered : a.overdue + a.dueToday).prefix(3))
         if rows.isEmpty {
           empty(a)
         } else {
@@ -100,11 +104,11 @@ public struct MyDayWidgetView: View {
 
   private func large(_ s: WidgetSnapshot, _ a: WidgetSnapshot.Agenda) -> some View {
     VStack(alignment: .leading, spacing: 6) {
-      WidgetHeader(icon: .home, title: "Mój dzień", trailing: longDateText, staleSince: stale(s))
+      WidgetHeader(icon: .home, title: title, trailing: longDateText, staleSince: stale(s))
       WeekStrip(days: s.days, today: a.today, overdue: a.overdue.count)
       VStack(alignment: .leading, spacing: 0) {
         let groups: [(String, [WidgetTask], Bool)] = [
-          ("Zaległe", a.overdue, true), ("Dziś", a.dueToday, false), ("Wkrótce", a.upcoming, false),
+          ("Zaległe", a.overdue, true), ("Dziś", a.dueToday, false), ("Wkrótce", week ? a.upcoming : [], false),
         ]
         // Najwyżej 5 wierszy łącznie, od najpilniejszych.
         let limited = limit(groups, to: 5)
