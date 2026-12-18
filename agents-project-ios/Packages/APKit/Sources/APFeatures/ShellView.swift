@@ -3,13 +3,15 @@ import APDesign
 import APSync
 import SwiftUI
 
-/// Szkielet aplikacji po zalogowaniu. iPhone: pięć kart (Mój dzień, Zadania, Czat, Propozycje,
-/// Więcej; Projekty są w Więcej); z Agentem AI: Mój dzień, Zadania, Agent, Czat, Więcej (Propozycje w Więcej). iPad: pasek boczny z grupami jak w webie (przestrzeń, projekty, administracja).
+/// Szkielet aplikacji po zalogowaniu. iPhone: karty wybrane w ustawieniach (domyślnie Mój dzień, Zadania,
+/// Czat, Propozycje; z Agentem AI Agent zamiast Propozycji) i zawsze ostatnia „Więcej” z resztą ekranów.
+/// iPad: pasek boczny z grupami jak w webie (przestrzeń, projekty, administracja).
 /// W pasku narzędzi: stan synchronizacji, wyszukiwanie i powiadomienia.
 struct ShellView: View {
   let model: AppModel
   let data: AppData
   @State private var router = Router()
+  @State private var tabBar = TabBarStore()
   @Environment(\.horizontalSizeClass) private var sizeClass
   @State private var taskDetent = PresentationDetent.large
 
@@ -17,126 +19,32 @@ struct ShellView: View {
 
   var body: some View {
     TabView(selection: $router.tab) {
-      Tab(value: AppTab.myDay) {
-        stack(.myDay)
-      } label: {
-        label("Mój dzień", .home)
-      }
-      Tab(value: AppTab.tasks) {
-        stack(.tasks)
-      } label: {
-        label("Zadania", .list)
-      }
-      // Agent AI: karta tylko, gdy serwer go ma i rola ma dostęp (iPhone: w miejscu Propozycji).
-      if showsAgent {
-        Tab(value: AppTab.agent) {
-          stack(.agent)
+      if sizeClass == .compact {
+        // Na iPhonie tylko karty paska. Gdyby inne karty były w TabView, system dodałby własną listę
+        // „Więcej” z drugim paskiem nawigacji.
+        ForEach(barItems) { item in
+          Tab(value: item.tab) {
+            stack(item.tab)
+          } label: {
+            Label { Text(item.title) } icon: { item.tabIcon }
+          }
+          .badge(badge(item))
+        }
+        Tab(value: AppTab.more) {
+          stack(.more)
         } label: {
-          Label("Agent", systemImage: "sparkles")
+          label("Więcej", .menu)
         }
-      }
-      // iPhone: Projekty w karcie Więcej (miejsce na Czat); iPad: pozycja w pasku bocznym jak dotąd.
-      if sizeClass != .compact {
-        Tab(value: AppTab.projects) {
-          stack(.projects)
-        } label: {
-          label("Projekty", .folder)
-        }
-      }
-      Tab(value: AppTab.chat) {
-        stack(.chat)
-      } label: {
-        Label(sizeClass == .compact ? "Czat" : "Czat i Tablica", systemImage: "bubble.left.and.bubble.right")
-      }
-      .badge(data.chatUnread.unread)
-      if role != .viewer, !(showsAgent && sizeClass == .compact) {
-        Tab(value: AppTab.proposals) {
-          stack(.proposals)
-        } label: {
-          label("Propozycje", .inbox)
-        }
-        .badge(data.pendingProposals)
-      }
-      Tab(value: AppTab.more) {
-        stack(.more)
-      } label: {
-        label("Więcej", .menu)
-      }
-      .badge(router.proposalsInMore ? data.pendingProposals : 0)
-      .defaultVisibility(.hidden, for: .sidebar)
-
-      // Na iPhonie ekrany z paska bocznego otwiera karta Więcej. Gdyby te karty były w TabView,
-      // system dodałby własną listę „Więcej” z drugim paskiem nawigacji.
-      if sizeClass != .compact {
-        TabSection("Praca") {
-          Tab(value: AppTab.notes) {
-            stack(.notes)
-          } label: {
-            label("Notatki", .note)
-          }
-          Tab(value: AppTab.diagrams) {
-            stack(.diagrams)
-          } label: {
-            label("Diagramy", .diagram)
-          }
-          Tab(value: AppTab.artifacts) {
-            stack(.artifacts)
-          } label: {
-            label("Artefakty", .artifact)
-          }
-          Tab(value: AppTab.activity) {
-            stack(.activity)
-          } label: {
-            label("Aktywność", .pulse)
-          }
-          Tab(value: AppTab.trash) {
-            stack(.trash)
-          } label: {
-            label("Kosz", .trash)
-          }
-        }
-        .defaultVisibility(.hidden, for: .tabBar)
-
-        if !data.activeProjects.isEmpty {
-          TabSection("Projekty") {
-            ForEach(data.activeProjects) { project in
-              Tab(value: AppTab.project(project.key)) {
-                stack(.project(project.key))
-              } label: {
-                Label(project.name, systemImage: "square.fill")
-              }
-            }
-          }
-          .defaultVisibility(.hidden, for: .tabBar)
-        }
-
-        if role == .admin {
-          TabSection("Administracja") {
-            ForEach(Route.AdminSection.allCases, id: \.self) { section in
-              Tab(value: AppTab.admin(section)) {
-                stack(.admin(section))
-              } label: {
-                Label { Text(section.title) } icon: { section.iconView }
-              }
-            }
-          }
-          .defaultVisibility(.hidden, for: .tabBar)
-        }
-
-        // Bez tego pasek boczny nie prowadzi do konta, ustawień ani wylogowania (karta Więcej jest w nim ukryta).
-        TabSection("Konto") {
-          Tab(value: AppTab.settings) {
-            stack(.settings)
-          } label: {
-            Label("Ustawienia", systemImage: "gearshape")
-          }
-        }
-        .defaultVisibility(.hidden, for: .tabBar)
+        .badge(moreBadge)
+      } else {
+        sidebarTabs
+        sidebarSections
       }
     }
     .tabViewStyle(.sidebarAdaptable)
     .tabBarMinimizeBehavior(.onScrollDown)
     .environment(router)
+    .environment(tabBar)
     .environment(data)
     .environment(model)
     .sheet(isPresented: $router.showsSearch) {
@@ -168,12 +76,10 @@ struct ShellView: View {
     }
     .overlay(alignment: .top) { BannerView(data: data) }
     .onChange(of: sizeClass) { _, size in
-      // Okno iPada zwężone do układu iPhone'a: ekran z paska bocznego przechodzi do karty Więcej.
+      // Okno iPada zwężone do układu iPhone'a: ekran spoza paska kart przechodzi do karty Więcej.
       let tab = router.tab
-      if size == .compact, Router.tab(showing: tab.root, compact: true) == nil {
-        let route = tab.root
-        router.tab = .more
-        router.paths[.more] = route.isProject ? [.projects, route] : [route]
+      if size == .compact, !router.onBar(tab) {
+        router.place(tab.root, compact: true)
       } else if size == .compact, let detail = router.details[tab] {
         // Obiekt z kolumny szczegółów (np. kanał czatu) zostaje otwarty na stosie karty.
         router.paths[tab] = [detail]
@@ -192,6 +98,13 @@ struct ShellView: View {
         push: push, serverName: model.profile?.name ?? "Agents Project",
         privateContent: (model.profile?.policy.pushContentMode ?? "private") == "private")
     }
+    .onChange(of: barTabs, initial: true) { _, tabs in
+      router.barTabs = tabs
+      // Przed trasą z powiadomienia przy starcie: router musi znać pasek.
+      // Wybrana karta zniknęła z paska (ustawienia, Agent wyłączony, start bez Mojego dnia): pierwsza karta.
+      if sizeClass == .compact, !router.onBar(router.tab) { router.tab = router.firstBarTab }
+      leaveAgentIfUnavailable()
+    }
     .onChange(of: push.pendingRoute, initial: true) { _, route in
       guard let route else { return }
       push.pendingRoute = nil
@@ -202,26 +115,152 @@ struct ShellView: View {
       }
     }
     .onChange(of: push.actionRevision) { Task { await data.refreshAfterPushAction() } }
-    .onChange(of: proposalsInMore, initial: true) { _, inMore in
-      router.proposalsInMore = inMore
-      // Karta Propozycje znika z paska: otwarta lista przechodzi do karty Więcej.
-      if inMore, router.tab == .proposals {
-        router.tab = .more
-        router.paths[.more] = [.proposals]
-      }
-      leaveAgentIfUnavailable()
-    }
     .onChange(of: data.assistantChecked) { leaveAgentIfUnavailable() }
   }
 
-  /// Karta Agent otwarta (link, ostatnia karta), a serwer agenta nie ma: wracamy do Mojego dnia. Dopiero po
-  /// sprawdzeniu statusu, bo przy starcie przychodzi po chwili.
+  /// iPad: pasek boczny jak w webie (karta Więcej jest w nim ukryta, jej miejsce zajmują Ustawienia).
+  @TabContentBuilder<AppTab> private var sidebarTabs: some TabContent<AppTab> {
+    Tab(value: AppTab.myDay) {
+      stack(.myDay)
+    } label: {
+      label("Mój dzień", .home)
+    }
+    Tab(value: AppTab.tasks) {
+      stack(.tasks)
+    } label: {
+      label("Zadania", .list)
+    }
+    // Agent AI: pozycja tylko, gdy serwer go ma i rola ma dostęp.
+    if showsAgent {
+      Tab(value: AppTab.agent) {
+        stack(.agent)
+      } label: {
+        Label("Agent", systemImage: "sparkles")
+      }
+    }
+    Tab(value: AppTab.projects) {
+      stack(.projects)
+    } label: {
+      label("Projekty", .folder)
+    }
+    Tab(value: AppTab.chat) {
+      stack(.chat)
+    } label: {
+      Label("Czat i Tablica", systemImage: "bubble.left.and.bubble.right")
+    }
+    .badge(data.chatUnread.unread)
+    if role != .viewer {
+      Tab(value: AppTab.proposals) {
+        stack(.proposals)
+      } label: {
+        label("Propozycje", .inbox)
+      }
+      .badge(data.pendingProposals)
+    }
+    Tab(value: AppTab.more) {
+      stack(.more)
+    } label: {
+      label("Więcej", .menu)
+    }
+    .defaultVisibility(.hidden, for: .sidebar)
+  }
+
+  /// iPad: grupy paska bocznego (osobno, bo blok `TabContentBuilder` mieści najwyżej dziesięć elementów).
+  @TabContentBuilder<AppTab> private var sidebarSections: some TabContent<AppTab> {
+    TabSection("Praca") {
+      Tab(value: AppTab.notes) {
+        stack(.notes)
+      } label: {
+        label("Notatki", .note)
+      }
+      Tab(value: AppTab.diagrams) {
+        stack(.diagrams)
+      } label: {
+        label("Diagramy", .diagram)
+      }
+      Tab(value: AppTab.artifacts) {
+        stack(.artifacts)
+      } label: {
+        label("Artefakty", .artifact)
+      }
+      Tab(value: AppTab.activity) {
+        stack(.activity)
+      } label: {
+        label("Aktywność", .pulse)
+      }
+      Tab(value: AppTab.trash) {
+        stack(.trash)
+      } label: {
+        label("Kosz", .trash)
+      }
+    }
+    .defaultVisibility(.hidden, for: .tabBar)
+
+    if !data.activeProjects.isEmpty {
+      TabSection("Projekty") {
+        ForEach(data.activeProjects) { project in
+          Tab(value: AppTab.project(project.key)) {
+            stack(.project(project.key))
+          } label: {
+            Label(project.name, systemImage: "square.fill")
+          }
+        }
+      }
+      .defaultVisibility(.hidden, for: .tabBar)
+    }
+
+    if role == .admin {
+      TabSection("Administracja") {
+        ForEach(Route.AdminSection.allCases, id: \.self) { section in
+          Tab(value: AppTab.admin(section)) {
+            stack(.admin(section))
+          } label: {
+            Label { Text(section.title) } icon: { section.iconView }
+          }
+        }
+      }
+      .defaultVisibility(.hidden, for: .tabBar)
+    }
+
+    // Bez tego pasek boczny nie prowadzi do konta, ustawień ani wylogowania (karta Więcej jest w nim ukryta).
+    TabSection("Konto") {
+      Tab(value: AppTab.settings) {
+        stack(.settings)
+      } label: {
+        Label("Ustawienia", systemImage: "gearshape")
+      }
+    }
+    .defaultVisibility(.hidden, for: .tabBar)
+  }
+
+  /// Karta Agent otwarta (link, ostatnia karta), a serwer agenta nie ma: wracamy do Mojego dnia (iPhone: do
+  /// pierwszej karty paska). Dopiero po sprawdzeniu statusu, bo przy starcie przychodzi po chwili.
   private func leaveAgentIfUnavailable() {
-    if data.assistantChecked, !showsAgent, router.tab == .agent { router.tab = .myDay }
+    if data.assistantChecked, !showsAgent, router.tab == .agent {
+      router.tab = sizeClass == .compact ? router.firstBarTab : .myDay
+    }
   }
 
   private var showsAgent: Bool { data.assistantAvailable }
-  private var proposalsInMore: Bool { showsAgent && sizeClass == .compact && role != .viewer }
+
+  /// iPhone: karty paska z ustawień, bez niedostępnych dla tej osoby.
+  private var barItems: [BarItem] { tabBar.items(agent: showsAgent, role: role) }
+  private var barTabs: [AppTab] { barItems.map(\.tab) }
+
+  private func badge(_ item: BarItem) -> Int {
+    switch item {
+    case .chat: data.chatUnread.unread
+    case .proposals: data.pendingProposals
+    default: 0
+    }
+  }
+
+  /// Liczniki kart, których nie ma na pasku, przechodzą na „Więcej”.
+  private var moreBadge: Int {
+    TabBarLayout.available(agent: showsAgent, role: role)
+      .filter { !barItems.contains($0) }
+      .reduce(0) { $0 + badge($1) }
+  }
 
   private var push: PushCenter { .shared }
 

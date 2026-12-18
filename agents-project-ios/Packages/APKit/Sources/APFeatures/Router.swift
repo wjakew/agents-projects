@@ -57,8 +57,15 @@ final class Router {
   var refreshRequest = 0
   /// Szeroki układ: lista schowana, szczegóły na całą szerokość (np. duży diagram).
   var listHidden: Set<AppTab> = []
-  /// iPhone z kartą Agent: Propozycje są w karcie Więcej (pasek mieści pięć kart).
-  var proposalsInMore = false
+  /// iPhone: karty na pasku przed „Więcej”, w kolejności z ustawień (`TabBarLayout`). Ekrany pozostałych
+  /// otwiera karta Więcej.
+  var barTabs: [AppTab] = TabBarLayout.defaults(agent: false, role: .member).map(\.tab)
+
+  /// Karta jest na pasku iPhone'a („Więcej” zawsze).
+  func onBar(_ tab: AppTab) -> Bool { tab == .more || barTabs.contains(tab) }
+
+  /// Pierwsza karta paska: tu wracamy, gdy wybrana karta znika z paska.
+  var firstBarTab: AppTab { barTabs.first ?? .more }
 
   func path(for tab: AppTab) -> Binding<[Route]> {
     Binding(get: { self.paths[tab] ?? [] }, set: { self.paths[tab] = $0 })
@@ -74,54 +81,67 @@ final class Router {
       return
     }
     taskSheet = nil
-    if compact, proposalsInMore, route == .proposals {
+    place(route, compact: compact)
+  }
+
+  /// Przechodzi do ekranu bez zamykania arkuszy (też przy zmianie szerokości okna).
+  func place(_ route: Route, compact: Bool) {
+    if compact { placeCompact(route) } else { placeRegular(route) }
+  }
+
+  /// iPhone: ekran główny karty z paska przełącza kartę; ekran spoza paska otwiera się w karcie Więcej,
+  /// a obiekt z listą (projekt, kanał czatu, rozmowa z agentem) na stosie nad tą listą.
+  private func placeCompact(_ route: Route) {
+    if route == .more {
+      tab = .more
+      paths[.more] = []
+      return
+    }
+    if let home = Self.section(showing: route) {
+      if onBar(home) {
+        tab = home
+        paths[home] = []
+      } else {
+        tab = .more
+        paths[.more] = [route]
+      }
+      return
+    }
+    if let list = Self.compactList(for: route), let home = Self.section(showing: list) {
+      if onBar(home) {
+        tab = home
+        paths[home] = [route]
+      } else {
+        tab = .more
+        paths[.more] = [list, route]
+      }
+      return
+    }
+    // Panele z „Więcej” otwierają się w tej karcie, nie nad bieżącą (np. „Mój dzień”).
+    if Self.inMore(route) {
       tab = .more
       paths[.more] = [route]
       return
     }
-    // Rozmowa z agentem: na iPhonie na stosie karty Agent, na iPadzie w kolumnie obok listy rozmów.
-    if Self.listTab(for: route) == .agent {
-      tab = .agent
-      if compact {
-        paths[.agent] = [route]
-      } else {
-        paths[.agent] = []
-        details[.agent] = route
-      }
-      return
-    }
-    // Projekt ma własne miejsce: listę Projekty w karcie Więcej na iPhonie, pozycję w pasku bocznym na iPadzie.
+    paths[tab, default: []].append(route)
+  }
+
+  /// iPad: każda sekcja ma pozycję w pasku bocznym; obiekt z listą otwiera się w kolumnie obok niej.
+  private func placeRegular(_ route: Route) {
     if case .project(let key) = route {
-      tab = compact ? .more : .project(key)
-      paths[tab] = compact ? [.projects, route] : []
+      tab = .project(key)
+      paths[tab] = []
       return
     }
-    // Kanał czatu: na iPhonie na stosie karty Czat, na iPadzie w kolumnie obok listy kanałów.
-    if case .chatChannel = route {
-      tab = .chat
-      if compact {
-        paths[.chat] = [route]
-      } else {
-        paths[.chat] = []
-        details[.chat] = route
-      }
-      return
-    }
-    if !compact, let tab = Self.listTab(for: route) {
+    if let tab = Self.listTab(for: route) {
       self.tab = tab
       paths[tab] = []
       details[tab] = route
       return
     }
-    if let tab = Self.tab(showing: route, compact: compact) {
+    if let tab = Self.sidebarTab(showing: route) {
       self.tab = tab
       paths[tab] = []
-      return
-    }
-    // iPhone: listy i panele z „Więcej” otwierają się w tej karcie, nie nad bieżącą (np. „Mój dzień”).
-    if compact, Self.inMore(route) {
-      tab = .more
-      paths[.more] = [route]
       return
     }
     paths[tab, default: []].append(route)
@@ -158,10 +178,20 @@ final class Router {
     }
   }
 
-  /// Ekrany, do których na iPhonie prowadzi karta „Więcej” (obiekty, np. notatka, idą na bieżący stos).
+  /// iPhone: obiekt, który otwiera się na stosie nad listą swojej sekcji (nil = na stosie bieżącej karty).
+  static func compactList(for route: Route) -> Route? {
+    switch route {
+    case .project: .projects
+    case .chatChannel: .chat
+    case .agentConversation, .agentNew: .agent
+    default: nil
+    }
+  }
+
+  /// Ekrany bez własnej karty na iPhonie, do których zawsze prowadzi karta „Więcej”.
   static func inMore(_ route: Route) -> Bool {
     switch route {
-    case .projects, .project, .notes, .diagrams, .artifacts, .activity, .trash, .admin, .adminAgent, .account: true
+    case .admin, .adminAgent, .account: true
     default: false
     }
   }
@@ -174,24 +204,17 @@ final class Router {
     }
   }
 
-  /// Karta, której ekranem głównym jest trasa (nil = trasa obiektu, idzie na stos).
-  static func tab(showing route: Route, compact: Bool) -> AppTab? {
+  /// Sekcja, której ekranem głównym jest trasa: karta, którą można postawić na pasku iPhone'a.
+  static func section(showing route: Route) -> AppTab? {
+    BarItem.allCases.first { $0.route == route }?.tab
+  }
+
+  /// Pozycja paska bocznego (iPad), której ekranem głównym jest trasa.
+  static func sidebarTab(showing route: Route) -> AppTab? {
     switch route {
-    case .myDay: .myDay
-    case .tasks: .tasks
-    case .chat: .chat
-    case .agent: .agent
-    // iPhone: Projekty są w karcie Więcej; iPad: pozycja w pasku bocznym.
-    case .projects where !compact: .projects
-    case .proposals: .proposals
-    case .more: compact ? .more : .settings
-    case .notes where !compact: .notes
-    case .diagrams where !compact: .diagrams
-    case .artifacts where !compact: .artifacts
-    case .activity where !compact: .activity
-    case .trash where !compact: .trash
-    case .admin(let section) where !compact: .admin(section)
-    default: nil
+    case .more: return .settings
+    case .admin(let section): return .admin(section)
+    default: return section(showing: route)
     }
   }
 }
