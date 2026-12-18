@@ -116,6 +116,36 @@ extension WorkTests {
     #expect(body["pinnedSpki"] as? [String] == ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="])
   }
 
+  @Test("Push: serwer sprzed ADR-031 bez mode, active i relay działa jak klucz .p8")
+  func mobileAdminPushLegacyStatus() async throws {
+    StubProtocol.reset([.init(json: settingsJSON)])
+    let push = try await mobileAdminClient().mobileAdminSettings().push
+    #expect(push.mode == .direct && !push.viaRelay)
+    #expect(push.active == push.configured)
+    #expect(push.relay == MobileAdminPushRelayStatus())
+  }
+
+  @Test("Push: przekaźnik wydawcy, aktywny mimo braku klucza .p8")
+  func mobileAdminPushRelayStatus() async throws {
+    let relayJSON = #"""
+      {"configured":false,"keyId":null,"teamId":null,"bundleId":null,"updatedAt":null,"lastTestAt":null,
+       "lastTestOk":null,"lastError":"RelayUnauthorized","mode":"relay","active":true,
+       "relay":{"configured":true,"url":"https://push.wydawca.pl","client":"Firma sp. z o.o.",
+                "updatedAt":"2026-12-12T10:00:00.000Z"}}
+      """#
+    StubProtocol.reset([.init(json: relayJSON), .init(json: #"{"configured":true,"mode":"pager","active":null}"#)])
+    let api = mobileAdminClient()
+    let push = try await api.removeMobileAdminPushCredentials()
+    #expect(push.viaRelay && push.active && !push.configured)
+    #expect(push.relay.url == "https://push.wydawca.pl" && push.relay.client == "Firma sp. z o.o.")
+    #expect(push.relay.updatedAt != nil)
+    #expect(push.errorHint == "Przekaźnik odrzucił klucz: poproś wydawcę o nowy.")
+
+    // Nieznana droga i brak `active` nie psują ekranu.
+    let future = try await api.removeMobileAdminPushCredentials()
+    #expect(future.mode == .direct && future.active)
+  }
+
   @Test("Zasady: walidacja z polskimi komunikatami jak w schemacie")
   func mobileAdminSettingsValidation() throws {
     var form = MobileAdminSettingsForm(MobileAdminSettings(instanceId: "i", name: "Agents Project"))

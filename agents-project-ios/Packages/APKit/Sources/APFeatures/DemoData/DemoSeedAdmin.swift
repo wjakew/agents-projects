@@ -363,11 +363,17 @@
       ]
     }
 
+    /// Stan push (ADR-031): demo wysyła bezpośrednio kluczem .p8, a przekaźnik wydawcy jest zapisany na zapas.
     func pushStatus() -> DemoJSON {
       [
         "configured": true, "keyId": "AB12CD34EF", "teamId": "TEAM123456", "bundleId": "pl.pakumi.agents-project-ios",
         "updatedAt": ago(days: 10), "lastTestAt": ago(days: 1), "lastTestOk": true, "lastError": NSNull(),
+        "mode": "direct", "active": true, "relay": pushRelay(),
       ]
+    }
+
+    func pushRelay() -> DemoJSON {
+      ["configured": true, "url": "https://push.pakumi.pl", "client": "Agents Project · demo", "updatedAt": ago(days: 30)]
     }
 
     func mobileSettings() -> DemoJSON {

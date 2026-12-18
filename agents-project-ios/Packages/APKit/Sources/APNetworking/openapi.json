@@ -842,6 +842,52 @@
               "null"
             ],
             "description": "Ostatni błąd APNs, np. InvalidProviderToken"
+          },
+          "mode": {
+            "type": "string",
+            "description": "Droga wysyłki: bezpośrednio do APNs albo przez przekaźnik push",
+            "enum": [
+              "direct",
+              "relay"
+            ]
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Aktywny tryb ma dane dostępowe, wysyłka jest możliwa"
+          },
+          "relay": {
+            "type": "object",
+            "properties": {
+              "configured": {
+                "type": "boolean"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "client": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Nazwa klienta według przekaźnika"
+              },
+              "updatedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "configured",
+              "url",
+              "client",
+              "updatedAt"
+            ]
           }
         },
         "required": [
@@ -852,7 +898,10 @@
           "updatedAt",
           "lastTestAt",
           "lastTestOk",
-          "lastError"
+          "lastError",
+          "mode",
+          "active",
+          "relay"
         ]
       },
       "PushTestResult": {
@@ -1495,6 +1544,40 @@
           "keyId",
           "teamId",
           "bundleId"
+        ]
+      },
+      "PushRelay": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 500,
+            "format": "uri"
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^ap_rly_[A-Za-z0-9_-]{20,}$"
+          }
+        },
+        "required": [
+          "url",
+          "key"
+        ]
+      },
+      "PushMode": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "relay"
+            ]
+          }
+        },
+        "required": [
+          "mode"
         ]
       },
       "PrincipalRef": {
@@ -12749,6 +12832,291 @@
           }
         },
         "description": "Dostęp: administrator, DPoP i step-up (kod TOTP z ostatnich 10 minut)."
+      }
+    },
+    "/mobile/admin/push-relay": {
+      "put": {
+        "operationId": "putPushRelay",
+        "summary": "Zapisz przekaźnik push",
+        "tags": [
+          "Administracja → Aplikacja"
+        ],
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ],
+        "description": "Klucz ap_rly_ jest sprawdzany w przekaźniku (GET /v1/whoami) przed zapisem, szyfrowany w bazie i nigdy nie wraca. Nie zmienia trybu wysyłki.\n\nDostęp: administrator, DPoP i step-up (kod TOTP z ostatnich 10 minut).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushRelay"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushCredentialsStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Po typie aplikacja wie, co zrobić: `/problems/app-key-invalid` (poproś o nowy klucz), `/problems/session-expired` (odśwież albo zaloguj ponownie), `/problems/dpop-invalid` (zły dowód DPoP), `/problems/step-up-required` (potwierdź kodem TOTP)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia, `/problems/mobile-disabled` (aplikacja mobilna wyłączona), `/problems/attestation-required` albo `/problems/attestation-invalid` (App Attest)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo brak dostępu",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "Wersja aplikacji poniżej minimalnej (`/problems/app-outdated`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deletePushRelay",
+        "summary": "Usuń przekaźnik push",
+        "tags": [
+          "Administracja → Aplikacja"
+        ],
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushCredentialsStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Po typie aplikacja wie, co zrobić: `/problems/app-key-invalid` (poproś o nowy klucz), `/problems/session-expired` (odśwież albo zaloguj ponownie), `/problems/dpop-invalid` (zły dowód DPoP), `/problems/step-up-required` (potwierdź kodem TOTP)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia, `/problems/mobile-disabled` (aplikacja mobilna wyłączona), `/problems/attestation-required` albo `/problems/attestation-invalid` (App Attest)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo brak dostępu",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "Wersja aplikacji poniżej minimalnej (`/problems/app-outdated`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Dostęp: administrator, DPoP i step-up (kod TOTP z ostatnich 10 minut)."
+      }
+    },
+    "/mobile/admin/push-mode": {
+      "put": {
+        "operationId": "putPushMode",
+        "summary": "Zmień drogę wysyłki push",
+        "tags": [
+          "Administracja → Aplikacja"
+        ],
+        "security": [
+          {
+            "appKey": [],
+            "session": [],
+            "dpop": []
+          }
+        ],
+        "description": "Tylko na tryb z zapisanymi danymi; dane drugiego trybu zostają (powrót jednym kliknięciem).\n\nDostęp: administrator, DPoP i step-up (kod TOTP z ostatnich 10 minut).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushMode"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushCredentialsStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Błąd walidacji (errors: lista pól)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Po typie aplikacja wie, co zrobić: `/problems/app-key-invalid` (poproś o nowy klucz), `/problems/session-expired` (odśwież albo zaloguj ponownie), `/problems/dpop-invalid` (zły dowód DPoP), `/problems/step-up-required` (potwierdź kodem TOTP)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnienia, `/problems/mobile-disabled` (aplikacja mobilna wyłączona), `/problems/attestation-required` albo `/problems/attestation-invalid` (App Attest)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie istnieje albo brak dostępu",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "Wersja aplikacji poniżej minimalnej (`/problems/app-outdated`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Przekroczony limit żądań",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/mobile/admin/push-credentials/test": {

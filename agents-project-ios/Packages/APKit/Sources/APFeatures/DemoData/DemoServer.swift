@@ -561,7 +561,8 @@
         guard m == "DELETE" else { return json(seed.pushStatus()) }
         let removed: DemoJSON = [
           "configured": false, "keyId": NSNull(), "teamId": NSNull(), "bundleId": NSNull(), "updatedAt": NSNull(),
-          "lastTestAt": NSNull(), "lastTestOk": NSNull(), "lastError": NSNull(),
+          "lastTestAt": NSNull(), "lastTestOk": NSNull(), "lastError": NSNull(), "mode": "direct", "active": false,
+          "relay": seed.pushRelay(),
         ]
         return json(removed)
       default: return nil

@@ -42,7 +42,11 @@ struct MobileAdminView: View {
         NavigationLink {
           MobileAdminPushView()
         } label: {
-          MobileAdminLinkRow(icon: .bell, title: "Powiadomienia", detail: "Klucz APNs i próbne powiadomienie") {
+          MobileAdminLinkRow(
+            icon: .bell, title: "Powiadomienia",
+            detail: settings?.push.viaRelay == true
+              ? "Przekaźnik push i próbne powiadomienie" : "Klucz APNs i próbne powiadomienie"
+          ) {
             if let push = settings?.push { MobileAdminPushLozenge(push: push) }
           }
         }
@@ -111,13 +115,14 @@ extension MobileAdminLinkRow where Accessory == EmptyView {
   }
 }
 
-/// Stan klucza APNs: Błąd, Działa albo Nie testowano (jak w webie).
+/// Stan wysyłki push aktywną drogą: brak danych, Błąd, Działa albo Nie testowano (jak w webie). O braku
+/// decyduje `active`, nie `configured`: przy przekaźniku klucza .p8 na serwerze nie ma.
 struct MobileAdminPushLozenge: View {
   let push: MobileAdminPushStatus
 
   var body: some View {
-    if !push.configured {
-      Lozenge("Brak klucza", tone: .grey)
+    if !push.active {
+      Lozenge(push.viaRelay ? "Brak przekaźnika" : "Brak klucza", tone: .grey)
     } else if push.lastError != nil {
       Lozenge("Błąd", tone: .red)
     } else if push.lastTestOk == true {

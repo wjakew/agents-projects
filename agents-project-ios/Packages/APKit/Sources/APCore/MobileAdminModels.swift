@@ -164,7 +164,43 @@ public enum MobileAdminPushMode: String, Sendable, Codable, CaseIterable {
   }
 }
 
-/// Dane APNs bez klucza (`PushCredentialsStatusDto`).
+/// Droga powiadomień push (`PUSH_MODES`, ADR-031): bezpośrednio do APNs albo przez przekaźnik push wydawcy.
+public enum MobileAdminPushDelivery: String, Sendable, Codable, CaseIterable {
+  case direct, relay
+
+  public var label: String {
+    switch self {
+    case .direct: "Bezpośrednio do Apple (klucz .p8)"
+    case .relay: "Przez przekaźnik push"
+    }
+  }
+
+  public var detail: String {
+    switch self {
+    case .direct: "Serwer trzyma klucz .p8 i łączy się z Apple sam."
+    case .relay: "Klucz .p8 zostaje u wydawcy aplikacji; serwer ma tylko klucz przekaźnika."
+    }
+  }
+}
+
+/// Przekaźnik push bez klucza (`PushRelayStatusDto`).
+public struct MobileAdminPushRelayStatus: Sendable, Hashable, Codable {
+  public var configured: Bool
+  public var url: String?
+  /// Nazwa klienta według przekaźnika.
+  public var client: String?
+  public var updatedAt: Date?
+
+  public init(configured: Bool = false, url: String? = nil, client: String? = nil, updatedAt: Date? = nil) {
+    self.configured = configured
+    self.url = url
+    self.client = client
+    self.updatedAt = updatedAt
+  }
+}
+
+/// Dane APNs bez klucza (`PushCredentialsStatusDto`). `configured` dotyczy klucza .p8, `active`: wysyłka
+/// aktywną drogą (`mode`) jest możliwa.
 public struct MobileAdminPushStatus: Sendable, Hashable, Codable {
   public var configured: Bool
   public var keyId: String?
@@ -173,12 +209,17 @@ public struct MobileAdminPushStatus: Sendable, Hashable, Codable {
   public var updatedAt: Date?
   public var lastTestAt: Date?
   public var lastTestOk: Bool?
-  /// Ostatni błąd APNs, np. BadDeviceToken, InvalidProviderToken.
+  /// Ostatni błąd APNs albo przekaźnika, np. BadDeviceToken, InvalidProviderToken, RelayUnauthorized.
   public var lastError: String?
+  public var mode: MobileAdminPushDelivery
+  public var active: Bool
+  public var relay: MobileAdminPushRelayStatus
 
   public init(
     configured: Bool = false, keyId: String? = nil, teamId: String? = nil, bundleId: String? = nil,
-    updatedAt: Date? = nil, lastTestAt: Date? = nil, lastTestOk: Bool? = nil, lastError: String? = nil
+    updatedAt: Date? = nil, lastTestAt: Date? = nil, lastTestOk: Bool? = nil, lastError: String? = nil,
+    mode: MobileAdminPushDelivery = .direct, active: Bool? = nil,
+    relay: MobileAdminPushRelayStatus = MobileAdminPushRelayStatus()
   ) {
     self.configured = configured
     self.keyId = keyId
@@ -188,11 +229,46 @@ public struct MobileAdminPushStatus: Sendable, Hashable, Codable {
     self.lastTestAt = lastTestAt
     self.lastTestOk = lastTestOk
     self.lastError = lastError
+    self.mode = mode
+    self.active = active ?? configured
+    self.relay = relay
   }
+
+  private enum CodingKeys: String, CodingKey {
+    case configured, keyId, teamId, bundleId, updatedAt, lastTestAt, lastTestOk, lastError, mode, active, relay
+  }
+
+  /// Serwery sprzed ADR-031 nie wysyłają `mode`, `active` ani `relay`: wtedy działa tylko klucz .p8.
+  /// Nieznana przyszła droga też nie psuje ekranu (traktujemy ją jak bezpośrednią).
+  public init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    let configured = try c.decode(Bool.self, forKey: .configured)
+    let rawMode = try? c.decodeIfPresent(String.self, forKey: .mode)
+    self.init(
+      configured: configured,
+      keyId: try c.decodeIfPresent(String.self, forKey: .keyId),
+      teamId: try c.decodeIfPresent(String.self, forKey: .teamId),
+      bundleId: try c.decodeIfPresent(String.self, forKey: .bundleId),
+      updatedAt: try c.decodeIfPresent(Date.self, forKey: .updatedAt),
+      lastTestAt: try c.decodeIfPresent(Date.self, forKey: .lastTestAt),
+      lastTestOk: try c.decodeIfPresent(Bool.self, forKey: .lastTestOk),
+      lastError: try c.decodeIfPresent(String.self, forKey: .lastError),
+      mode: rawMode.flatMap(MobileAdminPushDelivery.init(rawValue:)) ?? .direct,
+      active: (try? c.decodeIfPresent(Bool.self, forKey: .active)) ?? nil,
+      relay: (try? c.decodeIfPresent(MobileAdminPushRelayStatus.self, forKey: .relay)) ?? MobileAdminPushRelayStatus())
+  }
+
+  /// Wysyłka idzie przez przekaźnik wydawcy.
+  public var viaRelay: Bool { mode == .relay }
 
   /// Podpowiedź pod błędem APNs (jak w zakładce Powiadomienia w webie).
   public var errorHint: String? {
     guard let lastError else { return nil }
+    if viaRelay {
+      return lastError == "RelayUnauthorized"
+        ? "Przekaźnik odrzucił klucz: poproś wydawcę o nowy."
+        : "Jeśli błąd się powtarza, skontaktuj się z wydawcą aplikacji."
+    }
     if lastError.contains("ProviderToken") {
       return "Sprawdź Key ID, Team ID i czy klucz nie został unieważniony w Apple Developer."
     }

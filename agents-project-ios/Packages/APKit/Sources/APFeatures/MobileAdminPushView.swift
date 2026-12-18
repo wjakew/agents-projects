@@ -4,7 +4,8 @@ import APNetworking
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Aplikacja mobilna → Powiadomienia: klucz APNs (.p8 z Apple Developer), jego stan i próbne powiadomienie.
+/// Aplikacja mobilna → Powiadomienia: droga wysyłki (tylko do odczytu, zmienia się w webie), klucz APNs (.p8 z Apple
+/// Developer) albo przekaźnik push wydawcy, jego stan i próbne powiadomienie.
 struct MobileAdminPushView: View {
   @Environment(AppData.self) private var data
   @State private var state: Loadable<MobileAdminPushStatus> = .loading
@@ -13,17 +14,27 @@ struct MobileAdminPushView: View {
   @State private var testing = false
   @State private var testResult: String?
 
+  init() {}
+
+  /// Z gotowym stanem (podgląd, zrzuty): bez pierwszego pobrania.
+  init(status: MobileAdminPushStatus) {
+    _state = State(initialValue: .loaded(status))
+  }
+
   var body: some View {
     LoadableView(state: state, reload: load) { push in
       List {
         Section {
           Text(
-            "Serwer wysyła powiadomienia prosto do Apple (APNs) kluczem .p8 z konta Apple Developer, na którym jest opublikowana aplikacja. Jeden klucz obsługuje wersje z App Store, TestFlight i z Xcode. Treść na ekranie blokady ustawiasz w zakładce Zasady."
+            "Powiadomienia trafiają do Apple (APNs) kluczem .p8 z konta Apple Developer, na którym jest opublikowana aplikacja: bezpośrednio z tego serwera albo przez przekaźnik push wydawcy aplikacji. Treść na ekranie blokady ustawiasz w zakładce Zasady."
           )
           .font(.subheadline)
           .foregroundStyle(APColor.sub)
         }
-        if push.configured && !editing {
+        delivery(push)
+        if push.viaRelay {
+          relay(push)
+        } else if push.configured && !editing {
           status(push)
         } else {
           MobileAdminPushCredentialsForm(
@@ -41,7 +52,7 @@ struct MobileAdminPushView: View {
     }
     .navigationTitle("Powiadomienia push")
     .navigationBarTitleDisplayMode(.inline)
-    .task { await load() }
+    .task { if state.value == nil { await load() } }
     .confirmationDialog("Usunąć klucz APNs?", isPresented: $removing, titleVisibility: .visible) {
       Button("Usuń klucz", role: .destructive) { Task { await remove() } }
       Button("Anuluj", role: .cancel) {}
@@ -51,15 +62,89 @@ struct MobileAdminPushView: View {
     }
   }
 
+  /// Aktywna droga wysyłki. Przełącza się ją w panelu webowym (tam są też dane przekaźnika).
+  private func delivery(_ p: MobileAdminPushStatus) -> some View {
+    Section {
+      VStack(alignment: .leading, spacing: 4) {
+        Text("Droga wysyłki")
+        HStack(spacing: 8) {
+          Text(p.mode.label).foregroundStyle(APColor.sub)
+          Lozenge(p.active ? "W użyciu" : "Brak danych", tone: p.active ? .green : .red)
+        }
+      }
+      .accessibilityElement(children: .combine)
+    } footer: {
+      Text("\(p.mode.detail) Drogę wysyłki zmienisz w panelu webowym.")
+    }
+  }
+
+  /// Przekaźnik push wydawcy: adres i klient, bez klucza. Zapis i zmiana klucza są w panelu webowym.
+  @ViewBuilder private func relay(_ p: MobileAdminPushStatus) -> some View {
+    if p.relay.configured {
+      Section {
+        LabeledContent("Adres") { Text(p.relay.url ?? "—").monospaced().multilineTextAlignment(.trailing) }
+        LabeledContent("Klient", value: p.relay.client ?? "—")
+        LabeledContent("Zapisano", value: p.relay.updatedAt.map { MobileAdminDay.format($0) } ?? "—")
+        lastTest(p)
+        if let error = p.lastError {
+          VStack(alignment: .leading, spacing: 4) {
+            Text("Ostatnia wysyłka nie powiodła się: \(Text(error).monospaced()).")
+            if let hint = p.errorHint { Text(hint) }
+          }
+          .font(.subheadline)
+          .foregroundStyle(APColor.red)
+        }
+      } header: {
+        HStack(spacing: 8) {
+          Text("Przekaźnik push")
+          MobileAdminPushLozenge(push: p)
+        }
+      }
+      Section {
+        testButton
+      } footer: {
+        Text(testResult ?? "Adres i klucz przekaźnika zmienisz w panelu webowym.")
+      }
+    } else {
+      Section {
+        NoticeBox(
+          message:
+            "Przekaźnik nie jest zapisany, więc telefony nie dostają powiadomień push. Adres i klucz przekaźnika od wydawcy aplikacji zapiszesz w panelu webowym.",
+          systemImage: "exclamationmark.triangle", tint: APColor.amber)
+      }
+      .listRowInsets(EdgeInsets())
+      .listRowBackground(Color.clear)
+    }
+  }
+
+  private func lastTest(_ p: MobileAdminPushStatus) -> some View {
+    LabeledContent(
+      "Ostatni test",
+      value: p.lastTestAt.map { "\(AdminDate.relative($0)) · \(p.lastTestOk == true ? "udany" : "nieudany")" } ?? "—")
+  }
+
+  private var testButton: some View {
+    Button {
+      Task { await sendTest() }
+    } label: {
+      HStack {
+        Text("Wyślij test na mój telefon")
+        if testing {
+          Spacer()
+          ProgressView()
+        }
+      }
+    }
+    .disabled(testing)
+  }
+
   @ViewBuilder private func status(_ p: MobileAdminPushStatus) -> some View {
     Section {
       LabeledContent("Key ID") { Text(p.keyId ?? "—").monospaced() }
       LabeledContent("Team ID") { Text(p.teamId ?? "—").monospaced() }
       LabeledContent("Bundle ID") { Text(p.bundleId ?? "—").monospaced() }
       LabeledContent("Zapisano", value: p.updatedAt.map { MobileAdminDay.format($0) } ?? "—")
-      LabeledContent(
-        "Ostatni test",
-        value: p.lastTestAt.map { "\(AdminDate.relative($0)) · \(p.lastTestOk == true ? "udany" : "nieudany")" } ?? "—")
+      lastTest(p)
       if let error = p.lastError {
         VStack(alignment: .leading, spacing: 4) {
           Text("Apple odrzuciło ostatnią wysyłkę: \(Text(error).monospaced()).")
@@ -75,18 +160,7 @@ struct MobileAdminPushView: View {
       }
     }
     Section {
-      Button {
-        Task { await sendTest() }
-      } label: {
-        HStack {
-          Text("Wyślij test na mój telefon")
-          if testing {
-            Spacer()
-            ProgressView()
-          }
-        }
-      }
-      .disabled(testing)
+      testButton
       Button("Zmień klucz") { editing = true }
       Button("Usuń", role: .destructive) { removing = true }
     } footer: {
