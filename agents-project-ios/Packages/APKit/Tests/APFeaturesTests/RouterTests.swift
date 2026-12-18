@@ -133,6 +133,29 @@ struct AgentRouterTests {
     #expect(pad.tab == .proposals)
   }
 
+  @Test("Propozycje otwarte przy starcie, potem Agent zajmuje ich miejsce: ekran przechodzi do Więcej")
+  func proposalsLeaveBarAfterLaunch() {
+    let router = Router()
+    router.barTabs = [.myDay, .tasks, .chat, .proposals]
+    router.open(.proposals, compact: true)
+    router.paths[.proposals] = [.task("WEB-3")]
+    router.barTabs = [.myDay, .tasks, .agent, .chat]
+    router.leftBar()
+    #expect(router.tab == .more)
+    #expect(router.paths[.more] == [.proposals, .task("WEB-3")])
+    #expect(router.paths[.proposals, default: []].isEmpty)
+  }
+
+  @Test("Mój dzień spoza paska i karta na pasku: bez przenoszenia do Więcej")
+  func leftBarKeepsFirstTab() {
+    let router = Router()
+    router.barTabs = [.tasks, .chat]
+    router.leftBar()
+    #expect(router.tab == .tasks)
+    router.leftBar()
+    #expect(router.tab == .tasks)
+  }
+
   @Test("Rozmowa z agentem bez karty Agent: w Więcej nad listą rozmów")
   func conversationWithoutAgentTab() {
     let router = Router()

@@ -53,7 +53,8 @@ final class StoreScreenshotTests: XCTestCase {
     XCUIDevice.shared.press(.home)
     Thread.sleep(forTimeInterval: 1.5)
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    let widgets = springboard.buttons.matching(
+    // Ikony i widgety springboarda XCUITest widzi jako `.icon`, nie przyciski, więc dowolny typ.
+    let widgets = springboard.descendants(matching: .any).matching(
       NSPredicate(format: "label == 'Agents Project' AND value CONTAINS[c] 'wid'")
     )
     var found = false
@@ -68,6 +69,10 @@ final class StoreScreenshotTests: XCTestCase {
       Thread.sleep(forTimeInterval: 1)
     }
     guard found else {
+      let tree = XCTAttachment(string: springboard.debugDescription)
+      tree.name = "springboard"
+      tree.lifetime = .keepAlways
+      add(tree)
       XCTFail("Brak widgetów Agents Project na ekranie startowym: dodaj je raz ręcznie (README zrzutów)")
       return
     }

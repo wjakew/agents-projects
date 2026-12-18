@@ -101,8 +101,7 @@ struct ShellView: View {
     .onChange(of: barTabs, initial: true) { _, tabs in
       router.barTabs = tabs
       // Przed trasą z powiadomienia przy starcie: router musi znać pasek.
-      // Wybrana karta zniknęła z paska (ustawienia, Agent wyłączony, start bez Mojego dnia): pierwsza karta.
-      if sizeClass == .compact, !router.onBar(router.tab) { router.tab = router.firstBarTab }
+      if sizeClass == .compact { router.leftBar() }
       leaveAgentIfUnavailable()
     }
     .onChange(of: push.pendingRoute, initial: true) { _, route in

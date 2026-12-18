@@ -67,6 +67,21 @@ final class Router {
   /// Pierwsza karta paska: tu wracamy, gdy wybrana karta znika z paska.
   var firstBarTab: AppTab { barTabs.first ?? .more }
 
+  /// iPhone, po zmianie paska: wybrana karta zniknęła z paska. Ekran otwarty linkiem przy starcie (np.
+  /// propozycje, zanim okaże się, że Agent AI zajmuje ich miejsce) przechodzi ze stosem do karty Więcej;
+  /// Mój dzień spoza paska i Agent bez serwera agenta wracają do pierwszej karty.
+  func leftBar() {
+    guard !onBar(tab) else { return }
+    switch tab {
+    case .myDay, .agent:
+      tab = firstBarTab
+    default:
+      paths[.more] = [tab.root] + (paths[tab] ?? [])
+      paths[tab] = []
+      tab = .more
+    }
+  }
+
   func path(for tab: AppTab) -> Binding<[Route]> {
     Binding(get: { self.paths[tab] ?? [] }, set: { self.paths[tab] = $0 })
   }
