@@ -1,6 +1,7 @@
 import XCTest
 
-/// Zrzuty do App Store: kilka najmocniejszych ekranów w trybie pokazowym, jasny motyw. iPhone w pionie,
+/// Zrzuty do App Store: kilka najmocniejszych ekranów w trybie pokazowym, jasny motyw, i na końcu ekran
+/// startowy z widgetami. iPhone w pionie,
 /// iPad w poziomie (lista i szczegóły obok siebie). Pliki PNG trafiają do `AP_SCREENSHOT_DIR`
 /// (przy `xcodebuild`: `TEST_RUNNER_AP_SCREENSHOT_DIR`); całość uruchamia `scripts/store-screenshots.sh`,
 /// który wcześniej ustawia czysty pasek stanu (9:41, pełna bateria).
@@ -36,6 +37,43 @@ final class StoreScreenshotTests: XCTestCase {
       capture("\(DemoApp.deviceName)-\(screen.name)")
       app.terminate()
     }
+    captureWidgets()
+  }
+
+  /// Ostatni zrzut: ekran startowy z widgetami. Układ widgetów przygotowuje się raz ręcznie na symulatorze
+  /// (zob. `docs/app-store/README.md`); test tylko odświeża ich dane i znajduje stronę z widgetami.
+  private func captureWidgets() {
+    // Aplikacja w trybie pokazowym publikuje migawkę dla widgetów i każe WidgetKit je przeładować.
+    let app = DemoApp.launch(route: "/", look: .light)
+    XCTAssertTrue(DemoApp.wait(for: ", Anna", in: app), "Aplikacja nie wystartowała przed zrzutem widgetów")
+    Thread.sleep(forTimeInterval: 2)
+    XCUIDevice.shared.press(.home)
+    Thread.sleep(forTimeInterval: 1.5)
+    // Drugie naciśnięcie na ekranie startowym przenosi na pierwszą stronę; dalej szukamy w prawo.
+    XCUIDevice.shared.press(.home)
+    Thread.sleep(forTimeInterval: 1.5)
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let widgets = springboard.buttons.matching(
+      NSPredicate(format: "label == 'Agents Project' AND value CONTAINS[c] 'wid'")
+    )
+    var found = false
+    for _ in 0..<4 {
+      // `isHittable` bywa fałszywe dla widgetów (zdalne widoki), więc liczy się ramka w obrębie ekranu.
+      let screen = springboard.frame
+      if widgets.allElementsBoundByIndex.contains(where: { $0.exists && screen.contains($0.frame) }) {
+        found = true
+        break
+      }
+      springboard.swipeLeft()
+      Thread.sleep(forTimeInterval: 1)
+    }
+    guard found else {
+      XCTFail("Brak widgetów Agents Project na ekranie startowym: dodaj je raz ręcznie (README zrzutów)")
+      return
+    }
+    // Przeładowanie osi czasu widgetów i wczytanie danych.
+    Thread.sleep(forTimeInterval: 3)
+    capture("\(DemoApp.deviceName)-07-widgety")
   }
 
   /// Jak `DemoApp.capture`, ale z obrazem obróconym w pikselach: zrzut iPada w poziomie ma piksele matrycy

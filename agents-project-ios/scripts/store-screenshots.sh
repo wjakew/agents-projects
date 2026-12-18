@@ -1,7 +1,8 @@
 #!/bin/sh
 # Zrzuty do App Store: buduje testy UI, ustawia czysty pasek stanu i uruchamia StoreScreenshotTests
 # na iPhonie 6,9" i iPadzie 13". Wynik: docs/app-store/screenshots/{iphone,ipad}/*.png.
-# Zmienne: IPHONE_ID, IPAD_ID (UDID symulatorów; domyślnie pierwszy iPhone 17 Pro Max i iPad Pro 13-inch).
+# Zmienne: IPHONE_ID, IPAD_ID (UDID symulatorów; domyślnie pierwszy iPhone 17 albo 18 Pro Max
+# i iPad Pro 13-inch z iOS 27). Zrzut 07-widgety wymaga widgetów dodanych raz ręcznie na ekranie startowym.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DERIVED="$ROOT/.build/DerivedData-store"
@@ -14,6 +15,7 @@ udid() {
     | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/'
 }
 IPHONE_ID=${IPHONE_ID:-$(udid "iPhone 17 Pro Max")}
+IPHONE_ID=${IPHONE_ID:-$(udid "iPhone 18 Pro Max")}
 IPAD_ID=${IPAD_ID:-$(udid "iPad Pro 13-inch (M5)")}
 [ -n "$IPHONE_ID" ] && [ -n "$IPAD_ID" ] || { echo "Brak symulatora: ustaw IPHONE_ID i IPAD_ID" >&2; exit 1; }
 

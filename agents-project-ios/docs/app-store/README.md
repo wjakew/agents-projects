@@ -35,7 +35,7 @@ Słowa kluczowe nie powtarzają słów z nazwy i podtytułu (App Store i tak je 
 
 ## Zrzuty ekranu
 
-`scripts/store-screenshots.sh` buduje testy UI, przełącza symulatory na język polski (data na pasku stanu iPada), ustawia czysty pasek stanu (9:41, pełna bateria, Wi-Fi) i uruchamia `StoreScreenshotTests` w trybie pokazowym na iPhonie 17 Pro Max (6,9", 1320 × 2868, pionowo) i iPadzie Pro 13" (2752 × 2064, poziomo). Dane pokazowe są w `Packages/APKit/Sources/APFeatures/DemoData/`, więc zrzuty wyglądają tak samo przy każdym uruchomieniu (zmieniają się tylko daty, liczone od dnia uruchomienia). Trwa około 10 minut.
+`scripts/store-screenshots.sh` buduje testy UI, przełącza symulatory na język polski (data na pasku stanu iPada), ustawia czysty pasek stanu (9:41, pełna bateria, Wi-Fi) i uruchamia `StoreScreenshotTests` w trybie pokazowym na iPhonie 17 albo 18 Pro Max (6,9", 1320 × 2868, pionowo) i iPadzie Pro 13" (2752 × 2064, poziomo). Dane pokazowe są w `Packages/APKit/Sources/APFeatures/DemoData/`, więc zrzuty wyglądają tak samo przy każdym uruchomieniu (zmieniają się tylko daty, liczone od dnia uruchomienia). Trwa około 10 minut.
 
 ```sh
 IPHONE_ID=<UDID> IPAD_ID=<UDID> scripts/store-screenshots.sh   # bez zmiennych: pierwszy pasujący symulator
@@ -49,6 +49,9 @@ IPHONE_ID=<UDID> IPAD_ID=<UDID> scripts/store-screenshots.sh   # bez zmiennych: 
 | `04-propozycje.png` | propozycje agentów oczekujące na decyzję | to samo |
 | `05-notatka.png` / `05-diagram.png` | notatka „Plan wdrożenia strony” | diagram „Architektura systemu” z listą diagramów |
 | `06-agenci.png` | panel agentów: statystyki, „Wymaga uwagi” | lista agentów i szczegóły „Asystenta kodu” |
+| `07-widgety.png` | ekran startowy: duży „Mój dzień”, małe „Projekt” i „Czeka na Ciebie” | bardzo duży „Mój dzień” z „Czeka na Ciebie”, małe „Projekt” i „Zadania” |
+
+Zrzutu `07-widgety` test nie układa sam: widgety trzeba raz dodać ręcznie na ekranie startowym każdego symulatora (najlepiej na osobnej stronie bez ikon; na iPadzie w poziomie). Widget „Projekt” bez konfiguracji pokazuje domyślny projekt z danych pokazowych (WEB). Układ zostaje po restarcie symulatora. Test uruchamia aplikację w trybie pokazowym, żeby odświeżyć dane widgetów, wraca na ekran startowy i szuka strony z widgetami; jeśli ich nie znajdzie, zgłasza błąd.
 
 App Store Connect przyjmuje zrzuty 6,9" i 13" i sam skaluje je do mniejszych urządzeń.
 
