@@ -65,6 +65,8 @@ struct ChatWallView: View {
       await model.markRead(data)
       await openFocus()
     }
+    // Link `?m=` przy otwartej już Tablicy: ten sam ekran dostaje nową wiadomość do pokazania.
+    .onChange(of: focus) { Task { await openFocus() } }
     .onChange(of: router.refreshRequest) { Task { await model.load(data) } }
     .onChange(of: data.chatRevision) {
       guard let events else { return }

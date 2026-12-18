@@ -17,10 +17,12 @@ struct RouteView: View {
     case .proposals: ProposalsView()
     case .chat: ChatListView()
     case .chatChannel(let slug, let message):
+      // Inny kanał z linku albo powiadomienia: nowy ekran (stan rozmowy jest per kanał), nie ten sam
+      // ekran stosu z poprzednim kanałem.
       if slug == ChatLimits.wallSlug {
         ChatWallView(focus: message)
       } else {
-        ChatChannelView(slug: slug, focus: message)
+        ChatChannelView(slug: slug, focus: message).id(slug)
       }
     case .more: MoreView()
     case .notifications: NotificationsView()

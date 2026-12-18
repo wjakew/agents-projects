@@ -37,6 +37,8 @@ struct ChatChannelView: View {
           await model.load(data)
           await openFocus(proxy)
         }
+        // Link `?m=` przy otwartym już kanale: ten sam ekran dostaje nową wiadomość do pokazania.
+        .onChange(of: focus) { Task { await openFocus(proxy) } }
         .onChange(of: router.refreshRequest) { Task { await model.load(data) } }
     }
     .navigationTitle(model.channel.map { "#\($0.name)" } ?? "#\(slug)")
