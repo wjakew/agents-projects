@@ -1,5 +1,6 @@
 import APDesign
 import SwiftUI
+import UIKit
 
 /// Układ ekranów połączenia, logowania i konfiguracji konta (jak (auth)/layout.tsx w webie): treść
 /// wyśrodkowana w pionie i poziomie, szerokość do 420 pt, falujące tło. Przy klawiaturze i dużym tekście
@@ -10,15 +11,23 @@ struct AuthScreen<Content: View>: View {
 
   var body: some View {
     GeometryReader { proxy in
-      ScrollView {
-        VStack(spacing: 22) { content }
-          .padding(.horizontal, 20)
-          .padding(.vertical, 24)
-          .frame(maxWidth: 420)
-          .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+      ScrollViewReader { reader in
+        ScrollView {
+          VStack(spacing: 22) { content }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 24)
+            .frame(maxWidth: 420)
+            .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        // System przewija tylko do pola z fokusem, więc przycisk pod nim zostawał za klawiaturą. Gdy
+        // klawiatura zmniejsza widok, przewijamy do kotwicy (`authKeyboardAnchor`) nad klawiaturę.
+        // Po pokazaniu klawiatury, bo wcześniej własne przewinięcie systemu do pola nadpisuje nasze.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+          withAnimation(.smooth(duration: 0.25)) { reader.scrollTo(AuthKeyboardAnchor.id, anchor: .bottom) }
+        }
       }
-      .scrollBounceBehavior(.basedOnSize)
-      .scrollDismissesKeyboard(.interactively)
     }
     // Dotyk odpycha linie tła; gest równoczesny, więc nie zabiera dotknięć polom i przyciskom.
     .simultaneousGesture(
@@ -29,6 +38,26 @@ struct AuthScreen<Content: View>: View {
     .background { WavesBackground(field: waves).ignoresSafeArea() }
     .foregroundStyle(APColor.ink)
     .toolbarBackground(.hidden, for: .navigationBar)
+  }
+}
+
+/// Kotwica ekranu `AuthScreen`: widok, który przy otwartej klawiaturze ma być cały widoczny nad nią.
+enum AuthKeyboardAnchor {
+  static let id = "auth.keyboardAnchor"
+  /// Odstęp między kotwicą a klawiaturą.
+  static let margin: CGFloat = 20
+}
+
+extension View {
+  /// Przy pokazaniu klawiatury `AuthScreen` przewija tak, by ten widok (z odstępem) był nad klawiaturą.
+  func authKeyboardAnchor() -> some View {
+    background(alignment: .top) {
+      GeometryReader { proxy in
+        Color.clear
+          .frame(height: proxy.size.height + AuthKeyboardAnchor.margin)
+          .id(AuthKeyboardAnchor.id)
+      }
+    }
   }
 }
 

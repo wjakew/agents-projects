@@ -87,6 +87,7 @@ struct LoginView: View {
           .foregroundStyle(APColor.blue)
           .frame(maxWidth: .infinity, minHeight: 44)
       }
+      .authKeyboardAnchor()
       SwiftUI.Text("Hasło podpowie pęk kluczy iCloud. Klucz urządzenia powstaje w Secure Enclave.")
         .font(.footnote)
         .foregroundStyle(APColor.sub)
@@ -176,6 +177,7 @@ struct TotpView: View {
         .foregroundStyle(APColor.blue)
         .frame(maxWidth: .infinity, minHeight: 44)
       }
+      .authKeyboardAnchor()
     }
     .navigationBarTitleDisplayMode(.inline)
   }
@@ -283,11 +285,11 @@ struct ServerChip: View {
       Button("Zmień") { confirming = true }
         .font(.subheadline.weight(.semibold))
         .foregroundStyle(APColor.blue)
-        .frame(minWidth: 44, minHeight: 44)
+        .frame(minHeight: 44)
+        .contentShape(.rect)
         .accessibilityLabel("Zmień serwer")
     }
-    .padding(.leading, 14)
-    .padding(.trailing, 6)
+    .padding(.horizontal, 16)
     .background(.regularMaterial, in: .capsule)
     .overlay(Capsule().strokeBorder(APColor.line.opacity(0.7)))
     .confirmationDialog("Połączyć z innym serwerem?", isPresented: $confirming, titleVisibility: .visible) {

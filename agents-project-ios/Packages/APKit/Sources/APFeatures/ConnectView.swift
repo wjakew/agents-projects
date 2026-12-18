@@ -109,6 +109,7 @@ struct ConnectView: View {
       if case .codeError(let message) = status { ErrorLine(message: message) }
       PrimaryButton("Sprawdź serwer", working: status == .checking, height: 50) { Task { await checkServer() } }
         .disabled(status.busy || address.trimmingCharacters(in: .whitespaces).isEmpty)
+        .authKeyboardAnchor()
       OrDivider()
       codeButtons(primary: false)
       SwiftUI.Text("Kod z panelu Administracja → Aplikacja mobilna zawiera adres i klucz, więc łączy od razu.")
