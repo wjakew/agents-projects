@@ -22,7 +22,7 @@ import { ZodPipe } from '../common/zod.pipe';
 import { APP_VERSION } from '../telemetry';
 import { isoOrNull } from '../work/common';
 import { MobileAuthService } from './mobile-auth.service';
-import { MobileSettingsService } from './mobile-settings.service';
+import { MobileSettingsService, pushActive } from './mobile-settings.service';
 
 /** Połączenie aplikacji mobilnej z serwerem (ADR-022): wizytówka i sprawdzenie klucza aplikacji. */
 @Public()
@@ -61,7 +61,7 @@ export class MobileController {
       appKey: { name: key.name, prefix: key.prefix, expiresAt: isoOrNull(key.graceUntil ?? key.expiresAt) },
       policy: MobileSettingsService.policy(s),
       // Aplikacja prosi o zgodę na powiadomienia tylko, gdy serwer może je wysłać.
-      push: { available: !!s.apnsKeyEnc },
+      push: { available: pushActive(s) },
       attest: { available: !!s.appId },
       time: new Date().toISOString(),
     };

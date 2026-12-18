@@ -141,6 +141,9 @@ export const OPERATION_IDS: Record<string, string> = {
   'PUT /mobile/admin/push-credentials': 'putPushCredentials',
   'DELETE /mobile/admin/push-credentials': 'deletePushCredentials',
   'POST /mobile/admin/push-credentials/test': 'testPushCredentials',
+  'PUT /mobile/admin/push-relay': 'putPushRelay',
+  'DELETE /mobile/admin/push-relay': 'deletePushRelay',
+  'PUT /mobile/admin/push-mode': 'putPushMode',
   'GET /mobile/admin/devices': 'listAllDevices',
   'POST /mobile/admin/devices/{id}/revoke': 'revokeDevice',
 };

@@ -1,0 +1,27 @@
+{
+  "name": "agents-project-push-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Przekaźnik push wydawcy aplikacji Agents Project (ADR-031): trzyma klucz APNs i wysyła powiadomienia w imieniu instancji.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "biome check .",
+    "format": "biome check --write ."
+  },
+  "dependencies": {
+    "fastify": "5.12.10",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}

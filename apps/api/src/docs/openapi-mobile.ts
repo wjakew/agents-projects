@@ -12,7 +12,10 @@ import {
   NOTIFICATION_TYPES,
   notificationActionSchema,
   PUSH_CONTENT_MODES,
+  PUSH_MODES,
   pushCredentialsSchema,
+  pushModeSchema,
+  pushRelaySchema,
   pushTokenSchema,
   revokeAppKeySchema,
   rotateAppKeySchema,
@@ -232,6 +235,14 @@ const schemas: Record<string, Json> = {
     lastTestAt: nullable(dateTime),
     lastTestOk: nullable({ type: 'boolean' }),
     lastError: nullable(str('Ostatni błąd APNs, np. InvalidProviderToken')),
+    mode: str('Droga wysyłki: bezpośrednio do APNs albo przez przekaźnik push', { enum: [...PUSH_MODES] }),
+    active: { type: 'boolean', description: 'Aktywny tryb ma dane dostępowe, wysyłka jest możliwa' },
+    relay: obj({
+      configured: { type: 'boolean' },
+      url: nullable(str()),
+      client: nullable(str('Nazwa klienta według przekaźnika')),
+      updatedAt: nullable(dateTime),
+    }),
   }),
   PushTestResult: obj({
     status: ref('PushCredentialsStatus'),
@@ -280,6 +291,8 @@ const schemas: Record<string, Json> = {
   RevokeAppKey: input(revokeAppKeySchema),
   UpdateMobileSettings: input(updateMobileSettingsSchema),
   PushCredentials: input(pushCredentialsSchema),
+  PushRelay: input(pushRelaySchema),
+  PushMode: input(pushModeSchema),
 };
 
 export function buildMobileOpenApi(serverUrl = '/api/v1') {
@@ -559,6 +572,35 @@ export function buildMobileOpenApi(serverUrl = '/api/v1') {
         delete: admin(
           'Usuń dane APNs',
           { responses: { ...ok(ref('PushCredentialsStatus')), ...errors } },
+          true,
+        ),
+      },
+      '/mobile/admin/push-relay': {
+        put: admin(
+          'Zapisz przekaźnik push',
+          {
+            description:
+              'Klucz ap_rly_ jest sprawdzany w przekaźniku (GET /v1/whoami) przed zapisem, szyfrowany w bazie i nigdy nie wraca. Nie zmienia trybu wysyłki.',
+            requestBody: body('PushRelay'),
+            responses: { ...ok(ref('PushCredentialsStatus')), ...errors },
+          },
+          true,
+        ),
+        delete: admin(
+          'Usuń przekaźnik push',
+          { responses: { ...ok(ref('PushCredentialsStatus')), ...errors } },
+          true,
+        ),
+      },
+      '/mobile/admin/push-mode': {
+        put: admin(
+          'Zmień drogę wysyłki push',
+          {
+            description:
+              'Tylko na tryb z zapisanymi danymi; dane drugiego trybu zostają (powrót jednym kliknięciem).',
+            requestBody: body('PushMode'),
+            responses: { ...ok(ref('PushCredentialsStatus')), ...errors },
+          },
           true,
         ),
       },

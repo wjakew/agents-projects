@@ -8,3 +8,5 @@ docs
 .env
 .env.*
 !.env.example
+# Przekaźnik push ma własny obraz (ADR-031)
+agents-project-push-api

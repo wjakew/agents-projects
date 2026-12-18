@@ -15,3 +15,7 @@ deploy/observability/alertmanager.yml
 deploy/observability/smtp_password
 .env.prod
 scripts/load/keys.json
+
+# Przekaźnik push: klucz .p8 i klienci (ADR-031)
+deploy/push/*
+!deploy/push/README.md

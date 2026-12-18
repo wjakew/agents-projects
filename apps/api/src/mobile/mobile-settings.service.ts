@@ -17,6 +17,13 @@ export type MobileSettingsRow = typeof mobileSettings.$inferSelect;
 
 const ROW_ID = 1;
 
+/** Czy aktywny tryb wysyłki push ma dane dostępowe (bez odszyfrowania; ADR-031). */
+export function pushActive(
+  s: Pick<MobileSettingsRow, 'pushMode' | 'apnsKeyEnc' | 'pushRelayKeyEnc' | 'pushRelayUrl'>,
+): boolean {
+  return s.pushMode === 'relay' ? !!(s.pushRelayKeyEnc && s.pushRelayUrl) : !!s.apnsKeyEnc;
+}
+
 /** Zasady aplikacji mobilnej (jeden wiersz). Brak wiersza = wartości domyślne, zapisywane przy pierwszym odczycie. */
 @Injectable()
 export class MobileSettingsService {
@@ -45,7 +52,7 @@ export class MobileSettingsService {
     };
   }
 
-  /** Stan danych APNs bez samego klucza. */
+  /** Stan danych APNs i przekaźnika bez kluczy. */
   static pushStatus(r: MobileSettingsRow): PushCredentialsStatusDto {
     return {
       configured: !!r.apnsKeyEnc,
@@ -56,6 +63,14 @@ export class MobileSettingsService {
       lastTestAt: isoOrNull(r.apnsLastTestAt),
       lastTestOk: r.apnsLastTestOk,
       lastError: r.apnsLastError,
+      mode: r.pushMode,
+      active: pushActive(r),
+      relay: {
+        configured: !!r.pushRelayKeyEnc,
+        url: r.pushRelayUrl,
+        client: r.pushRelayClient,
+        updatedAt: isoOrNull(r.pushRelayUpdatedAt),
+      },
     };
   }
 

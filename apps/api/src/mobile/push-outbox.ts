@@ -3,12 +3,14 @@ import { MOBILE_PREFIXES } from '@ap/shared';
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { newToken } from '../common/crypto';
 import { channelsOf, loadPolicy, pushAllowed } from '../mail/notification-policy.service';
+import { pushActive } from './mobile-settings.service';
 
 export const newPushId = () => `${MOBILE_PREFIXES.pushId}${newToken()}`;
 
 /**
  * Wysyłki push dla nowych powiadomień, w transakcji, która je tworzy (outbox): po commicie dispatcher dodaje
- * zadania do kolejki, a worker wysyła do APNs. Bez zapisanych danych APNs albo przy wyłączonej aplikacji
+ * zadania do kolejki, a worker wysyła do APNs (bezpośrednio albo przez przekaźnik). Bez danych dostępowych
+ * aktywnego trybu albo przy wyłączonej aplikacji
  * nic nie powstaje. Typ powiadomienia musi być włączony w preferencjach urządzenia (albo domyślnie w zasadach
  * organizacji; typ obowiązkowy według zasad, ADR-023).
  */
@@ -29,10 +31,16 @@ export async function createPushDeliveries(
     );
   if (!devices.length) return 0;
   const [s] = await tx
-    .select({ enabled: mobileSettings.enabled, key: mobileSettings.apnsKeyEnc })
+    .select({
+      enabled: mobileSettings.enabled,
+      pushMode: mobileSettings.pushMode,
+      apnsKeyEnc: mobileSettings.apnsKeyEnc,
+      pushRelayKeyEnc: mobileSettings.pushRelayKeyEnc,
+      pushRelayUrl: mobileSettings.pushRelayUrl,
+    })
     .from(mobileSettings)
     .where(eq(mobileSettings.id, 1));
-  if (!s?.enabled || !s.key) return 0;
+  if (!s?.enabled || !pushActive(s)) return 0;
   const ch = channelsOf(await loadPolicy(tx));
   const rows = items.flatMap((n) =>
     devices

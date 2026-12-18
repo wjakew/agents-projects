@@ -1,0 +1,9 @@
+[
+  {
+    "id": "0b8f6c1e-3c2a-4a63-9d4e-6f5a1b2c3d4e",
+    "name": "Pakumi produkcja",
+    "keyHash": "wynik node dist/cli.js client:create (HMAC-SHA256 klucza, 64 znaki hex)",
+    "enabled": true,
+    "ratePerMinute": 600
+  }
+]

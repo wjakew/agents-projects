@@ -60,6 +60,8 @@ services:
       S3_BUCKET: ${S3_BUCKET:-agents-project}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+      # Przekaźnik push na tym samym serwerze (profil push) jest pod http://push-api:4100 w sieci Dockera.
+      PUSH_RELAY_ALLOW_HTTP: "true"
       # Obserwowalność (docker-compose.observability.yml): puste = wyłączone.
       APP_VERSION: ${APP_VERSION:-1.0.0}
       METRICS_PORT: ${METRICS_PORT:-}
@@ -88,6 +90,26 @@ services:
       args: { API_INTERNAL_URL: "http://api:4000" }
     restart: unless-stopped
     depends_on: [api]
+
+  # Przekaźnik push wydawcy (ADR-031). Tylko z profilem: dc --profile push up -d push-api.
+  # Zwykłe `up -d --build` go nie buduje i nie uruchamia. Bez `ports`: dostępny tylko w sieci Dockera.
+  # Zmienne bez `:?`, bo compose sprawdza je także dla usług spoza aktywnego profilu; brakujące zgłosi sam przekaźnik.
+  push-api:
+    profiles: ["push"]
+    build: { context: ./agents-project-push-api }
+    restart: unless-stopped
+    environment:
+      PORT: "4100"
+      APNS_KEY_P8_FILE: /run/push/apns-key.p8
+      APNS_KEY_ID: ${PUSH_APNS_KEY_ID:-}
+      APNS_TEAM_ID: ${PUSH_APNS_TEAM_ID:-}
+      APNS_BUNDLE_ID: ${PUSH_APNS_BUNDLE_ID:-}
+      # openssl rand -base64 48; zmiana unieważnia wszystkie klucze klientów przekaźnika
+      PUSH_KEY_PEPPER: ${PUSH_KEY_PEPPER:-}
+      PUSH_CLIENTS_FILE: /run/push/clients.json
+    volumes:
+      # deploy/push/: apns-key.p8 i clients.json (chown 1000, chmod 600); poza repozytorium (.gitignore).
+      - ./deploy/push:/run/push:ro
 
   caddy:
     image: caddy:2-alpine

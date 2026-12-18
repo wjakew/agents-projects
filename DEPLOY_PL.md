@@ -24,6 +24,7 @@ Kompletny przewodnik po instalacji Agents Project na własnym serwerze: od puste
 - [Pliki: dysk albo S3](#pliki-dysk-albo-s3)
 - [Poczta](#poczta)
 - [Reverse proxy i sieć](#reverse-proxy-i-sieć)
+- [Przekaźnik push (opcjonalnie)](#przekaźnik-push-opcjonalnie)
 - [Monitoring i obserwowalność](#monitoring-i-obserwowalność)
 - [Kopie zapasowe i odtwarzanie](#kopie-zapasowe-i-odtwarzanie)
 - [Aktualizacja i wycofanie wersji](#aktualizacja-i-wycofanie-wersji)
@@ -323,6 +324,21 @@ Dalsze uwagi:
 - Ustaw nagłówek `Strict-Transport-Security` i przekierowanie HTTP → HTTPS. Ciasteczka sesji mają flagę `Secure` (`COOKIE_SECURE=true`).
 - Adres IP klienta jest brany z `X-Forwarded-For` tylko od zaufanych proxy (`TRUST_PROXY`). Proxy spoza sieci prywatnej trzeba dopisać, inaczej limity logowania i listy dozwolonych IP kluczy będą widzieć adres proxy.
 - Żądania zmieniające dane muszą mieć nagłówek `Origin` zgodny z `https://$DOMAIN`. Aplikacja pod inną domeną albo ścieżką niż `DOMAIN` nie zadziała.
+
+## Przekaźnik push (opcjonalnie)
+
+Powiadomienia push mogą iść do Apple bezpośrednio z serwera (klucz .p8 w panelu, domyślnie) albo przez przekaźnik push wydawcy aplikacji, `agents-project-push-api` (ADR-031). Przekaźnik prowadzi wydawca (Pakumi). Serwer innej organizacji dostaje od wydawcy tylko adres i klucz `ap_rly_` i wpisuje je w **Administracja → Aplikacja mobilna → Powiadomienia → Przez przekaźnik push**.
+
+Na serwerze wydawcy przekaźnik działa w tym samym `docker-compose.prod.yml`, w profilu `push`, bez portów na zewnątrz (`http://push-api:4100` w sieci Dockera). Zwykłe `dc up -d --build` go nie buduje i nie uruchamia.
+
+| Zmienna (`.env.prod`) | Opis                                                                   |
+| --------------------- | ---------------------------------------------------------------------- |
+| `PUSH_APNS_KEY_ID`    | Key ID klucza .p8 wydawcy                                              |
+| `PUSH_APNS_TEAM_ID`   | Team ID konta Apple Developer wydawcy                                  |
+| `PUSH_APNS_BUNDLE_ID` | Bundle ID aplikacji (topic APNs; klient przekaźnika go nie wybiera)    |
+| `PUSH_KEY_PEPPER`     | `openssl rand -base64 48`; zmiana unieważnia wszystkie klucze klientów |
+
+Pliki w `deploy/push/` (poza repozytorium, `chown 1000:1000`, `chmod 600`): `apns-key.p8` i `clients.json`. Uruchomienie, klucz dla klienta i przełączenie krok po kroku: [runbook, sekcja 11](docs/runbook.md#przekaznik-push).
 
 ## Monitoring i obserwowalność
 

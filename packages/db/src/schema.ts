@@ -728,6 +728,8 @@ export const changeRequests = pgTable(
 // Aplikacja mobilna (ADR-022)
 
 export const pushContentMode = pgEnum('push_content_mode', ['private', 'title', 'full']);
+/** Droga powiadomień: bezpośrednio do APNs kluczem .p8 albo przez przekaźnik push wydawcy (ADR-031). */
+export const pushMode = pgEnum('push_mode', ['direct', 'relay']);
 
 /** Klucz aplikacji mobilnej: bramka do instancji, w bazie tylko HMAC-SHA256 sekretu z pieprzem. */
 export const appKeys = pgTable(
@@ -778,6 +780,14 @@ export const mobileSettings = pgTable('mobile_settings', {
   apnsLastTestAt: ts('apns_last_test_at'),
   apnsLastTestOk: boolean('apns_last_test_ok'),
   apnsLastError: text('apns_last_error'),
+  /** Aktywna droga wysyłki; domyślnie jak przed ADR-031 (bezpośrednio, kluczem .p8). */
+  pushMode: pushMode('push_mode').notNull().default('direct'),
+  /** Przekaźnik push (agents-project-push-api): adres i klucz ap_rly_ zaszyfrowany jak klucz .p8. */
+  pushRelayUrl: text('push_relay_url'),
+  pushRelayKeyEnc: text('push_relay_key_enc'),
+  /** Nazwa klienta, którą przekaźnik zwrócił przy sprawdzeniu klucza (/v1/whoami). */
+  pushRelayClient: text('push_relay_client'),
+  pushRelayUpdatedAt: ts('push_relay_updated_at'),
   updatedBy: uuid('updated_by').references(() => principals.id, { onDelete: 'set null' }),
   updatedAt: ts('updated_at'),
 });

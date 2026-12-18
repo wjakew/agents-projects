@@ -7,8 +7,12 @@ import {
   type MobileSettingsDto,
   type PushCredentialsInput,
   type PushCredentialsStatusDto,
+  type PushModeInput,
+  type PushRelayInput,
   type PushTestResultDto,
   pushCredentialsSchema,
+  pushModeSchema,
+  pushRelaySchema,
   type RevokeAppKeyInput,
   type RotateAppKeyInput,
   revokeAppKeySchema,
@@ -129,6 +133,28 @@ export class MobileAdminController {
   @Delete('push-credentials')
   removePush(@CurrentUser() u: AuthUser): Promise<PushCredentialsStatusDto> {
     return this.push.removeCredentials(u);
+  }
+
+  /** Przekaźnik push wydawcy (ADR-031): klucz sprawdzany w przekaźniku przed zapisem, nigdy nie wraca. */
+  @Put('push-relay')
+  saveRelay(
+    @CurrentUser() u: AuthUser,
+    @Body(new ZodPipe(pushRelaySchema)) b: PushRelayInput,
+  ): Promise<PushCredentialsStatusDto> {
+    return this.push.saveRelay(u, b);
+  }
+
+  @Delete('push-relay')
+  removeRelay(@CurrentUser() u: AuthUser): Promise<PushCredentialsStatusDto> {
+    return this.push.removeRelay(u);
+  }
+
+  @Put('push-mode')
+  setPushMode(
+    @CurrentUser() u: AuthUser,
+    @Body(new ZodPipe(pushModeSchema)) b: PushModeInput,
+  ): Promise<PushCredentialsStatusDto> {
+    return this.push.setMode(u, b);
   }
 
   @Post('push-credentials/test')

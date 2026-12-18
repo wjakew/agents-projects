@@ -1,13 +1,17 @@
 'use client';
 
-import type {
-  MobileSettingsDto,
-  PushCredentialsInput,
-  PushCredentialsStatusDto,
-  PushTestResultDto,
+import {
+  type MobileSettingsDto,
+  PUSH_MODE_LABELS,
+  PUSH_MODES,
+  type PushCredentialsInput,
+  type PushCredentialsStatusDto,
+  type PushMode,
+  type PushRelayInput,
+  type PushTestResultDto,
 } from '@ap/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ChangeEvent, type FormEvent, useState } from 'react';
+import { type ChangeEvent, type FormEvent, type ReactNode, useState } from 'react';
 import {
   Alert,
   Button,
@@ -16,6 +20,7 @@ import {
   Field,
   Input,
   Lozenge,
+  RadioCards,
   Spinner,
   SummaryList,
 } from '@/components/ui';
@@ -26,23 +31,22 @@ import { fmtDay } from '../agents/agent-forms';
 const SETTINGS = ['mobile-app-settings'];
 const EMPTY: PushCredentialsInput = { keyP8: '', keyId: '', teamId: '', bundleId: '' };
 
-/** Dane APNs (klucz .p8 z Apple Developer), stan wysyłki i testowe powiadomienie. */
+/** Droga wysyłki (ADR-031): bezpośrednio kluczem .p8 albo przez przekaźnik push wydawcy; stan i test. */
 export function AppPush() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: SETTINGS, queryFn: () => api<MobileSettingsDto>('/mobile/admin/settings') });
-  const [editing, setEditing] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  const [view, setView] = useState<PushMode | null>(null);
   const setStatus = (push: PushCredentialsStatusDto) =>
     qc.setQueryData<MobileSettingsDto>(SETTINGS, (s) => (s ? { ...s, push } : s));
   const test = useMutation({
     mutationFn: () => api<PushTestResultDto>('/mobile/admin/push-credentials/test', { body: {} }),
     onSuccess: (r) => setStatus(r.status),
   });
-  const remove = useMutation({
-    mutationFn: () => api<PushCredentialsStatusDto>('/mobile/admin/push-credentials', { method: 'DELETE' }),
+  const switchMode = useMutation({
+    mutationFn: (mode: PushMode) =>
+      api<PushCredentialsStatusDto>('/mobile/admin/push-mode', { method: 'PUT', body: { mode } }),
     onSuccess: (p) => {
       setStatus(p);
-      setRemoving(false);
       test.reset();
     },
   });
@@ -55,78 +59,102 @@ export function AppPush() {
       </div>
     );
   const p = q.data.push;
+  const shown = view ?? p.mode;
+  const ready = shown === 'relay' ? p.relay.configured : p.configured;
+  const onSaved = (s: PushCredentialsStatusDto) => {
+    setStatus(s);
+    test.reset();
+  };
+  const testBlock = (
+    <TestBlock
+      busy={test.isPending}
+      onTest={() => test.mutate()}
+      error={test.error?.message}
+      result={test.data}
+    />
+  );
 
   return (
     <div className="max-w-2xl">
       <p className="mb-4 text-[13px] text-sub">
-        Serwer wysyła powiadomienia prosto do Apple (APNs) kluczem .p8 z konta Apple Developer, na którym jest
-        opublikowana aplikacja. Jeden klucz obsługuje wersje z App Store, TestFlight i z Xcode. Treść na
-        ekranie blokady ustawiasz w zakładce Zasady.
+        Powiadomienia trafiają do Apple (APNs) kluczem .p8 z konta Apple Developer, na którym jest
+        opublikowana aplikacja: bezpośrednio z tego serwera albo przez przekaźnik push wydawcy aplikacji.
+        Treść na ekranie blokady ustawiasz w zakładce Zasady.
       </p>
-      {p.configured && !editing ? (
-        <>
-          <div className="mb-4 rounded-md border border-line p-4">
-            <div className="mb-3 flex items-center gap-2">
-              <h2 className="text-base font-semibold">Klucz APNs</h2>
-              {p.lastError ? (
-                <Lozenge tone="red">Błąd</Lozenge>
-              ) : p.lastTestOk ? (
-                <Lozenge tone="green">Działa</Lozenge>
-              ) : (
-                <Lozenge tone="grey">Nie testowano</Lozenge>
-              )}
-            </div>
-            <SummaryList
-              items={[
-                [
-                  'Key ID',
-                  <code key="k" className="font-mono">
-                    {p.keyId}
-                  </code>,
-                ],
-                [
-                  'Team ID',
-                  <code key="t" className="font-mono">
-                    {p.teamId}
-                  </code>,
-                ],
-                [
-                  'Bundle ID',
-                  <code key="b" className="font-mono">
-                    {p.bundleId}
-                  </code>,
-                ],
-                ['Zapisano', p.updatedAt ? fmtDay(p.updatedAt) : '—'],
-                [
-                  'Ostatni test',
-                  p.lastTestAt ? `${ago(p.lastTestAt)} · ${p.lastTestOk ? 'udany' : 'nieudany'}` : '—',
-                ],
-              ]}
-            />
-            {p.lastError ? (
-              <Alert>
-                Apple odrzuciło ostatnią wysyłkę: <code className="font-mono">{p.lastError}</code>.{' '}
-                {p.lastError.includes('ProviderToken')
-                  ? 'Sprawdź Key ID, Team ID i czy klucz nie został unieważniony w Apple Developer.'
-                  : p.lastError.includes('Topic')
-                    ? 'Bundle ID nie pasuje do aplikacji albo klucza.'
-                    : 'Szczegóły w dokumentacji APNs.'}
-              </Alert>
-            ) : null}
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button variant="primary" busy={test.isPending} onClick={() => test.mutate()}>
-                Wyślij test na mój telefon
-              </Button>
-              <Button onClick={() => setEditing(true)}>Zmień klucz</Button>
-              <Button variant="subtle" className="text-red" onClick={() => setRemoving(true)}>
-                Usuń
-              </Button>
-            </div>
-          </div>
-          {test.error ? <Alert>{test.error.message}</Alert> : null}
-          {test.data ? (
-            <ul className="mb-4 grid gap-1.5">
-              {test.data.devices.map((d) => (
+      <RadioCards<PushMode>
+        legend="Droga wysyłki"
+        value={shown}
+        onChange={(v) => {
+          setView(v);
+          switchMode.reset();
+        }}
+        columns={2}
+        options={PUSH_MODES.map((m) => ({
+          value: m,
+          label: PUSH_MODE_LABELS[m],
+          description:
+            m === 'direct'
+              ? 'Serwer trzyma klucz .p8 i łączy się z Apple sam.'
+              : 'Klucz .p8 zostaje u wydawcy aplikacji; serwer ma tylko klucz przekaźnika.',
+          badge:
+            p.mode === m ? (
+              <Lozenge tone={p.active ? 'green' : 'red'}>{p.active ? 'W użyciu' : 'Brak danych'}</Lozenge>
+            ) : null,
+        }))}
+      />
+      {shown !== p.mode ? (
+        <Callout tone="blue" title="Ta droga nie jest teraz używana">
+          {ready ? (
+            <>
+              Dane są zapisane. Po przełączeniu nowe powiadomienia pójdą tą drogą; dane drugiej drogi zostają,
+              więc wrócić można w każdej chwili.
+              <div className="mt-2">
+                <Button
+                  variant="primary"
+                  busy={switchMode.isPending}
+                  onClick={() => switchMode.mutate(shown)}
+                >
+                  Wysyłaj tą drogą
+                </Button>
+              </div>
+            </>
+          ) : (
+            'Najpierw zapisz dane poniżej. Do czasu przełączenia powiadomienia idą dotychczasową drogą.'
+          )}
+        </Callout>
+      ) : null}
+      {switchMode.error ? <Alert>{switchMode.error.message}</Alert> : null}
+      {shown === 'direct' ? (
+        <DirectSection p={p} active={p.mode === 'direct'} onSaved={onSaved} test={testBlock} />
+      ) : (
+        <RelaySection p={p} active={p.mode === 'relay'} onSaved={onSaved} test={testBlock} />
+      )}
+    </div>
+  );
+}
+
+function TestBlock({
+  busy,
+  onTest,
+  error,
+  result,
+}: {
+  busy: boolean;
+  onTest: () => void;
+  error?: string;
+  result?: PushTestResultDto;
+}) {
+  return (
+    <>
+      <Button variant="primary" busy={busy} onClick={onTest}>
+        Wyślij test na mój telefon
+      </Button>
+      {error || result ? (
+        <div className="mt-3 basis-full">
+          {error ? <Alert>{error}</Alert> : null}
+          {result ? (
+            <ul className="grid gap-1.5">
+              {result.devices.map((d) => (
                 <li key={d.id} className="flex items-center gap-2 text-[13px]">
                   <Lozenge tone={d.ok ? 'green' : 'red'}>{d.ok ? 'Wysłano' : 'Błąd'}</Lozenge>
                   <span>{d.name}</span>
@@ -135,15 +163,99 @@ export function AppPush() {
               ))}
             </ul>
           ) : null}
-        </>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function StatusLozenge({ p, active }: { p: PushCredentialsStatusDto; active: boolean }) {
+  if (!active) return <Lozenge tone="grey">Nieużywany</Lozenge>;
+  if (p.lastError) return <Lozenge tone="red">Błąd</Lozenge>;
+  if (p.lastTestOk) return <Lozenge tone="green">Działa</Lozenge>;
+  return <Lozenge tone="grey">Nie testowano</Lozenge>;
+}
+
+type SectionProps = {
+  p: PushCredentialsStatusDto;
+  active: boolean;
+  onSaved: (s: PushCredentialsStatusDto) => void;
+  test: ReactNode;
+};
+
+/** Klucz .p8 zapisany na tym serwerze (jak przed ADR-031). */
+function DirectSection({ p, active, onSaved, test }: SectionProps) {
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => api<PushCredentialsStatusDto>('/mobile/admin/push-credentials', { method: 'DELETE' }),
+    onSuccess: (s) => {
+      onSaved(s);
+      setRemoving(false);
+    },
+  });
+  return (
+    <>
+      {p.configured && !editing ? (
+        <div className="mb-4 rounded-md border border-line p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <h2 className="text-base font-semibold">Klucz APNs</h2>
+            <StatusLozenge p={p} active={active} />
+          </div>
+          <SummaryList
+            items={[
+              [
+                'Key ID',
+                <code key="k" className="font-mono">
+                  {p.keyId}
+                </code>,
+              ],
+              [
+                'Team ID',
+                <code key="t" className="font-mono">
+                  {p.teamId}
+                </code>,
+              ],
+              [
+                'Bundle ID',
+                <code key="b" className="font-mono">
+                  {p.bundleId}
+                </code>,
+              ],
+              ['Zapisano', p.updatedAt ? fmtDay(p.updatedAt) : '—'],
+              [
+                'Ostatni test',
+                active && p.lastTestAt
+                  ? `${ago(p.lastTestAt)} · ${p.lastTestOk ? 'udany' : 'nieudany'}`
+                  : '—',
+              ],
+            ]}
+          />
+          {active && p.lastError ? (
+            <Alert>
+              Apple odrzuciło ostatnią wysyłkę: <code className="font-mono">{p.lastError}</code>.{' '}
+              {p.lastError.includes('ProviderToken')
+                ? 'Sprawdź Key ID, Team ID i czy klucz nie został unieważniony w Apple Developer.'
+                : p.lastError.includes('Topic')
+                  ? 'Bundle ID nie pasuje do aplikacji albo klucza.'
+                  : 'Szczegóły w dokumentacji APNs.'}
+            </Alert>
+          ) : null}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {active ? test : null}
+            <Button onClick={() => setEditing(true)}>Zmień klucz</Button>
+            <Button variant="subtle" className="text-red" onClick={() => setRemoving(true)}>
+              Usuń
+            </Button>
+          </div>
+        </div>
       ) : (
         <CredentialsForm
           replacing={p.configured}
           onCancel={p.configured ? () => setEditing(false) : undefined}
           onSaved={(s) => {
-            setStatus(s);
+            onSaved(s);
             setEditing(false);
-            test.reset();
           }}
         />
       )}
@@ -151,13 +263,177 @@ export function AppPush() {
         open={removing}
         onOpenChange={setRemoving}
         title="Usunąć klucz APNs?"
-        description="Telefony przestaną dostawać powiadomienia push. Aplikacja dalej działa, a powiadomienia widać po jej otwarciu."
+        description={
+          active
+            ? 'Telefony przestaną dostawać powiadomienia push. Aplikacja dalej działa, a powiadomienia widać po jej otwarciu.'
+            : 'Klucz nie jest teraz używany. Bez niego nie wrócisz do wysyłki bezpośredniej bez ponownego wgrania pliku .p8.'
+        }
         confirmLabel="Usuń klucz"
         busy={remove.isPending}
         error={remove.error?.message}
         onConfirm={() => remove.mutate()}
       />
-    </div>
+    </>
+  );
+}
+
+/** Przekaźnik push wydawcy (agents-project-push-api): adres i klucz ap_rly_. */
+function RelaySection({ p, active, onSaved, test }: SectionProps) {
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const r = p.relay;
+  const remove = useMutation({
+    mutationFn: () => api<PushCredentialsStatusDto>('/mobile/admin/push-relay', { method: 'DELETE' }),
+    onSuccess: (s) => {
+      onSaved(s);
+      setRemoving(false);
+    },
+  });
+  return (
+    <>
+      {r.configured && !editing ? (
+        <div className="mb-4 rounded-md border border-line p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <h2 className="text-base font-semibold">Przekaźnik push</h2>
+            <StatusLozenge p={p} active={active} />
+          </div>
+          <SummaryList
+            items={[
+              [
+                'Adres',
+                <code key="u" className="font-mono">
+                  {r.url}
+                </code>,
+              ],
+              ['Klient', r.client ?? '—'],
+              ['Zapisano', r.updatedAt ? fmtDay(r.updatedAt) : '—'],
+              [
+                'Ostatni test',
+                active && p.lastTestAt
+                  ? `${ago(p.lastTestAt)} · ${p.lastTestOk ? 'udany' : 'nieudany'}`
+                  : '—',
+              ],
+            ]}
+          />
+          {active && p.lastError ? (
+            <Alert>
+              Ostatnia wysyłka nie powiodła się: <code className="font-mono">{p.lastError}</code>.{' '}
+              {p.lastError === 'RelayUnauthorized'
+                ? 'Przekaźnik odrzucił klucz: poproś wydawcę o nowy.'
+                : 'Jeśli błąd się powtarza, skontaktuj się z wydawcą aplikacji.'}
+            </Alert>
+          ) : null}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {active ? test : null}
+            <Button onClick={() => setEditing(true)}>Zmień</Button>
+            <Button variant="subtle" className="text-red" onClick={() => setRemoving(true)}>
+              Usuń
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <RelayForm
+          replacing={r.configured}
+          defaultUrl={r.url ?? ''}
+          onCancel={r.configured ? () => setEditing(false) : undefined}
+          onSaved={(s) => {
+            onSaved(s);
+            setEditing(false);
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={removing}
+        onOpenChange={setRemoving}
+        title="Usunąć przekaźnik push?"
+        description={
+          active
+            ? 'Telefony przestaną dostawać powiadomienia push, dopóki nie zapiszesz przekaźnika albo nie przełączysz wysyłki na klucz .p8.'
+            : 'Przekaźnik nie jest teraz używany.'
+        }
+        confirmLabel="Usuń przekaźnik"
+        busy={remove.isPending}
+        error={remove.error?.message}
+        onConfirm={() => remove.mutate()}
+      />
+    </>
+  );
+}
+
+function RelayForm({
+  replacing,
+  defaultUrl,
+  onCancel,
+  onSaved,
+}: {
+  replacing: boolean;
+  defaultUrl: string;
+  onCancel?: () => void;
+  onSaved: (s: PushCredentialsStatusDto) => void;
+}) {
+  const [f, setF] = useState<PushRelayInput>({ url: defaultUrl, key: '' });
+  const m = useMutation({
+    mutationFn: () => api<PushCredentialsStatusDto>('/mobile/admin/push-relay', { method: 'PUT', body: f }),
+    onSuccess: onSaved,
+  });
+  const err = m.error instanceof ApiError ? m.error.fieldErrors : {};
+  const set = (k: keyof PushRelayInput) => (e: ChangeEvent<HTMLInputElement>) =>
+    setF({ ...f, [k]: e.target.value });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    m.mutate();
+  };
+  return (
+    <form onSubmit={submit} className="rounded-md border border-line p-4">
+      <h2 className="mb-1 text-base font-semibold">
+        {replacing ? 'Zmień przekaźnik push' : 'Połącz z przekaźnikiem push'}
+      </h2>
+      <p className="mb-4 text-[13px] text-sub">
+        Adres i klucz przekaźnika dostajesz od wydawcy aplikacji. Klucz identyfikuje ten serwer; klucz .p8
+        zostaje u wydawcy.
+      </p>
+      {m.error && !Object.keys(err).length ? <Alert>{m.error.message}</Alert> : null}
+      <Field label="Adres przekaźnika" hint="np. https://push.example.com" error={err.url}>
+        {(id, d) => (
+          <Input
+            id={id}
+            aria-describedby={d}
+            className="font-mono"
+            inputMode="url"
+            autoComplete="off"
+            value={f.url}
+            onChange={set('url')}
+          />
+        )}
+      </Field>
+      <Field label="Klucz przekaźnika" hint="zaczyna się od ap_rly_" error={err.key}>
+        {(id, d) => (
+          <Input
+            id={id}
+            aria-describedby={d}
+            className="font-mono"
+            type="password"
+            autoComplete="off"
+            value={f.key}
+            onChange={set('key')}
+          />
+        )}
+      </Field>
+      <Callout tone="blue" title="Klucz zostaje na serwerze">
+        Przed zapisem serwer sprawdza klucz w przekaźniku. Zapisany jest zaszyfrowany i nigdy nie wraca do
+        przeglądarki. Zapis nie zmienia drogi wysyłki.
+      </Callout>
+      <div className="flex gap-2">
+        <Button variant="primary" type="submit" busy={m.isPending}>
+          Sprawdź i zapisz
+        </Button>
+        {onCancel ? (
+          <Button variant="subtle" onClick={onCancel}>
+            Anuluj
+          </Button>
+        ) : null}
+      </div>
+    </form>
   );
 }
 

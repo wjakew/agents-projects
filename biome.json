@@ -10,7 +10,8 @@
       "!docs",
       "!**/next-env.d.ts",
       "!**/.turbo",
-      "!agents-project-ios"
+      "!agents-project-ios",
+      "!agents-project-push-api"
     ]
   },
   "formatter": {

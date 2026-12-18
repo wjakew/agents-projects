@@ -24,6 +24,7 @@ A complete guide to running Agents Project on your own server: from a blank mach
 - [File storage: disk or S3](#file-storage-disk-or-s3)
 - [Email](#email)
 - [Reverse proxy and networking](#reverse-proxy-and-networking)
+- [Push relay (optional)](#push-relay-optional)
 - [Monitoring and observability](#monitoring-and-observability)
 - [Backups and restore](#backups-and-restore)
 - [Upgrades and rollback](#upgrades-and-rollback)
@@ -323,6 +324,21 @@ Further notes:
 - Set a `Strict-Transport-Security` header and redirect HTTP → HTTPS. Session cookies carry the `Secure` flag (`COOKIE_SECURE=true`).
 - The client IP is read from `X-Forwarded-For` only when the request comes from a trusted proxy (`TRUST_PROXY`). Add proxies outside private networks there, otherwise login rate limits and API-key IP allowlists will see the proxy's address.
 - State-changing requests must carry an `Origin` header matching `https://$DOMAIN`. The app will not work under a domain or path other than `DOMAIN`.
+
+## Push relay (optional)
+
+Push notifications reach Apple either directly from the server (the .p8 key saved in the panel, the default) or through the app publisher's push relay, `agents-project-push-api` (ADR-031). The publisher (Pakumi) runs the relay. Another organization's server only gets a URL and an `ap_rly_` key from the publisher and enters them in **Administration → Mobile app → Notifications → Via push relay**.
+
+On the publisher's server the relay runs in the same `docker-compose.prod.yml` under the `push` profile, with no published ports (`http://push-api:4100` on the Docker network). A plain `dc up -d --build` neither builds nor starts it.
+
+| Variable (`.env.prod`) | Description                                                         |
+| ---------------------- | ------------------------------------------------------------------- |
+| `PUSH_APNS_KEY_ID`     | Key ID of the publisher's .p8 key                                   |
+| `PUSH_APNS_TEAM_ID`    | Team ID of the publisher's Apple Developer account                  |
+| `PUSH_APNS_BUNDLE_ID`  | App Bundle ID (APNs topic; relay clients cannot choose it)          |
+| `PUSH_KEY_PEPPER`      | `openssl rand -base64 48`; changing it invalidates every client key |
+
+Files in `deploy/push/` (kept out of git, `chown 1000:1000`, `chmod 600`): `apns-key.p8` and `clients.json`. Rollout, client keys and switching step by step: [runbook, section 11](docs/runbook.md#przekaznik-push) (Polish).
 
 ## Monitoring and observability
 

@@ -19,6 +19,7 @@ Dokument dla osoby, która utrzymuje produkcję. Każdy alert z `deploy/observab
 8. [Rotacja sekretów](#rotacja-sekretow)
 9. [Incydent bezpieczeństwa](#incydent-bezpieczenstwa)
 10. [Zadania okresowe](#zadania-okresowe)
+11. [Przekaźnik push](#przekaznik-push)
 
 <a id="architektura-w-skrocie"></a>
 ## 1. Architektura w skrócie
@@ -253,3 +254,23 @@ Bez `API_KEY_PEPPER` z sejfu dane wrócą, ale wszystkie klucze API agentów i s
 | Pełne ćwiczenie DR na czystym serwerze | co pół roku |
 | Przegląd bezpieczeństwa (ASVS L2, `docs/bezpieczenstwo.md`) | przed każdym większym wydaniem |
 | Instancja demo dla App Review: log codziennego resetu, odświeżenie migawki ([instancja-demo.md](instancja-demo.md)) | co miesiąc i przed każdą wysyłką aplikacji iOS do recenzji |
+
+<a id="przekaznik-push"></a>
+## 11. Przekaźnik push
+
+Przekaźnik `agents-project-push-api` (ADR-031) trzyma klucz .p8 wydawcy; instancje wysyłają przez niego push z kluczem `ap_rly_`. Na naszym serwerze działa w profilu `push`, tylko w sieci Dockera. Każdy krok da się cofnąć, a do przełączenia trybu w panelu nic się nie zmienia dla użytkowników.
+
+1. **Nowa wersja aplikacji** (jak w [sekcji 3](#wydanie-nowej-wersji)). Migracja tylko dodaje kolumny, tryb zostaje „Bezpośrednio do Apple”. Sprawdź: Powiadomienia → „Wyślij test na mój telefon”.
+2. **Pliki i zmienne:** `deploy/push/apns-key.p8` (ten sam .p8 co w panelu), w `.env.prod` `PUSH_APNS_KEY_ID`, `PUSH_APNS_TEAM_ID`, `PUSH_APNS_BUNDLE_ID`, `PUSH_KEY_PEPPER`.
+3. **Klient dla naszej instancji:**
+   ```bash
+   dc --profile push build push-api
+   dc --profile push run --rm --no-deps push-api node dist/cli.js client:create "Pakumi produkcja"
+   ```
+   Wpis JSON dopisz do `deploy/push/clients.json`, klucz `ap_rly_…` zapisz w sejfie haseł (pokazywany raz). Potem `chown 1000:1000 deploy/push/* && chmod 600 deploy/push/*`.
+4. **Start:** `dc --profile push up -d push-api`, potem `dc exec api wget -qO- http://push-api:4100/v1/health`.
+5. **Panel:** Powiadomienia → „Przez przekaźnik push”: adres `http://push-api:4100`, klucz → „Sprawdź i zapisz” (pokaże nazwę klienta). Tryb się jeszcze nie zmienia.
+6. **Przełączenie:** „Wysyłaj tą drogą”, potem test na telefon. Przez dobę obserwuj `push_deliveries` (`status`, `error`) i `dc logs push-api`.
+7. **Wycofanie:** w panelu „Bezpośrednio do Apple” → „Wysyłaj tą drogą”. Klucz .p8 zostaje w panelu do czasu, aż przekaźnik działa stabilnie.
+
+Nowy klient (serwer innej organizacji): krok 3 z jego nazwą, `kill -HUP` procesu albo `dc --profile push restart push-api` po zmianie `clients.json`; odwołanie: `"enabled": false` w jego wpisie. Publiczny adres (`push.<domena>` w Caddyfile) dodajemy dopiero przy pierwszym takim kliencie.

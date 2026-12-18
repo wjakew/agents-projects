@@ -60,6 +60,14 @@ export const PUSH_CONTENT_MODE_LABELS: Record<PushContentMode, string> = {
   full: 'Pełny: tytuł i fragment treści',
 };
 
+/** Droga powiadomień push (ADR-031): bezpośrednio do APNs albo przez przekaźnik push wydawcy. */
+export const PUSH_MODES = ['direct', 'relay'] as const;
+export type PushMode = (typeof PUSH_MODES)[number];
+export const PUSH_MODE_LABELS: Record<PushMode, string> = {
+  direct: 'Bezpośrednio do Apple (klucz .p8)',
+  relay: 'Przez przekaźnik push',
+};
+
 export const APNS_ENVIRONMENTS = ['sandbox', 'production'] as const;
 export type ApnsEnvironment = (typeof APNS_ENVIRONMENTS)[number];
 
@@ -77,6 +85,9 @@ export const MOBILE_EVENT_TYPES = [
   'mobile.push_credentials.updated',
   'mobile.push_credentials.removed',
   'mobile.push_credentials.tested',
+  'mobile.push_relay.updated',
+  'mobile.push_relay.removed',
+  'mobile.push_mode.updated',
   'mobile.device.registered',
   'mobile.device.revoked',
   'mobile.device.push_enabled',
@@ -402,6 +413,32 @@ export const pushCredentialsSchema = z.object({
 });
 export type PushCredentialsInput = z.infer<typeof pushCredentialsSchema>;
 
+/** Prefiks klucza klienta przekaźnika push (agents-project-push-api). */
+export const PUSH_RELAY_KEY_PREFIX = 'ap_rly_';
+export const pushRelaySchema = z.object({
+  url: z
+    .string({ error: 'Podaj adres przekaźnika' })
+    .trim()
+    .max(500)
+    .url('Podaj pełny adres, np. https://push.example.com')
+    .refine(
+      (u) => /^https?:\/\//.test(u),
+      'Adres musi zaczynać się od https:// (albo http:// w sieci wewnętrznej)',
+    )
+    .transform((u) => u.replace(/\/+$/, '')),
+  key: z
+    .string({ error: 'Podaj klucz przekaźnika' })
+    .trim()
+    .max(200)
+    .regex(/^ap_rly_[A-Za-z0-9_-]{20,}$/, 'Klucz przekaźnika zaczyna się od ap_rly_'),
+});
+export type PushRelayInput = z.infer<typeof pushRelaySchema>;
+
+export const pushModeSchema = z.object({
+  mode: z.enum(PUSH_MODES, { error: 'Nieznany tryb wysyłki powiadomień' }),
+});
+export type PushModeInput = z.infer<typeof pushModeSchema>;
+
 // ---------------------------------------------------------------------------------------------------------
 // Odpowiedzi
 
@@ -560,6 +597,19 @@ export interface PushCredentialsStatusDto {
   lastTestOk: boolean | null;
   /** Ostatni błąd APNs (testu albo wysyłki), np. BadDeviceToken, InvalidProviderToken. */
   lastError: string | null;
+  /** Aktywna droga wysyłki (ADR-031). `configured` dotyczy klucza .p8, `active`: wysyłka jest możliwa. */
+  mode: PushMode;
+  active: boolean;
+  relay: PushRelayStatusDto;
+}
+
+/** Przekaźnik push bez klucza. */
+export interface PushRelayStatusDto {
+  configured: boolean;
+  url: string | null;
+  /** Nazwa klienta według przekaźnika. */
+  client: string | null;
+  updatedAt: string | null;
 }
 
 /** Wynik testowego powiadomienia. */

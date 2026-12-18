@@ -48,6 +48,10 @@ describe('OpenAPI aplikacji mobilnej', () => {
         'PUT /mobile/admin/push-credentials',
         'DELETE /mobile/admin/push-credentials',
         'POST /mobile/admin/push-credentials/test',
+        // ADR-031: przekaźnik push wydawcy
+        'PUT /mobile/admin/push-relay',
+        'DELETE /mobile/admin/push-relay',
+        'PUT /mobile/admin/push-mode',
         'GET /mobile/admin/devices',
         'POST /mobile/admin/devices/{id}/revoke',
       ].sort(),
