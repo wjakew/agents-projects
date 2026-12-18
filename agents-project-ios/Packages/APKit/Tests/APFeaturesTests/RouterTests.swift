@@ -24,11 +24,11 @@ struct RouterTests {
     phone.open(.projects, compact: true)
     #expect(phone.tab == .more)
     #expect(phone.paths[.more] == [.projects])
-    #expect(Router.tab(showing: .projects, compact: true) == nil)
+    #expect(!phone.onBar(.projects))
     let pad = Router()
     pad.open(.projects, compact: false)
     #expect(pad.tab == .projects)
-    #expect(Router.tab(showing: .projects, compact: false) == .projects)
+    #expect(Router.sidebarTab(showing: .projects) == .projects)
   }
 
   @Test("Czat ma własną kartę; kanał na iPhonie na stosie, na iPadzie obok listy")
@@ -105,6 +105,7 @@ struct AgentRouterTests {
   @Test("Rozmowa z agentem na iPhonie: stos karty Agent")
   func conversationOnPhone() {
     let router = Router()
+    router.barTabs = [.myDay, .tasks, .agent, .chat]
     router.open(.agentConversation("c1"), compact: true)
     #expect(router.tab == .agent)
     #expect(router.paths[.agent] == [.agentConversation("c1")])
@@ -119,16 +120,80 @@ struct AgentRouterTests {
     #expect(router.paths[.agent, default: []].isEmpty)
   }
 
-  @Test("Z kartą Agent Propozycje na iPhonie są w Więcej")
+  @Test("Bez karty Propozycje na pasku iPhone'a lista jest w Więcej")
   func proposalsInMore() {
     let router = Router()
-    router.proposalsInMore = true
+    router.barTabs = [.myDay, .tasks, .agent, .chat]
     router.open(.proposals, compact: true)
     #expect(router.tab == .more)
     #expect(router.paths[.more] == [.proposals])
     let pad = Router()
-    pad.proposalsInMore = true
+    pad.barTabs = [.myDay, .tasks, .agent, .chat]
     pad.open(.proposals, compact: false)
     #expect(pad.tab == .proposals)
+  }
+
+  @Test("Rozmowa z agentem bez karty Agent: w Więcej nad listą rozmów")
+  func conversationWithoutAgentTab() {
+    let router = Router()
+    router.barTabs = [.myDay, .tasks, .chat, .proposals]
+    router.open(.agentConversation("c1"), compact: true)
+    #expect(router.tab == .more)
+    #expect(router.paths[.more] == [.agent, .agentConversation("c1")])
+  }
+}
+
+/// Pasek kart na iPhonie ustawiany w Więcej → Pasek kart.
+@MainActor
+@Suite("Pasek kart")
+struct TabBarTests {
+  @Test("Domyślny układ jak dotąd: z Agentem AI Agent zamiast Propozycji")
+  func defaults() {
+    #expect(TabBarLayout().items(agent: false, role: .member) == [.myDay, .tasks, .chat, .proposals])
+    #expect(TabBarLayout().items(agent: true, role: .member) == [.myDay, .tasks, .agent, .chat])
+    #expect(TabBarLayout().items(agent: false, role: .viewer) == [.myDay, .tasks, .chat])
+  }
+
+  @Test("Własny układ: bez powtórzeń, niedostępnych i ponad cztery karty")
+  func customIsCleaned() {
+    let layout = TabBarLayout(custom: [.notes, .agent, .notes, .proposals, .trash, .chat, .tasks, .myDay])
+    #expect(layout.items(agent: false, role: .viewer) == [.notes, .trash, .chat, .tasks])
+    #expect(layout.items(agent: true, role: .member) == [.notes, .agent, .proposals, .trash])
+    // Same niedostępne karty: układ domyślny zamiast pustego paska.
+    #expect(TabBarLayout(custom: [.agent]).items(agent: false, role: .member) == [.myDay, .tasks, .chat, .proposals])
+  }
+
+  @Test("Zapis na urządzeniu, nieznane karty pominięte, przywracanie domyślnego")
+  func store() throws {
+    let defaults = try #require(UserDefaults(suiteName: "TabBarTests"))
+    defaults.removePersistentDomain(forName: "TabBarTests")
+    let store = TabBarStore(defaults: defaults)
+    #expect(!store.isCustom)
+    store.set([.notes, .myDay])
+    #expect(TabBarStore(defaults: defaults).items(agent: false, role: .member) == [.notes, .myDay])
+    defaults.set(["diagrams", "przyszla-karta"], forKey: TabBarStore.key)
+    #expect(TabBarStore(defaults: defaults).items(agent: false, role: .member) == [.diagrams])
+    store.reset()
+    #expect(!TabBarStore(defaults: defaults).isCustom)
+  }
+
+  @Test("Sekcja na pasku otwiera swoją kartę, spoza paska: Więcej")
+  func routesFollowBar() {
+    let router = Router()
+    router.barTabs = [.notes, .projects, .myDay]
+    router.open(.notes, compact: true)
+    #expect(router.tab == .notes)
+    router.open(.project("WEB"), compact: true)
+    #expect(router.tab == .projects)
+    #expect(router.paths[.projects] == [.project("WEB")])
+    router.open(.tasks, compact: true)
+    #expect(router.tab == .more)
+    #expect(router.paths[.more] == [.tasks])
+    router.open(.chatChannel("ogolny"), compact: true)
+    #expect(router.tab == .more)
+    #expect(router.paths[.more] == [.chat, .chatChannel("ogolny")])
+    #expect(!router.onBar(.tasks))
+    #expect(router.onBar(.more))
+    #expect(router.firstBarTab == .notes)
   }
 }

@@ -74,30 +74,25 @@ struct MoreView: View {
       // Na iPadzie te ekrany są w pasku bocznym.
       if sizeClass == .compact {
         Section("Praca") {
-          if router.proposalsInMore {
-            // Liczba w etykiecie, nie `.badge`: przy NavigationLink system stawia ją za strzałką.
-            NavigationLink(value: Route.proposals) {
+          // Sekcje, których nie ma na pasku kart (ustawienia → Pasek kart).
+          ForEach(offBar) { item in
+            NavigationLink(value: item.route) {
               HStack {
-                Label { Text("Propozycje") } icon: { Icon(.inbox, size: 18).foregroundStyle(APColor.sub) }
+                Label { Text(item.longTitle) } icon: { item.rowIcon.foregroundStyle(APColor.sub) }
                 Spacer()
-                if data.pendingProposals > 0 {
-                  Text("\(data.pendingProposals)")
+                // Liczba w etykiecie, nie `.badge`: przy NavigationLink system stawia ją za strzałką.
+                if let count = count(item) {
+                  Text("\(count)")
                     .font(.footnote.weight(.semibold).monospacedDigit())
                     .foregroundStyle(APColor.onAccent)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
-                    .background(APColor.red, in: .capsule)
+                    .background(item == .proposals ? APColor.red : APColor.blue, in: .capsule)
                 }
               }
             }
-            .accessibilityValue(data.pendingProposals > 0 ? "\(data.pendingProposals) do decyzji" : "")
+            .accessibilityValue(count(item).map { item == .proposals ? "\($0) do decyzji" : "\($0) nieprzeczytane" } ?? "")
           }
-          row("Projekty", .folder, .projects)
-          row("Notatki", .note, .notes)
-          row("Diagramy", .diagram, .diagrams)
-          row("Artefakty", .artifact, .artifacts)
-          row("Aktywność", .pulse, .activity)
-          row("Kosz", .trash, .trash)
         }
         if data.me?.role == .admin {
           Section("Administracja") {
@@ -110,6 +105,14 @@ struct MoreView: View {
         }
       }
       Section("Ustawienia") {
+        // Pasek kart jest tylko na iPhonie (iPad ma pasek boczny).
+        if sizeClass == .compact {
+          NavigationLink {
+            TabBarSettingsView()
+          } label: {
+            Label { Text("Pasek kart") } icon: { Image(systemName: "dock.rectangle").foregroundStyle(APColor.sub) }
+          }
+        }
         NavigationLink {
           NotificationSettingsView()
         } label: {
@@ -142,10 +145,21 @@ struct MoreView: View {
     }
   }
 
-  private func row(_ title: String, _ icon: APIcon, _ route: Route) -> some View {
-    NavigationLink(value: route) {
-      Label { Text(title) } icon: { Icon(icon, size: 18).foregroundStyle(APColor.sub) }
-    }
+  private var role: Role { data.me?.role ?? model.me?.role ?? .member }
+
+  /// Sekcje dostępne dla tej osoby, których nie ma na pasku kart.
+  private var offBar: [BarItem] {
+    TabBarLayout.available(agent: data.assistantAvailable, role: role).filter { !router.onBar($0.tab) }
+  }
+
+  private func count(_ item: BarItem) -> Int? {
+    let n =
+      switch item {
+      case .proposals: data.pendingProposals
+      case .chat: data.chatUnread.unread
+      default: 0
+      }
+    return n > 0 ? n : nil
   }
 }
 
